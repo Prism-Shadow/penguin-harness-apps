@@ -1,0 +1,43 @@
+{
+  "name": "penguin-hut-workbench",
+  "version": "1.0.0",
+  "type": "module",
+  "penguin": {
+    "version": "2026.11.29.1",
+    "appCenter": {
+      "show": true,
+      "title": "Penguin Hut",
+      "titleZh": "企鹅小屋",
+      "icon": "ui/icon.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "requires": {
+          "host": {
+            "iface": "@prismshadow/penguin-server#WorkbenchHost",
+            "from": "Host"
+          }
+        },
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "penguin-hut.main",
+              "key": "main",
+              "title": "Penguin Hut",
+              "titleZh": "企鹅小屋",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

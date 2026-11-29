@@ -26,5 +26,12 @@ plugins/character-chat/workbenches/characters/index.ts
 plugins/character-chat/workbenches/characters/node-builtins.d.ts
 plugins/character-chat/workbenches/characters/ui/app.js
 
+# Penguin Hut ships the files it was verified with, unchanged.
+plugins/penguin-hut/workbenches/penguin-hut/index.ts
+plugins/penguin-hut/workbenches/penguin-hut/ui/app.css
+plugins/penguin-hut/workbenches/penguin-hut/ui/app.js
+plugins/penguin-hut/workbenches/penguin-hut/ui/index.html
+plugins/penguin-hut/workbenches/penguin-hut/ui/scene.js
+
 # Prose is not machine-formatted
 *.md
