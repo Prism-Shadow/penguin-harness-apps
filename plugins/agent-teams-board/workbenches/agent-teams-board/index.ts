@@ -14,8 +14,8 @@ import type {
 // Every piece of state shown on the board is derived from real harness
 // records: the captain session's AMSP stream (run_subagent tool calls,
 // subagent session payloads, partial text, task lifecycle) captured live via
-// host.subscribe() while the review run is executing, then persisted as
-// teams/<id>/team.json under the workbench dataDir. There are no timers that
+// host.subscribe() while the review run is executing, then persisted through
+// host.setState() as the workbench's own state.json. There are no timers that
 // fake progress and no canned data: if nothing ran, the board is empty.
 //
 // Data shapes follow the AgentTeams team.json idea (captain + members +
@@ -76,7 +76,8 @@ type Team = {
   feed: FeedItem[];
 };
 
-const DATA_SUBDIR = "teams";
+type BoardState = { teams?: Team[] };
+
 const FEED_LIMIT = 200;
 const MEMBER_OUTPUT_LIMIT = 40_000;
 const DELIVERABLE_MARKER = "DELIVERABLE:";
@@ -146,8 +147,6 @@ export default {
         const unsubs = new Map<string, () => void>();
         let serial: Promise<unknown> = Promise.resolve();
 
-        const root = () => path.join(host.dataPaths().dataDir, DATA_SUBDIR);
-
         const json = (body: unknown, status = 200): WorkbenchResponse => ({
           body,
           status,
@@ -156,29 +155,41 @@ export default {
         // Trailing-debounce disk writes: record callbacks can fire many times
         // per second while four subagents stream in parallel, so coalesce
         // persist calls into one write per 400ms window (finalize forces an
-        // immediate flush so the terminal state always lands on disk).
+        // immediate flush so the terminal state always lands on disk). The
+        // platform persists the whole board via host.setState() (atomic
+        // state.json write owned by the host), so writes here are strictly
+        // read-modify-write over the current team list.
         const flushTimers = new Map<string, ReturnType<typeof setTimeout>>();
-        const writeNow = async (team: Team): Promise<void> => {
+        const readBoard = async (): Promise<Team[]> => {
           try {
-            const dir = path.join(root(), team.id);
-            await fs.mkdir(dir, { recursive: true });
-            await fs.writeFile(
-              path.join(dir, "team.json"),
-              JSON.stringify(team, null, 1) + "\n",
-            );
+            const saved = (await host.getState()) as BoardState | null;
+            return saved?.teams ?? [];
+          } catch {
+            return [];
+          }
+        };
+        const writeBoard = async (teams: Team[]): Promise<void> => {
+          try {
+            await host.setState({ teams });
           } catch (err) {
             // A failed disk write must not break the run; the live copy stays.
             try {
               host.log(
-                "agent-teams-board: persist failed for " +
-                  team.id +
-                  ": " +
+                "agent-teams-board: persist failed: " +
                   (err instanceof Error ? err.message : String(err)),
               );
             } catch {
               // logging is best-effort
             }
           }
+        };
+        const writeNow = async (team: Team): Promise<void> => {
+          const teams = await readBoard();
+          const at = teams.findIndex((t) => t.id === team.id);
+          if (at >= 0) teams[at] = team;
+          else teams.push(team);
+          teams.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+          await writeBoard(teams);
         };
         const persist = (team: Team): Promise<void> => {
           live.set(team.id, team);
@@ -210,30 +221,11 @@ export default {
         const readTeam = async (id: string): Promise<Team | null> => {
           const mem = live.get(id);
           if (mem) return mem;
-          try {
-            const raw = await fs.readFile(
-              path.join(root(), id, "team.json"),
-              "utf8",
-            );
-            return JSON.parse(raw) as Team;
-          } catch {
-            return null;
-          }
+          const teams = await readBoard();
+          return teams.find((t) => t.id === id) ?? null;
         };
 
-        const listTeams = async (): Promise<Team[]> => {
-          let ids: string[] = [];
-          try {
-            const entries = await fs.readdir(root(), { withFileTypes: true });
-            ids = entries.filter((e) => e.isDirectory()).map((e) => e.name);
-          } catch {
-            return [];
-          }
-          const teams = await Promise.all(ids.map(readTeam));
-          return teams
-            .filter((t): t is Team => t !== null)
-            .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-        };
+        const listTeams = async (): Promise<Team[]> => readBoard();
 
         // --- board state derivation ---------------------------------------
 
@@ -598,9 +590,7 @@ export default {
                   if (!/^https?:\/\/\S+$/.test(repoUrl) || repoUrl.length > 300)
                     return json({ error: "invalid repoUrl" }, 400);
                   const task = serial.then(async () => {
-                    const session = await host.createSession({
-                      approvalMode: "allow-all",
-                    });
+                    const session = await host.createSession();
                     const id =
                       "team-" +
                       session.sessionId
@@ -684,7 +674,7 @@ export default {
                 }
 
                 if (req.method === "GET" && req.path === "/teams") {
-                  // Resume runs left "running" on disk by a previous host
+                  // Resume runs left "running" in state by a previous host
                   // process: the host ends every subscription on reload, so
                   // re-attach and re-arm the finish poller exactly once per
                   // team. Records missed while the process was down stay in
