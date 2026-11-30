@@ -1,0 +1,46 @@
+{
+ "hash": "66d4202ca6f3fc571dfdc23cf86598aa40f20e6aef7d20b5188904253291e6bf",
+ "ifaces": {
+  "@penguinharness/agent-teams-board#AgentTeamsBoardPlugin": {
+   "name": "AgentTeamsBoardPlugin",
+   "methods": {},
+   "slots": {}
+  }
+ },
+ "types": {},
+ "modules": {
+  "AgentTeamsBoardPlugin": {
+   "name": "AgentTeamsBoardPlugin",
+   "kind": "component",
+   "requires": {},
+   "provides": {
+    "AgentTeamsBoardPlugin": "@penguinharness/agent-teams-board#AgentTeamsBoardPlugin"
+   },
+   "contributes": {
+    "PluginLibraryModule.cards": [
+     {
+      "id": "agent-teams-board.card",
+      "title": "Agent Teams Board",
+      "titleZh": "任务树与依赖看板",
+      "descriptionZh": "发起一次 Agent 队长 + 四路并行子代理的仓库评审，左栏看子代理实时活动流，右栏看任务依赖 DAG：依赖未完成时汇总节点显示等待前置依赖，全部交付后自动解锁完成。",
+      "shortDescription": "Watch subagent activity and the task dependency DAG live.",
+      "shortDescriptionZh": "实时查看子代理活动流与任务依赖 DAG 看板。",
+      "category": "software-development",
+      "icon": "icon.svg",
+      "preinstall": false,
+      "quickStart": {
+       "prompt": "Open the Agent Teams Board from the App Center and start a review run.",
+       "promptZh": "从应用中心打开任务树与依赖看板，发起一次评审运行。"
+      }
+     }
+    ]
+   }
+  }
+ },
+ "plugin": {
+  "modules": [
+   "AgentTeamsBoardPlugin"
+  ],
+  "replaces": []
+ }
+}

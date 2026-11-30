@@ -1,0 +1,30 @@
+{
+  "name": "@penguinharness/agent-teams-board",
+  "version": "0.1.0",
+  "description": "Launch an AgentTeams-style review run with a captain and four parallel subagents, then watch the live activity feed and the task dependency board (DAG) beside it.",
+  "keywords": [
+    "penguin-plugin",
+    "workbench",
+    "agent-teams",
+    "task-board",
+    "dag"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness-apps.git",
+    "directory": "plugins/agent-teams-board"
+  },
+  "files": [
+    "icon.svg",
+    "workbenches",
+    "ifaces.json",
+    "LICENSE",
+    "README.md",
+    "README.zh.md"
+  ]
+}
