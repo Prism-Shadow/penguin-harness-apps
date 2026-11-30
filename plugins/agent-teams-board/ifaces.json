@@ -1,5 +1,5 @@
 {
- "hash": "66d4202ca6f3fc571dfdc23cf86598aa40f20e6aef7d20b5188904253291e6bf",
+ "hash": "c0aeb4ac02eb0f855122abd6d18493780d3e38e4bf1e21466bc8ccb3b9502b28",
  "ifaces": {
   "@penguinharness/agent-teams-board#AgentTeamsBoardPlugin": {
    "name": "AgentTeamsBoardPlugin",
@@ -32,6 +32,13 @@
        "prompt": "Open the Agent Teams Board from the App Center and start a review run.",
        "promptZh": "从应用中心打开任务树与依赖看板，发起一次评审运行。"
       }
+     }
+    ],
+    "PluginLibraryModule.workbenches": [
+     {
+      "id": "agent-teams-board.workbench.agent-teams-board",
+      "name": "agent-teams-board",
+      "path": "workbenches/agent-teams-board"
      }
     ]
    }
