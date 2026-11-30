@@ -74,6 +74,9 @@ type Team = {
   members: Member[];
   tasks: Task[];
   feed: FeedItem[];
+  // Set once the captain states the run is finished; explicit captain
+  // completion overrides receipt-driven terminal detection.
+  runSignal?: boolean;
 };
 
 type BoardState = { teams?: Team[] };
@@ -525,6 +528,26 @@ export default {
               );
             };
 
+            // The captain announces the end of the whole run in plain text
+            // after the gated summary lands (e.g. "run complete" / "review
+            // finished"). Record it so waitFinished can finalize even while
+            // some synthetic task bookkeeping is still open.
+            if (
+              !team.runSignal &&
+              str(record.payload?.type) === "text" &&
+              isCaptainTextOf(record)
+            ) {
+              const text = str(record.payload?.text) ?? "";
+              if (
+                !text.includes("[background_task_done]") &&
+                /\b(run (is )?complete|review (is )?(complete|finished)|final (review|summary) (complete|done))\b/i.test(
+                  text,
+                )
+              ) {
+                team.runSignal = true;
+              }
+            }
+
             {
               const done = backgroundDoneOf(record);
               if (done) {
@@ -740,11 +763,35 @@ export default {
           }
         };
 
+        const CAPTAIN_IDLE_GRACE_MS = 10 * 60 * 1000;
+
         const waitFinished = async (teamId: string): Promise<void> => {
           const team = live.get(teamId);
           if (!team) return;
           const deadline = Date.now() + 2 * 60 * 60 * 1000;
           for (;;) {
+            // Receipt-driven terminal detection: only finalize when every task
+            // has reached a terminal state. A captain turn going idle does NOT
+            // end the run — background receipts wake the captain again later.
+            if (
+              team.tasks.length > 0 &&
+              team.tasks.every(
+                (t) =>
+                  t.status === "completed" ||
+                  t.status === "failed" ||
+                  t.status === "cancelled",
+              )
+            ) {
+              const allDone =
+                team.tasks.every((t) => t.status === "completed") &&
+                team.phase !== "failed";
+              await finalize(team, allDone ? "completed" : "failed");
+              return;
+            }
+            if (team.runSignal && team.phase !== "failed") {
+              await finalize(team, "completed");
+              return;
+            }
             let status: string;
             try {
               status = host.sessionStatus(team.captainSessionId);
@@ -753,8 +800,35 @@ export default {
               return;
             }
             if (status !== "running") {
-              await finalize(team, status);
-              return;
+              // Captain is between turns. As long as tasks are still open,
+              // wait for the receipt that re-arms the captain; only give up
+              // after the whole team has gone quiet for the grace period.
+              const unfinished = team.tasks.filter(
+                (t) =>
+                  t.status !== "completed" &&
+                  t.status !== "failed" &&
+                  t.status !== "cancelled",
+              );
+              if (unfinished.length === 0) {
+                await finalize(team, status);
+                return;
+              }
+              const lastAct = [
+                team.feed.length
+                  ? Date.parse(team.feed[team.feed.length - 1].at) || 0
+                  : 0,
+                ...team.members.map((m) =>
+                  m.lastActiveAt ? Date.parse(m.lastActiveAt) || 0 : 0,
+                ),
+                Date.parse(team.updatedAt) || 0,
+              ].reduce((a, b) => Math.max(a, b));
+              const quietFor =
+                Date.now() -
+                (lastAct || Date.parse(team.createdAt) || Date.now());
+              if (quietFor > CAPTAIN_IDLE_GRACE_MS) {
+                await finalize(team, "failed");
+                return;
+              }
             }
             if (Date.now() > deadline) {
               // Watchdog only gives up WAITING: keep the subscription and the
