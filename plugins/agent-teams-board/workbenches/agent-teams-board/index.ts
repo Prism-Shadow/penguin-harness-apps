@@ -1,6 +1,4 @@
 /// <reference path="./node-builtins.d.ts" />
-import * as fs from "node:fs/promises";
-import * as path from "node:path";
 import type {
   WorkbenchHost,
   WorkbenchPackage,
@@ -51,7 +49,6 @@ type Task = {
   output: string | null;
   deliverable: string | null; // text after the DELIVERABLE: marker
   kind: "parallel" | "summary";
-  attempt: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -146,6 +143,7 @@ export default {
         const live = new Map<string, Team>();
         const unsubs = new Map<string, () => void>();
         let serial: Promise<unknown> = Promise.resolve();
+        let pendingSeq = 0;
 
         const json = (body: unknown, status = 200): WorkbenchResponse => ({
           body,
@@ -342,18 +340,17 @@ export default {
                 ? team.tasks.find((x) => x.id === brief.taskId)
                 : undefined;
               let member: Member;
-              const reused = team.members.find(
-                (m) =>
-                  m.id !== team.captainSessionId &&
-                  m.role === brief.role &&
-                  m.status !== "removed",
-              );
+              // Reuse is only for explicitly removed members re-entering the
+              // run; a live idle member must never be hijacked by a later
+              // spawn (that would alias t5 onto a finished t1-t4 session and
+              // defeat the dependency gate).
+              const reused = team.members.find((m) => m.status === "removed");
               if (reused) {
                 member = reused;
                 member.status = "working";
               } else {
                 member = {
-                  id: `pending-${team.members.length}`,
+                  id: `pending-${++pendingSeq}`,
                   name: brief.role,
                   role: brief.role,
                   status: "working",
@@ -484,7 +481,10 @@ export default {
               : undefined;
             const blocked = blockedOf(team, task);
             const text = task.deliverable ?? member?.output ?? null;
-            if (blocked.length === 0 && text) {
+            // Only a completed captain session may bless captured text into a
+            // completed task; a failed/cancelled session must never have its
+            // leftover output counted as success (e.g. restored from disk).
+            if (sessionStatus === "completed" && blocked.length === 0 && text) {
               task.status = "completed";
               task.output = text;
             } else if (blocked.length === 0 && !member) {
@@ -538,8 +538,13 @@ export default {
               return;
             }
             if (Date.now() > deadline) {
+              // Watchdog only gives up WAITING: keep the subscription and the
+              // live capture so a late real terminal state still lands on the
+              // board; do not finalize (that would freeze task states and cut
+              // the record stream while the captain may still be running).
+              team.phase = "failed";
               feed(team, "captain", "run_timeout", "gave up after 2h");
-              await finalize(team, "failed");
+              void flushNow(team);
               return;
             }
             await sleep(2000);
@@ -629,7 +634,6 @@ export default {
                           output: null,
                           deliverable: null,
                           kind: "parallel" as const,
-                          attempt: 0,
                           createdAt: stamp,
                           updatedAt: stamp,
                         })),
@@ -643,7 +647,6 @@ export default {
                           output: null,
                           deliverable: null,
                           kind: "summary",
-                          attempt: 0,
                           createdAt: stamp,
                           updatedAt: stamp,
                         },

@@ -514,13 +514,17 @@ function draw() {
 async function refresh() {
   try {
     const data = await api("/teams");
-    teams = (data.teams ?? [])
-      .slice()
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    if (!selectedTeamId && teams.length)
-      selectedTeamId = teams[teams.length - 1].id;
-    if (selectedTeamId && !teams.some((x) => x.id === selectedTeamId))
-      selectedTeamId = teams.length ? teams[teams.length - 1].id : null;
+    // A malformed 200 body must never wipe the board: keep the previous
+    // snapshot instead of replacing it with an empty list.
+    if (Array.isArray(data.teams)) {
+      teams = data.teams
+        .slice()
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      if (!selectedTeamId && teams.length)
+        selectedTeamId = teams[teams.length - 1].id;
+      if (selectedTeamId && !teams.some((x) => x.id === selectedTeamId))
+        selectedTeamId = teams.length ? teams[teams.length - 1].id : null;
+    }
     loadError = "";
   } catch (err) {
     loadError = err.message || String(err);
