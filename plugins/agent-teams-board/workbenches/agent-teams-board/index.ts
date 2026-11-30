@@ -97,9 +97,21 @@ function spawnBriefOf(record: WorkbenchRecord): SpawnBrief | null {
   if (record.origin && record.origin.length > 0) return null; // captain only
   const name = str(record.payload.tool) ?? str(record.payload.name);
   if (name !== "run_subagent") return null;
-  const args = (record.payload.arguments ?? record.payload.args) as unknown;
-  if (!args || typeof args !== "object") return null;
-  const prompt = str((args as Record<string, unknown>).prompt);
+  // The harness streams tool arguments as a raw JSON string (the LLM's
+  // original arguments text); tolerate object shapes defensively.
+  const raw = record.payload.arguments ?? record.payload.args;
+  let args: Record<string, unknown> | null = null;
+  if (typeof raw === "string") {
+    try {
+      args = JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  } else if (raw && typeof raw === "object") {
+    args = raw as Record<string, unknown>;
+  }
+  if (!args) return null;
+  const prompt = str(args.prompt);
   if (!prompt) return null;
   const pick = (key: string): string | null => {
     const m = prompt.match(new RegExp(`^${key}\\s*[:：]\\s*(.+)$`, "mi"));
@@ -141,9 +153,12 @@ export default {
           status,
         });
 
-        const persist = async (team: Team): Promise<void> => {
-          live.set(team.id, team);
-          team.updatedAt = now();
+        // Trailing-debounce disk writes: record callbacks can fire many times
+        // per second while four subagents stream in parallel, so coalesce
+        // persist calls into one write per 400ms window (finalize forces an
+        // immediate flush so the terminal state always lands on disk).
+        const flushTimers = new Map<string, ReturnType<typeof setTimeout>>();
+        const writeNow = async (team: Team): Promise<void> => {
           try {
             const dir = path.join(root(), team.id);
             await fs.mkdir(dir, { recursive: true });
@@ -151,9 +166,45 @@ export default {
               path.join(dir, "team.json"),
               JSON.stringify(team, null, 1) + "\n",
             );
-          } catch {
+          } catch (err) {
             // A failed disk write must not break the run; the live copy stays.
+            try {
+              host.log(
+                "agent-teams-board: persist failed for " +
+                  team.id +
+                  ": " +
+                  (err instanceof Error ? err.message : String(err)),
+              );
+            } catch {
+              // logging is best-effort
+            }
           }
+        };
+        const persist = (team: Team): Promise<void> => {
+          live.set(team.id, team);
+          team.updatedAt = now();
+          const id = team.id;
+          return new Promise((resolve) => {
+            const pending = flushTimers.get(id);
+            if (pending) clearTimeout(pending);
+            flushTimers.set(
+              id,
+              setTimeout(() => {
+                flushTimers.delete(id);
+                void writeNow(team).then(resolve);
+              }, 400),
+            );
+          });
+        };
+        const flushNow = (team: Team): Promise<void> => {
+          live.set(team.id, team);
+          const id = team.id;
+          const pending = flushTimers.get(id);
+          if (pending) {
+            clearTimeout(pending);
+            flushTimers.delete(id);
+          }
+          return writeNow(team);
         };
 
         const readTeam = async (id: string): Promise<Team | null> => {
@@ -470,7 +521,7 @@ export default {
             `run ${team.phase}; tasks: ` +
               team.tasks.map((t) => `${t.id}=${t.status}`).join(", "),
           );
-          await persist(team);
+          await flushNow(team);
           const unsub = unsubs.get(team.id);
           if (unsub) {
             unsub();
@@ -481,6 +532,7 @@ export default {
         const waitFinished = async (teamId: string): Promise<void> => {
           const team = live.get(teamId);
           if (!team) return;
+          const deadline = Date.now() + 2 * 60 * 60 * 1000;
           for (;;) {
             let res;
             try {
@@ -491,6 +543,11 @@ export default {
             }
             if (res.status !== "running") {
               await finalize(team, res.status);
+              return;
+            }
+            if (Date.now() > deadline) {
+              feed(team, "captain", "run_timeout", "gave up after 2h");
+              await finalize(team, "failed");
               return;
             }
             await sleep(2000);
@@ -603,11 +660,22 @@ export default {
                       ],
                       feed: [],
                     };
-                    await persist(team);
+                    await flushNow(team);
                     unsubs.set(id, attach(team));
-                    await host.run(session.sessionId, [
-                      { text: brief(repoUrl) },
-                    ]);
+                    try {
+                      await host.run(session.sessionId, [
+                        { text: brief(repoUrl) },
+                      ]);
+                    } catch (err) {
+                      feed(
+                        team,
+                        "captain",
+                        "run_error",
+                        err instanceof Error ? err.message : String(err),
+                      );
+                      await finalize(team, "failed");
+                      return json({ teamId: id }, 202);
+                    }
                     void waitFinished(id);
                     return json({ teamId: id }, 202);
                   });
@@ -616,6 +684,22 @@ export default {
                 }
 
                 if (req.method === "GET" && req.path === "/teams") {
+                  // Resume runs left "running" on disk by a previous host
+                  // process: the host ends every subscription on reload, so
+                  // re-attach and re-arm the finish poller exactly once per
+                  // team. Records missed while the process was down stay in
+                  // the session history; the board keeps what was captured.
+                  for (const past of await listTeams()) {
+                    if (
+                      past.phase === "running" &&
+                      !unsubs.has(past.id) &&
+                      !live.has(past.id)
+                    ) {
+                      live.set(past.id, past);
+                      unsubs.set(past.id, attach(past));
+                      void waitFinished(past.id);
+                    }
+                  }
                   return json({ teams: await listTeams() });
                 }
 

@@ -1,5 +1,5 @@
 {
- "hash": "c0aeb4ac02eb0f855122abd6d18493780d3e38e4bf1e21466bc8ccb3b9502b28",
+ "hash": "c6d514fd04985831df708382e88663dc805234e7fe256d52b86d1e89fea754e0",
  "ifaces": {
   "@penguinharness/agent-teams-board#AgentTeamsBoardPlugin": {
    "name": "AgentTeamsBoardPlugin",
@@ -22,7 +22,7 @@
       "id": "agent-teams-board.card",
       "title": "Agent Teams Board",
       "titleZh": "任务树与依赖看板",
-      "descriptionZh": "发起一次 Agent 队长 + 四路并行子代理的仓库评审，左栏看子代理实时活动流，右栏看任务依赖 DAG：依赖未完成时汇总节点显示等待前置依赖，全部交付后自动解锁完成。",
+      "descriptionZh": "发起一次 Agent 队长 + 四路并行子代理的仓库评审，左栏看子代理实时活动流，右栏看任务依赖 DAG：依赖未完成时汇总节点显示等待前置依赖，全部交付后自动解锁完成。看板数据全部来自真实运行记录并持久化，关闭重开与底层记录完全一致。",
       "shortDescription": "Watch subagent activity and the task dependency DAG live.",
       "shortDescriptionZh": "实时查看子代理活动流与任务依赖 DAG 看板。",
       "category": "software-development",
@@ -41,7 +41,8 @@
       "path": "workbenches/agent-teams-board"
      }
     ]
-   }
+   },
+   "children": []
   }
  },
  "plugin": {

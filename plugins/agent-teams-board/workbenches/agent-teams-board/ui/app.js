@@ -67,6 +67,7 @@ let selectedTaskId = null;
 let highlightedUpstream = null; // task id whose upstream chain is highlighted
 let launchError = "";
 let loadError = "";
+let repoUrlDraft = ""; // kept across redraws so polling never eats typing
 
 const findTeam = () => teams.find((x) => x.id === selectedTeamId) ?? null;
 
@@ -97,11 +98,15 @@ function renderHeader(team) {
   const input = node("input", {
     type: "url",
     name: "repoUrl",
+    value: repoUrlDraft,
     placeholder: t(
       "https://github.com/owner/repository to review",
       "要评审的仓库地址，如 https://github.com/owner/repository",
     ),
     "aria-label": t("Repository URL", "仓库地址"),
+    oninput: () => {
+      repoUrlDraft = input.value;
+    },
   });
   const launch = node(
     "button",
@@ -118,6 +123,7 @@ function renderHeader(team) {
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ repoUrl }),
           });
+          repoUrlDraft = "";
           selectedTeamId = teamId;
           selectedTaskId = null;
           await refresh();
