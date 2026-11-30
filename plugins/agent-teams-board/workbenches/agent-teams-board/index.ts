@@ -33,7 +33,7 @@ type Member = {
   id: string; // child session id; "pending-N" until the harness reports it
   name: string;
   role: string;
-  status: "idle" | "working" | "removed";
+  status: "idle" | "working" | "failed" | "removed";
   joinedAt: string;
   lastActiveAt: string | null;
   output: string | null; // text streamed back from this member's session
@@ -51,6 +51,8 @@ type Task = {
   kind: "parallel" | "summary";
   createdAt: string;
   updatedAt: string;
+  gate?: string; // t5: the dispatch instruction queued once all deps deliver
+  gateQueued?: boolean; // t5: the instruction was already sent to the captain
 };
 
 type FeedItem = {
@@ -68,6 +70,7 @@ type Team = {
   phase: "running" | "done" | "failed";
   repoUrl: string;
   captainSessionId: string;
+  reviewerAgentId: string | null; // restricted agent every spawn must carry
   members: Member[];
   tasks: Task[];
   feed: FeedItem[];
@@ -158,6 +161,7 @@ export default {
         // state.json write owned by the host), so writes here are strictly
         // read-modify-write over the current team list.
         const flushTimers = new Map<string, ReturnType<typeof setTimeout>>();
+        let writeChain: Promise<unknown> = Promise.resolve();
         const readBoard = async (): Promise<Team[]> => {
           try {
             const saved = (await host.getState()) as BoardState | null;
@@ -181,14 +185,24 @@ export default {
             }
           }
         };
-        const writeNow = async (team: Team): Promise<void> => {
-          const teams = await readBoard();
-          const at = teams.findIndex((t) => t.id === team.id);
-          if (at >= 0) teams[at] = team;
-          else teams.push(team);
-          teams.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-          await writeBoard(teams);
+        // All disk writes run on one promise chain: setState replaces the
+        // whole board, so two concurrent read-modify-write cycles would race
+        // and the loser would silently drop the winner's tasks (observed as
+        // lost member/task rows while four subagents stream in parallel).
+        const enqueueWrite = <T>(job: () => Promise<T>): Promise<T> => {
+          const run = writeChain.then(job, job);
+          writeChain = run.catch(() => undefined);
+          return run;
         };
+        const writeNow = (team: Team): Promise<void> =>
+          enqueueWrite(async () => {
+            const teams = await readBoard();
+            const at = teams.findIndex((t) => t.id === team.id);
+            if (at >= 0) teams[at] = team;
+            else teams.push(team);
+            teams.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+            await writeBoard(teams);
+          });
         const persist = (team: Team): Promise<void> => {
           live.set(team.id, team);
           team.updatedAt = now();
@@ -250,6 +264,12 @@ export default {
             let next: TaskStatus = task.status;
             if (blocked.length > 0) {
               next = "waiting_on_dependencies";
+            } else if (member && member.status === "failed") {
+              next = "failed";
+              task.output =
+                task.output ??
+                member.output ??
+                "subagent reported failure without output";
             } else if (member && member.status === "working") {
               next = "in_progress";
             } else if (member && (task.deliverable || member.output)) {
@@ -257,8 +277,6 @@ export default {
               task.output = task.deliverable ?? member.output;
             } else if (member) {
               next = "in_progress";
-            } else if (task.status === "waiting_on_dependencies") {
-              next = "pending";
             }
             if (next !== task.status) {
               task.status = next;
@@ -319,6 +337,74 @@ export default {
 
         // --- live capture ---------------------------------------------------
 
+        // A member session must never write. Only the restricted review
+        // surface (read_file) is read-only by permission class; everything
+        // else can create or change workspace state. The harness approval
+        // layer is the real gate (see README); this marks the breach on the
+        // board so a run that slipped through cannot pose as a clean review.
+        const WRITE_TOOLS = new Set([
+          "edit_file",
+          "write_file",
+          "exec_command",
+          "input_command",
+        ]);
+
+        const enqueueGate = async (team: Team): Promise<void> => {
+          const summary = team.tasks.find((x) => x.id === "t5");
+          if (!summary) return;
+          const unfinished = summary.dependencies.filter(
+            (d) => !isDone(team, d),
+          );
+          if (unfinished.length > 0) {
+            if (summary.status !== "waiting_on_dependencies") {
+              summary.status = "waiting_on_dependencies";
+              summary.updatedAt = now();
+            }
+            summary.output =
+              "waiting on dependencies: " + unfinished.join(", ");
+            return;
+          }
+          // Delivered means done: a report was captured, the task shows as
+          // completed even before the member's session receipt arrives.
+          for (const d of summary.dependencies) {
+            const dep = team.tasks.find((x) => x.id === d);
+            if (dep && dep.status !== "completed" && dep.deliverable) {
+              dep.status = "completed";
+              dep.output = dep.deliverable;
+              dep.updatedAt = now();
+            }
+          }
+          if (
+            summary.status === "completed" ||
+            summary.status === "in_progress" ||
+            summary.gateQueued
+          )
+            return;
+          // Set the flag synchronously: the async dispatch below must never
+          // run twice for the same summary task (a second gate signal while
+          // host.run is still awaiting would double-spawn t5).
+          summary.gateQueued = true;
+          summary.status = "in_progress";
+          summary.updatedAt = now();
+          feed(
+            team,
+            "captain",
+            "gate_open",
+            "all four upstream reports delivered; dispatching " + summary.id,
+          );
+          void persist(team);
+          try {
+            await host.run(team.captainSessionId, [{ text: summary.gate! }]);
+          } catch (err) {
+            summary.gateQueued = false;
+            summary.status = "failed";
+            summary.output =
+              "gate dispatch failed: " +
+              (err instanceof Error ? err.message : String(err));
+            feed(team, "captain", "gate_error", summary.output);
+          }
+        };
+
         const attach = (team: Team): (() => void) => {
           const teamId = team.id;
           const captainSessionId = team.captainSessionId;
@@ -332,6 +418,7 @@ export default {
               : team.captainSessionId;
             const isCaptain =
               origin.length === 0 || tail === team.captainSessionId;
+            let gateSignal = false;
 
             // 1) Captain declares and spawns a task via run_subagent.
             const brief = spawnBriefOf(record);
@@ -383,6 +470,121 @@ export default {
               const sid = str(record.payload.session_id);
               if (sid) bindSubagent(team, sid);
               return;
+            }
+
+            // A captain-side text record: no origin, or the user-role text the
+            // harness writes into the captain's own stream (system notices).
+            const isCaptainTextOf = (record: WorkbenchRecord): boolean =>
+              !record.origin || record.origin.length === 0;
+
+            // 2b) Harness completion receipts arrive on the captain stream in two
+            // shapes (both observed in real traces): an event_msg carrying
+            // payload_type=background_task_done, and a system user text message
+            // holding the [background_task_done] block plus the finished task's
+            // TASK-ID line. Either way this is the authoritative end-of-task
+            // signal — a member that finished must not stay "working".
+            const backgroundDoneOf = (
+              record: WorkbenchRecord,
+            ): {
+              taskId: string | null;
+              subId: string | null;
+              outcome: "completed" | "failed";
+            } | null => {
+              const p = record.payload ?? {};
+              if (str(p.payload_type) === "background_task_done") {
+                return {
+                  taskId: null,
+                  subId: str(p.subagent_id),
+                  outcome:
+                    str(p.status) === "completed" ? "completed" : "failed",
+                };
+              }
+              if (str(p.type) === "text" && isCaptainTextOf(record)) {
+                const text = str(p.text);
+                if (!text || !text.includes("[background_task_done]"))
+                  return null;
+                const id = text.match(/^\s*id:\s*(\S+)/m)?.[1] ?? null;
+                const status = text.match(/^\s*status:\s*(\S+)/m)?.[1] ?? null;
+                const taskId =
+                  text.match(/TASK-ID:\s*([a-zA-Z0-9_-]+)/)?.[1] ?? null;
+                return {
+                  taskId,
+                  subId: id,
+                  outcome: status === "completed" ? "completed" : "failed",
+                };
+              }
+              return null;
+            };
+
+            const memberByReceipt = (team: Team, subId: string | null) => {
+              if (!subId) return undefined;
+              const suffix = subId.replace(/^subagent-/, "");
+              return (
+                team.members.find((m) => m.id === subId) ??
+                team.members.find((m) => m.id.endsWith(suffix))
+              );
+            };
+
+            {
+              const done = backgroundDoneOf(record);
+              if (done) {
+                const member = memberByReceipt(team, done.subId);
+                const note = `background task done: ${done.subId ?? "unknown"} ${done.outcome}`;
+                if (member && member.status === "working") {
+                  member.status =
+                    done.outcome === "completed" ? "idle" : "failed";
+                }
+                const task = done.taskId
+                  ? team.tasks.find((x) => x.id === done.taskId)
+                  : member
+                    ? team.tasks.find((x) => x.assignee === member.id)
+                    : undefined;
+                if (task && task.status !== "completed") {
+                  if (done.outcome === "failed") {
+                    task.status = "failed";
+                    task.updatedAt = now();
+                    task.output =
+                      task.output ??
+                      "subagent run ended without success (see harness receipt)";
+                  } else if (
+                    member &&
+                    member.status !== "failed" &&
+                    !task.deliverable &&
+                    !member.output
+                  ) {
+                    task.status = "failed";
+                    task.updatedAt = now();
+                    task.output =
+                      "subagent completed but no output was captured";
+                  }
+                }
+                feed(team, "captain", "background_task_done", note);
+                recompute(team);
+                gateSignal = true;
+              }
+            }
+
+            // 2c) Permission breach: a member reached for a write tool.
+            if (!isCaptain && type === "tool_call" && team.reviewerAgentId) {
+              const name = str(record.payload.tool) ?? str(record.payload.name);
+              if (name && WRITE_TOOLS.has(name)) {
+                const member = team.members.find((m) => m.id === tail);
+                if (member) {
+                  member.status = "failed";
+                  const task = team.tasks.find((x) => x.assignee === tail);
+                  if (task && task.status !== "completed") {
+                    task.status = "failed";
+                    task.updatedAt = now();
+                    task.output = `permission breach: member used ${name} during a read-only review`;
+                  }
+                  feed(
+                    team,
+                    tail,
+                    "permission_breach",
+                    `${member.role} used write tool ${name} — task failed`,
+                  );
+                }
+              }
             }
 
             // 3) Resolve the acting member for routed records.
@@ -451,6 +653,7 @@ export default {
             }
             recompute(team);
             void persist(team);
+            if (gateSignal) void enqueueGate(team);
           });
           return unsub;
         };
@@ -469,6 +672,8 @@ export default {
           team: Team,
           sessionStatus: string,
         ): Promise<void> => {
+          // A completed task keeps its status: a receipt may already have
+          // marked it completed while its member record still said working.
           for (const task of team.tasks) {
             if (
               task.status === "completed" ||
@@ -501,8 +706,22 @@ export default {
             }
             task.updatedAt = now();
           }
+          // Members settle per their own session's real status: a child that
+          // finished cleanly is idle, one that died with the run is failed —
+          // nobody is left showing "working" after the run is over.
           for (const m of team.members) {
-            if (m.status === "working") m.status = "idle";
+            if (m.id === team.captainSessionId) continue;
+            if (m.status !== "working") continue;
+            let childStatus = "idle";
+            try {
+              childStatus = host.sessionStatus(m.id);
+            } catch {
+              childStatus = "idle";
+            }
+            m.status =
+              childStatus === "failed" || sessionStatus === "failed"
+                ? "failed"
+                : "idle";
           }
           recompute(team);
           team.phase = sessionStatus === "completed" ? "done" : "failed";
@@ -526,15 +745,15 @@ export default {
           if (!team) return;
           const deadline = Date.now() + 2 * 60 * 60 * 1000;
           for (;;) {
-            let res;
+            let status: string;
             try {
-              res = await host.sessionResult(team.captainSessionId);
+              status = host.sessionStatus(team.captainSessionId);
             } catch {
               await finalize(team, "failed");
               return;
             }
-            if (res.status !== "running") {
-              await finalize(team, res.status);
+            if (status !== "running") {
+              await finalize(team, status);
               return;
             }
             if (Date.now() > deadline) {
@@ -553,7 +772,7 @@ export default {
 
         // --- the review plan (four parallel + one gated summary) -------------
 
-        const brief = (repoUrl: string): string =>
+        const brief = (repoUrl: string, reviewerAgent: string | null): string =>
           [
             "You are the captain of an AgentTeams-style repository review.",
             "Repository to review: " + repoUrl,
@@ -561,20 +780,35 @@ export default {
             "Delegate ALL analysis to subagents with the run_subagent tool (depth 1).",
             "Never analyze the repository in your own session.",
             "",
-            "Spawn five subagents. Each run_subagent call MUST use arguments of exactly this shape:",
-            '  {"description": "<role>", "run_in_background": true, "prompt": "TASK-ID: tN\\nROLE: <role>\\nSUBJECT: <one line>\\n\\n<full brief>"}',
+            reviewerAgent
+              ? 'Every run_subagent call MUST set "agent_id": "' +
+                reviewerAgent +
+                '". That agent is restricted to read-only review tooling; ' +
+                "spawning without it would grant write access and is forbidden."
+              : 'Every run_subagent call MUST set "agent_id" to the id of the restricted read-only review agent configured for this board.',
+            "",
+            "Each run_subagent call MUST use arguments of exactly this shape:",
+            '  {"description": "<role>", "run_in_background": true, "agent_id": "' +
+              (reviewerAgent ?? "<reviewer-agent-id>") +
+              '", "prompt": "TASK-ID: tN\\nROLE: <role>\\nSUBJECT: <one line>\\n\\n<full brief>"}',
             "",
             "The five tasks:",
             "- t1 ROLE feature-analyst: summarize the repository's main features and user workflows.",
             "- t2 ROLE bug-analyst: list concrete bugs or fragile code paths.",
             "- t3 ROLE security-reviewer: list security risks and unsafe patterns.",
             "- t4 ROLE performance-reviewer: list performance risks and hot paths.",
-            "- t5 ROLE captain-summary, DEPENDS-ON t1,t2,t3,t4: cross-check the four reports, mark",
-            "  agreements and contradictions, and produce the final review summary.",
-            "  t5 MUST NOT be spawned until the reports of t1, t2, t3 and t4 have ALL returned.",
+            "- t5 ROLE captain-summary: cross-check the four reports, mark agreements and",
+            "  contradictions, and produce the final review summary.",
+            "",
+            "Spawn t1, t2, t3 and t4 now, in parallel. Do NOT spawn t5 yourself:",
+            "the board dispatches t5 only after the four reports have ALL been delivered.",
+            "When t5's turn comes you will receive its dispatch as a new message — run it",
+            "exactly like the others, then write a short captain summary of the review.",
             "",
             "Rules for every subagent brief:",
-            "- Self-contained and read-only; include the repository URL.",
+            "- Self-contained and strictly read-only; include the repository URL.",
+            "- Never modify, create or delete anything in the reviewed repository or",
+            "  the workspace; read-only inspection only.",
             "- The report must end with a final section starting with 'DELIVERABLE:'.",
             "",
             "After t5 returns, write a short captain summary.",
@@ -587,13 +821,30 @@ export default {
             main: {
               async handle(req) {
                 if (req.method === "POST" && req.path === "/launch") {
-                  const data = req.body as { repoUrl?: unknown } | null;
+                  const data = req.body as {
+                    repoUrl?: unknown;
+                    reviewerAgentId?: unknown;
+                  } | null;
                   const repoUrl =
                     data && typeof data.repoUrl === "string"
                       ? data.repoUrl.trim()
                       : "";
                   if (!/^https?:\/\/\S+$/.test(repoUrl) || repoUrl.length > 300)
                     return json({ error: "invalid repoUrl" }, 400);
+                  const reviewerAgentId =
+                    data && typeof data.reviewerAgentId === "string"
+                      ? data.reviewerAgentId.trim()
+                      : "";
+                  if (reviewerAgentId) {
+                    const known = host
+                      .listAgents()
+                      .some((a) => a.agentId === reviewerAgentId);
+                    if (!known)
+                      return json(
+                        { error: "reviewerAgentId not found in this project" },
+                        400,
+                      );
+                  }
                   const task = serial.then(async () => {
                     const session = await host.createSession();
                     const id =
@@ -604,6 +855,7 @@ export default {
                       "-" +
                       Date.now().toString(36);
                     const stamp = now();
+                    const reviewer = reviewerAgentId || null;
                     const team: Team = {
                       id,
                       title: "Review " + repoUrl.replace(/^https?:\/\//, ""),
@@ -612,6 +864,7 @@ export default {
                       phase: "running",
                       repoUrl,
                       captainSessionId: session.sessionId,
+                      reviewerAgentId: reviewer,
                       members: [
                         {
                           id: session.sessionId,
@@ -644,11 +897,15 @@ export default {
                           status: "waiting_on_dependencies",
                           assignee: null,
                           dependencies: ["t1", "t2", "t3", "t4"],
-                          output: null,
+                          output: "waiting on dependencies: t1, t2, t3, t4",
                           deliverable: null,
                           kind: "summary",
                           createdAt: stamp,
                           updatedAt: stamp,
+                          gate:
+                            'All four reports (t1, t2, t3, t4) are now delivered. Spawn the t5 captain-summary subagent now via run_subagent — same shape as before: {"description": "captain-summary", "run_in_background": true' +
+                            (reviewer ? `, "agent_id": "${reviewer}"` : "") +
+                            ', "prompt": "TASK-ID: t5\\nROLE: captain-summary\\nSUBJECT: cross-check the four reports\\n\\n<restate the four DELIVERABLE sections below, then cross-check them>"} — wait for it, then write the final captain summary.',
                         },
                       ],
                       feed: [],
@@ -657,7 +914,7 @@ export default {
                     unsubs.set(id, attach(team));
                     try {
                       await host.run(session.sessionId, [
-                        { text: brief(repoUrl) },
+                        { text: brief(repoUrl, reviewer) },
                       ]);
                     } catch (err) {
                       feed(

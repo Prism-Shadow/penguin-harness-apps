@@ -240,6 +240,10 @@
 .atb-members .dot.working {
   background: currentColor;
 }
+.atb-members .dot.failed {
+  background: #d64545;
+  border-color: #d64545;
+}
 .atb-members .dot.idle {
   background: transparent;
 }

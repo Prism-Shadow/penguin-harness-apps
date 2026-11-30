@@ -34,6 +34,65 @@ const badge = (status) => {
   return node("span", { class: "atb-badge s-" + status }, t(en, zh));
 };
 
+// Header + launch form are built ONCE and never redrawn: the 2s data poll
+// must not replace the URL input (focus + IME state would be lost mid-typing
+// on every refresh tick). Only the data zone below is redrawn.
+const launchInput = node("input", {
+  type: "url",
+  name: "repoUrl",
+  placeholder: t(
+    "https://github.com/owner/repository to review",
+    "要评审的仓库地址，如 https://github.com/owner/repository",
+  ),
+  "aria-label": t("Repository URL", "仓库地址"),
+});
+const reviewerInput = node("input", {
+  type: "text",
+  name: "reviewerAgentId",
+  placeholder: t(
+    "restricted reviewer agent id (optional)",
+    "受限评审 agent id（可选）",
+  ),
+  "aria-label": t("Reviewer agent id", "评审 agent id"),
+});
+const launchErrorEl = node("span", {
+  class: "atb-empty",
+  role: "alert",
+  style: "display:none",
+});
+const launchButton = node(
+  "button",
+  {
+    class: "wb-primary",
+    onclick: async () => {
+      launchErrorEl.style.display = "none";
+      const repoUrl = launchInput.value.trim();
+      if (!repoUrl) return;
+      launchButton.disabled = true;
+      try {
+        const reviewerAgentId = reviewerInput.value.trim();
+        const { teamId } = await api("/launch", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(
+            reviewerAgentId ? { repoUrl, reviewerAgentId } : { repoUrl },
+          ),
+        });
+        launchInput.value = "";
+        selectedTeamId = teamId;
+        selectedTaskId = null;
+        await refresh();
+      } catch (err) {
+        launchErrorEl.textContent = err.message || String(err);
+        launchErrorEl.style.display = "";
+      } finally {
+        launchButton.disabled = false;
+      }
+    },
+  },
+  t("Start review run", "发起评审运行"),
+);
+
 const clock = (iso) => {
   try {
     return new Date(iso).toLocaleTimeString(document.documentElement.lang, {
@@ -65,9 +124,7 @@ let teams = [];
 let selectedTeamId = null;
 let selectedTaskId = null;
 let highlightedUpstream = null; // task id whose upstream chain is highlighted
-let launchError = "";
 let loadError = "";
-let repoUrlDraft = ""; // kept across redraws so polling never eats typing
 
 const findTeam = () => teams.find((x) => x.id === selectedTeamId) ?? null;
 
@@ -92,86 +149,6 @@ const memberName = (team, id) => {
   return id === "captain" ? t("captain", "队长") : id;
 };
 
-// --- render: header + launch ---------------------------------------------------
-
-function renderHeader(team) {
-  const input = node("input", {
-    type: "url",
-    name: "repoUrl",
-    value: repoUrlDraft,
-    placeholder: t(
-      "https://github.com/owner/repository to review",
-      "要评审的仓库地址，如 https://github.com/owner/repository",
-    ),
-    "aria-label": t("Repository URL", "仓库地址"),
-    oninput: () => {
-      repoUrlDraft = input.value;
-    },
-  });
-  const launch = node(
-    "button",
-    {
-      class: "wb-primary",
-      onclick: async () => {
-        launchError = "";
-        const repoUrl = input.value.trim();
-        if (!repoUrl) return;
-        launch.disabled = true;
-        try {
-          const { teamId } = await api("/launch", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ repoUrl }),
-          });
-          repoUrlDraft = "";
-          selectedTeamId = teamId;
-          selectedTaskId = null;
-          await refresh();
-        } catch (err) {
-          launchError = err.message || String(err);
-          draw();
-        } finally {
-          launch.disabled = false;
-        }
-      },
-    },
-    t("Start review run", "发起评审运行"),
-  );
-  return node(
-    "div",
-    { class: "atb-launch" },
-    input,
-    launch,
-    launchError
-      ? node("span", { class: "atb-empty", role: "alert" }, launchError)
-      : null,
-  );
-}
-
-function renderTeamPicker(team) {
-  if (!teams.length) return null;
-  const pick = node(
-    "select",
-    {
-      "aria-label": t("Team run", "评审运行"),
-      onchange: () => {
-        selectedTeamId = pick.value;
-        selectedTaskId = null;
-        highlightedUpstream = null;
-        draw();
-      },
-    },
-    ...teams.map((x) =>
-      node(
-        "option",
-        { value: x.id, selected: x.id === selectedTeamId || undefined },
-        `${x.title} · ${clock(x.createdAt)}`,
-      ),
-    ),
-  );
-  return node("div", { class: "atb-teampick" }, pick);
-}
-
 // --- render: left column (feed + members) ---------------------------------------
 
 function renderMembers(team) {
@@ -183,7 +160,13 @@ function renderMembers(team) {
         "li",
         {},
         node("span", {
-          class: "dot " + (m.status === "working" ? "working" : "idle"),
+          class:
+            "dot " +
+            (m.status === "working"
+              ? "working"
+              : m.status === "failed"
+                ? "failed"
+                : "idle"),
           title: m.status,
         }),
         node(
@@ -460,24 +443,63 @@ function renderDrawer(team) {
 const main = node("main", { class: "atb-page" });
 document.body.replaceChildren(main);
 
+// Built once: title bar + the launch form. Neither is ever replaced, so the
+// 2s poll never steals focus or drops IME state from the inputs.
+const phaseEl = node("span", { class: "atb-meta" });
+const header = node(
+  "header",
+  { class: "atb-header" },
+  node("img", { src: "./icon.svg", alt: "" }),
+  node("h1", {}, t("Agent Teams Board", "任务树与依赖看板")),
+  phaseEl,
+);
+const launchRow = node(
+  "div",
+  { class: "atb-launch" },
+  launchInput,
+  reviewerInput,
+  launchButton,
+  launchErrorEl,
+);
+const teamPickerSlot = node("div", { class: "atb-teampick" });
+const dataZone = node("div");
+const footEl = node("div");
+main.replaceChildren(header, launchRow, teamPickerSlot, dataZone, footEl);
+
 function draw() {
   const team = findTeam();
-  main.replaceChildren(
-    node(
-      "header",
-      { class: "atb-header" },
-      node("img", { src: "./icon.svg", alt: "" }),
-      node("h1", {}, t("Agent Teams Board", "任务树与依赖看板")),
-      node(
-        "span",
-        { class: "atb-meta" },
-        team
-          ? `${team.phase === "running" ? t("running", "运行中") : team.phase === "done" ? t("done", "已结束") : t("failed", "失败")}`
-          : "",
-      ),
-    ),
-    renderHeader(team),
-    renderTeamPicker(team),
+  phaseEl.textContent = team
+    ? team.phase === "running"
+      ? t("running", "运行中")
+      : team.phase === "done"
+        ? t("done", "已结束")
+        : t("failed", "失败")
+    : "";
+
+  const picker = teamPickerSlot.firstChild;
+  if (teams.length) {
+    const pick =
+      picker ??
+      node("select", {
+        "aria-label": t("Team run", "评审运行"),
+        onchange: () => {
+          selectedTeamId = pick.value;
+          selectedTaskId = null;
+          highlightedUpstream = null;
+          draw();
+        },
+      });
+    const want = teams.map((x) =>
+      node("option", { value: x.id }, `${x.title} · ${clock(x.createdAt)}`),
+    );
+    for (const opt of want) pick.append(opt);
+    pick.value = selectedTeamId ?? teams[teams.length - 1].id;
+    if (!picker) teamPickerSlot.append(pick);
+  } else if (picker) {
+    picker.remove();
+  }
+
+  dataZone.replaceChildren(
     team
       ? node(
           "div",
@@ -505,9 +527,11 @@ function draw() {
             "发起一次评审运行：队长协调四路并行子代理，外加一个依赖门控的汇总任务。",
           ),
         ),
+  );
+  footEl.replaceChildren(
     loadError
       ? node("p", { class: "atb-empty", role: "alert" }, loadError)
-      : null,
+      : document.createDocumentFragment(),
   );
 }
 
