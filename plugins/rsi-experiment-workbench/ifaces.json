@@ -1,0 +1,49 @@
+{
+  "hash": "d5cd8422753f6eb7d5a7363860558e17e3b9dddda1bd91526eafc5da997e983a",
+  "ifaces": {
+    "@penguinharness/rsi-experiment-workbench#RsiExperimentWorkbenchPlugin": {
+      "name": "RsiExperimentWorkbenchPlugin",
+      "methods": {},
+      "slots": {}
+    }
+  },
+  "types": {},
+  "modules": {
+    "RsiExperimentWorkbenchPlugin": {
+      "name": "RsiExperimentWorkbenchPlugin",
+      "kind": "component",
+      "requires": {},
+      "provides": {
+        "RsiExperimentWorkbenchPlugin": "@penguinharness/rsi-experiment-workbench#RsiExperimentWorkbenchPlugin"
+      },
+      "contributes": {
+        "PluginLibraryModule.cards": [
+          {
+            "id": "rsi-experiment-workbench.card",
+            "title": "RSI Experiment Workbench",
+            "titleZh": "RSI 实验工作台",
+            "shortDescription": "Run a controlled Skill improvement experiment against an independent RSI backend.",
+            "shortDescriptionZh": "连接独立 RSI 服务，评测和对比 Skill 版本。",
+            "category": "utilities",
+            "icon": "icon.svg",
+            "preinstall": false
+          }
+        ],
+        "PluginLibraryModule.workbenches": [
+          {
+            "id": "rsi-experiment-workbench.workbench.rsi-experiment",
+            "name": "rsi-experiment",
+            "path": "workbenches/rsi-experiment"
+          }
+        ]
+      },
+      "children": []
+    }
+  },
+  "plugin": {
+    "modules": [
+      "RsiExperimentWorkbenchPlugin"
+    ],
+    "replaces": []
+  }
+}

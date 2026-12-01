@@ -1,0 +1,25 @@
+{
+  "name": "@penguinharness/rsi-experiment-workbench",
+  "version": "0.1.0",
+  "description": "Run a controlled Skill improvement experiment against an independent RSI backend.",
+  "license": "Apache-2.0",
+  "keywords": [
+    "penguin-plugin",
+    "penguinharness",
+    "workbench",
+    "rsi"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness-apps.git",
+    "directory": "plugins/rsi-experiment-workbench"
+  },
+  "files": [
+    "icon.svg",
+    "workbenches",
+    "ifaces.json",
+    "LICENSE",
+    "README.md",
+    "README.zh.md"
+  ]
+}
