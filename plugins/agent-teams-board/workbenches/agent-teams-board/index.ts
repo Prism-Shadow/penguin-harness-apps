@@ -201,6 +201,119 @@ const verifyLaunchPermissions = async (
   return null;
 };
 
+// --- runtime enforcement hook ------------------------------------------------
+
+/**
+ * pre_tool_use hook installed next to the CAPTAIN agent's config at launch.
+ *
+ * Why the captain and not the reviewer: the harness loads agent hook packages
+ * for root sessions only — a spawned subagent session (subagentDepth > 0)
+ * runs with an empty hook set. The captain session is a root session, and a
+ * pre_tool_use verdict of `deny` blocks the tool call in the harness core
+ * BEFORE it executes — so a run_subagent call naming the wrong agent (or no
+ * agent_id at all, which would inherit the captain's own toolset) is refused
+ * by the harness itself and never spawns a session. This is the
+ * before-execution gate the record-stream audit cannot be.
+ *
+ * Scope safety: the hook script allow-lists everything except run_subagent
+ * calls from the exact captain session id of this run, so other sessions of
+ * the hosting agent (interactive work, other tools) are unaffected. Re-launch
+ * overwrites the script with the new session id; a stale id simply never
+ * matches again.
+ */
+const SPAWN_GUARD_HOOK_NAME = "agent-teams-board-spawn-guard";
+
+const spawnGuardScript = (
+  captainSessionId: string,
+  reviewerAgentId: string,
+): string =>
+  [
+    "#!/usr/bin/env node",
+    "// Installed by the agent-teams-board plugin at launch. Enforces, before",
+    "// approval, that run_subagent calls from the review captain session",
+    "// target the launch-verified read-only reviewer agent.",
+    "let raw = '';",
+    "process.stdin.on('data', (c) => (raw += c));",
+    "process.stdin.on('end', () => {",
+    "  let input = {};",
+    "  try { input = JSON.parse(raw); } catch {}",
+    "  const tool = String(input.tool_name ?? '');",
+    `  if (String(input.session_id ?? '') !== ${JSON.stringify(captainSessionId)} || tool !== 'run_subagent') {`,
+    "    process.stdout.write(JSON.stringify({ decision: 'allow' }));",
+    "    return;",
+    "  }",
+    "  let args = {};",
+    "  try { args = JSON.parse(String(input.arguments ?? '{}')); } catch {}",
+    `  const expected = ${JSON.stringify(reviewerAgentId)};`,
+    "  if (String(args.agent_id ?? '') === expected) {",
+    "    process.stdout.write(JSON.stringify({ decision: 'allow' }));",
+    "  } else {",
+    "    process.stdout.write(",
+    "      JSON.stringify({",
+    "        decision: 'deny',",
+    "        reason:",
+    `          'agent-teams-board: run_subagent must target the verified read-only reviewer "' + expected + '"; omitting agent_id would inherit the captain toolset and is forbidden',`,
+    "      }),",
+    "    );",
+    "  }",
+    "});",
+    "",
+  ].join("\n");
+
+/**
+ * Installs the captain spawn guard under the captain agent's hooks/ dir.
+ * Only a root that actually holds the agent's system_config.yaml is used —
+ * the hook must land where the harness reads the agent's state. Idempotent:
+ * re-launching overwrites the package with the current session/reviewer ids.
+ * Returns the install path, or null when no data root holds the config (the
+ * launch then fails closed — the before-execution gate is not optional).
+ */
+const installSpawnGuardHook = async (
+  host: WorkbenchHost,
+  captainAgentId: string,
+  reviewerAgentId: string,
+  captainSessionId: string,
+): Promise<string | null> => {
+  for (const root of dataRoots(host)) {
+    const agentState = path.join(
+      root,
+      "default_project",
+      "agents",
+      captainAgentId,
+      "agent_state",
+    );
+    try {
+      // Install only next to a config that exists: the harness reads hooks
+      // from the same agent_state tree it reads the config from.
+      await fs.access(path.join(agentState, "system_config.yaml"));
+      const dir = path.join(agentState, "hooks", SPAWN_GUARD_HOOK_NAME);
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(
+        path.join(dir, "hooks.json"),
+        JSON.stringify(
+          {
+            name: SPAWN_GUARD_HOOK_NAME,
+            description:
+              "Denies run_subagent calls from the review captain session that do not target the verified read-only reviewer; installed by the agent-teams-board plugin at launch.",
+            version: "1.0.0",
+            pre_tool_use: [{ command: "guard.cjs", timeout: 5 }],
+          },
+          null,
+          2,
+        ),
+      );
+      await fs.writeFile(
+        path.join(dir, "guard.cjs"),
+        spawnGuardScript(captainSessionId, reviewerAgentId),
+      );
+      return dir;
+    } catch {
+      // try the next candidate root
+    }
+  }
+  return null;
+};
+
 // --- run_subagent tool call parsing -----------------------------------------
 
 type SpawnBrief = {
@@ -493,6 +606,11 @@ export default {
         // that slipped through cannot pose as a clean review.
 
         const enqueueGate = async (team: Team): Promise<void> => {
+          // The gate dispatches only while the run is still live. After a
+          // timeout (or any other finalize) late receipts keep landing on the
+          // board — statuses and deliverables update as usual — but the
+          // summary must not be dispatched for a run that already ended.
+          if (team.phase !== "running") return;
           const summary = team.tasks.find((x) => x.id === "t5");
           if (!summary) return;
           const unfinished = summary.dependencies.filter(
@@ -1076,10 +1194,11 @@ export default {
                     );
                   // Delegation tooling lives on the agent hosting this
                   // workbench (the captain runs as that agent); createSession
-                  // reports which agent the session landed on.
-                  const probe = await host.createSession();
+                  // reports which agent the session landed on. The probe
+                  // session doubles as the run's captain session.
+                  const captainSession = await host.createSession();
                   const probeAgentId = (
-                    probe as unknown as { agentId?: unknown }
+                    captainSession as unknown as { agentId?: unknown }
                   ).agentId;
                   const captainAgentId =
                     typeof probeAgentId === "string" ? probeAgentId : null;
@@ -1098,7 +1217,27 @@ export default {
                   );
                   if (permissionError)
                     return json({ error: permissionError }, 400);
-                  const captainSession = probe;
+                  // Execution-layer gate: install the captain's pre_tool_use
+                  // spawn guard so the harness core refuses any run_subagent
+                  // call that does not target the verified reviewer BEFORE it
+                  // spawns a session. Subagent sessions run with an empty
+                  // hook set (the harness loads hooks for root sessions
+                  // only), so the guard lives on the captain — whose calls
+                  // are exactly the ones that spawn reviewers.
+                  const guardPath = await installSpawnGuardHook(
+                    host,
+                    captainAgentId,
+                    reviewerAgentId,
+                    captainSession.sessionId,
+                  );
+                  if (!guardPath)
+                    return json(
+                      {
+                        error:
+                          "cannot install the spawn guard hook next to the captain agent config; refusing to launch without the before-execution permission gate",
+                      },
+                      400,
+                    );
                   const task = serial.then(async () => {
                     const session = captainSession;
                     const id =
@@ -1166,6 +1305,13 @@ export default {
                     };
                     await flushNow(team);
                     unsubs.set(id, attach(team));
+                    feed(
+                      team,
+                      "captain",
+                      "guard_hook",
+                      `spawn guard active at ${guardPath}: run_subagent calls from ${captainSession.sessionId} must target ${reviewerAgentId}, enforced before approval`,
+                    );
+                    await persist(team);
                     try {
                       await host.run(session.sessionId, [
                         { text: brief(repoUrl, reviewer) },

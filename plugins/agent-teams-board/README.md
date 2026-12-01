@@ -49,6 +49,15 @@ is enforced where the harness can actually stop a call:
   launch-verified reviewer fails the task and the run with a `spawn audit`
   note in the feed. The harness enforces agent existence only; this is the
   execution-layer constraint on top of it.
+- Before any of that can matter, the launch installs a `pre_tool_use` guard
+  hook next to the captain agent's config. The harness consults the hook
+  before approving every tool call of the captain's root session, and a
+  `deny` verdict refuses the call inside the harness core — a `run_subagent`
+  that omits `agent_id` or targets any other agent never spawns a session
+  and never executes. Subagent sessions run with an empty hook set (the
+  harness loads hooks for root sessions only), so the guard lives on the
+  captain, scoped to the run's session id; other sessions of the same agent
+  are unaffected. A launch whose guard cannot be installed is refused.
 - The board watches the record stream as a second line of defense: if a
   reviewer still reaches for a write-capable tool (`edit_file`,
   `write_file`, `exec_command`, `input_command`), its task is marked
@@ -72,7 +81,9 @@ queues t5's dispatch to the captain session — t5 shows "claimed" while the
 dispatch is in flight and turns in_progress once the harness actually
 starts the t5 subagent session — and the summary runs to completion. The
 queue wait is bounded by the run deadline: a captain that never acts on
-the queued gate times the run out instead of hanging forever.
+the queued gate times the run out instead of hanging forever. Receipts
+that arrive after a deadline still update the board (statuses and
+deliverables), but the gate never dispatches for an ended run.
 
 ## Requirements
 

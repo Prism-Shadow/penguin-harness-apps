@@ -639,6 +639,127 @@ describe("the agent teams board lifecycle", () => {
     }
   });
 
+  it("does not dispatch t5 for a late receipt after the run timed out", async () => {
+    process.env.TEAMS_BOARD_RUN_DEADLINE_MS = "300";
+    process.env.TEAMS_BOARD_POLL_TICK_MS = "50";
+    try {
+      const h = openHost();
+      await h.useDiskAgents({
+        "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+        "review-bot": ["read_file"],
+      });
+      h.setStatus(CAPTAIN, "running");
+      const call = open(h.host);
+      await launch(call, "review-bot");
+
+      for (const tid of ["t1", "t2", "t3", "t4"]) {
+        h.emit(CAPTAIN, spawnCall(tid));
+        h.emit(CAPTAIN, subagentPointer(`session-child-${tid}`));
+        if (tid !== "t4") {
+          h.emit(
+            CAPTAIN,
+            partial(`DELIVERABLE: the ${tid} report`, [`session-child-${tid}`]),
+          );
+          h.emit(CAPTAIN, receipt(`subagent-${tid}`, "completed", tid));
+        }
+      }
+      await settle();
+      await new Promise((r) => setTimeout(r, 600)); // watchdog gives up
+
+      let teams = (await call("GET", "/teams")).body.teams;
+      let team = teams[teams.length - 1];
+      expect(team.phase).toBe("failed");
+
+      // t4's receipt arrives after the timeout. The board still records the
+      // report (statuses and deliverables update), but the gate must NOT
+      // dispatch t5 for a run that already ended.
+      h.emit(
+        CAPTAIN,
+        partial("DELIVERABLE: the t4 report", ["session-child-t4"]),
+      );
+      h.emit(CAPTAIN, receipt("subagent-t4", "completed", "t4"));
+      await settle();
+
+      teams = (await call("GET", "/teams")).body.teams;
+      team = teams[teams.length - 1];
+      expect(taskOf(team, "t4").deliverable).toContain("the t4 report");
+      expect(taskOf(team, "t5").status).not.toBe("claimed");
+      expect(taskOf(team, "t5").status).not.toBe("in_progress");
+      expect(h.runs).toHaveLength(1); // only the launch brief was ever dispatched
+      expect(team.feed.some((f: any) => f.kind === "gate_open")).toBe(false);
+    } finally {
+      delete process.env.TEAMS_BOARD_RUN_DEADLINE_MS;
+      delete process.env.TEAMS_BOARD_POLL_TICK_MS;
+    }
+  });
+
+  it("installs the captain spawn guard hook and it denies wrong-agent spawns", async () => {
+    const h = openHost();
+    await h.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file"],
+    });
+    h.setStatus(CAPTAIN, "running");
+    const call = open(h.host);
+    await launch(call, "review-bot");
+
+    const dir = path.join(
+      h.diskAgentsDir()!,
+      "default_project",
+      "agents",
+      "captain-agent",
+      "agent_state",
+      "hooks",
+      "agent-teams-board-spawn-guard",
+    );
+    const manifest = JSON.parse(
+      await fs.readFile(path.join(dir, "hooks.json"), "utf8"),
+    );
+    expect(manifest.name).toBe("agent-teams-board-spawn-guard");
+    expect(manifest.pre_tool_use).toEqual([
+      { command: "guard.cjs", timeout: 5 },
+    ]);
+
+    // The guard script actually runs: a run_subagent call naming the verified
+    // reviewer passes, one omitting agent_id is denied before approval.
+    const { execFileSync } = await import("node:child_process");
+    const scriptPath = path.join(dir, "guard.cjs");
+    const ask = (payload: unknown): any =>
+      JSON.parse(
+        execFileSync("node", [scriptPath], {
+          input: JSON.stringify(payload),
+        }) as unknown as string,
+      );
+    expect(
+      ask({
+        session_id: CAPTAIN,
+        tool_name: "run_subagent",
+        arguments: JSON.stringify({ agent_id: "review-bot", prompt: "x" }),
+      }).decision,
+    ).toBe("allow");
+    const denied = ask({
+      session_id: CAPTAIN,
+      tool_name: "run_subagent",
+      arguments: JSON.stringify({ prompt: "x" }),
+    });
+    expect(denied.decision).toBe("deny");
+    expect(denied.reason).toContain("review-bot");
+
+    // Other sessions and other tools are untouched.
+    expect(
+      ask({
+        session_id: "session-someone-else",
+        tool_name: "run_subagent",
+        arguments: JSON.stringify({ prompt: "x" }),
+      }).decision,
+    ).toBe("allow");
+
+    // The launch feed records the installation.
+    const teams = (await call("GET", "/teams")).body.teams;
+    const team = teams[teams.length - 1];
+    expect(team.feed.some((f: any) => f.kind === "guard_hook")).toBe(true);
+  });
+
   it("survives concurrent persist bursts without losing rows", async () => {
     const h = openHost({ rejectSetStateOnce: true });
     await h.useDiskAgents({
