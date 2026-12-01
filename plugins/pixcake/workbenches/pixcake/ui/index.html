@@ -84,11 +84,24 @@
           <span>重置参数</span>
         </button>
 
+        <label class="sr-only" for="exportScaleSelect">导出尺寸</label>
+        <select
+          id="exportScaleSelect"
+          class="btn"
+          title="选择导出成片分辨率（默认原图无损尺寸）"
+          aria-label="选择导出尺寸"
+        >
+          <option value="original">导出：原图尺寸 (100%)</option>
+          <option value="2400">导出：长边 2400px</option>
+          <option value="1600">导出：长边 1600px</option>
+          <option value="preview">导出：预览尺寸 (960px)</option>
+        </select>
+
         <button
           type="button"
           id="btnExportImg"
           class="btn"
-          title="导出高清修后成片到本地"
+          title="按所选尺寸从原图重新渲染并导出成片"
         >
           <svg
             width="15"
@@ -103,7 +116,7 @@
             <polyline points="7 10 12 15 17 10" />
             <line x1="12" y1="15" x2="12" y2="3" />
           </svg>
-          <span>导出高清成片</span>
+          <span id="btnExportLabel">导出高清成片</span>
         </button>
 
         <button
@@ -315,6 +328,26 @@
               </svg>
               <span>五官锚点</span>
             </button>
+
+            <button
+              type="button"
+              class="btn"
+              id="btnToggleBlemishCandidates"
+              title="显示自动检测到的面部瑕疵候选点，点击候选圆圈可排除误检"
+            >
+              <span
+                >瑕疵候选 (<span id="blemishCountBadge" class="mono">0</span
+                >)</span
+              >
+            </button>
+
+            <select
+              id="faceTargetSelect"
+              class="btn"
+              hidden
+              title="多人合影时选择当前精修的目标人脸"
+              aria-label="选择目标人脸"
+            ></select>
           </div>
 
           <div class="tool-group">
@@ -402,6 +435,35 @@
           >
             清空手动画笔
           </button>
+        </div>
+
+        <!-- Face / Blemish / Persistence Status Banner -->
+        <div
+          class="brush-settings-bar"
+          id="detectionNoticeBar"
+          hidden
+          style="justify-content: space-between"
+        >
+          <span id="detectionNoticeText" style="color: var(--fg)"></span>
+          <div style="display: flex; align-items: center; gap: 8px">
+            <button
+              type="button"
+              class="btn"
+              id="btnUnlockWarp"
+              hidden
+              style="min-height: 26px; padding: 2px 8px; font-size: 11px"
+            >
+              手动确认锚点并启用形变
+            </button>
+            <button
+              type="button"
+              class="btn"
+              id="btnDismissNotice"
+              style="min-height: 26px; padding: 2px 8px; font-size: 11px"
+            >
+              知道了
+            </button>
+          </div>
         </div>
 
         <!-- Canvas Viewport -->

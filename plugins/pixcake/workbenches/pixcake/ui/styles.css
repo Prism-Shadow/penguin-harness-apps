@@ -91,7 +91,8 @@ kbd,
   );
 }
 
-svg[hidden] {
+svg[hidden],
+[hidden] {
   display: none !important;
 }
 

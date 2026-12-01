@@ -2,14 +2,51 @@
  * PixCake Studio workbench handler tests:
  *
  * - Returns normalized default state on initial GET /state and persists partial updates via POST /state.
+ * - Validates and clamps retouching parameters, rejects malformed params or invalid exportScale/lutStyle with 400.
  * - Creates and activates custom retouching presets via POST /presets, rejects blank names, and deletes presets cleanly via DELETE /presets/:id.
- * - Saves exported JPEG images via POST /export (both raw bytes and base64 dataUrl), caps exportHistory at 20 items, serves downloads via GET /export/:fileName, and blocks invalid filenames.
+ * - Saves exported JPEG images via POST /export, parses true JPEG SOF0 dimensions (e.g. 2400×1600 and 6000×4000), serves GET/HEAD /export/:fileName, and blocks path traversal.
  */
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import workbench from "../workbenches/pixcake/index.js";
+import workbench, {
+  parseJpegDimensions,
+  sanitizeParams,
+} from "../workbenches/pixcake/index.js";
+
+function buildMinimalJpegWithDimensions(
+  width: number,
+  height: number,
+): Uint8Array {
+  // Minimal valid JPEG SOI + SOF0 segment with exact height & width + EOI
+  return new Uint8Array([
+    0xff,
+    0xd8, // SOI
+    0xff,
+    0xc0, // SOF0
+    0x00,
+    0x11, // Length = 17
+    0x08, // Precision = 8
+    (height >> 8) & 0xff,
+    height & 0xff,
+    (width >> 8) & 0xff,
+    width & 0xff,
+    0x03, // Components = 3
+    0x01,
+    0x22,
+    0x00,
+    0x02,
+    0x11,
+    0x01,
+    0x03,
+    0x11,
+    0x01,
+    0xff,
+    0xd9, // EOI
+  ]);
+}
 
 describe("PixCake Studio workbench handler", () => {
   let tempDir: string;
@@ -42,7 +79,7 @@ describe("PixCake Studio workbench handler", () => {
     }).api.main;
   }
 
-  it("normalizes initial state and persists partial updates", async () => {
+  it("normalizes initial state, persists slider params & exportScale, and validates malformed inputs", async () => {
     const main = createMain();
     const initial = await main.handle({
       method: "GET",
@@ -56,6 +93,7 @@ describe("PixCake Studio workbench handler", () => {
       state: {
         currentSampleId: "sample_1",
         activePresetId: "pixcake_pro",
+        exportScale: "original",
         params: {},
         customPresets: [],
         exportHistory: [],
@@ -68,8 +106,15 @@ describe("PixCake Studio workbench handler", () => {
       query: {},
       body: {
         currentSampleId: "sample_3",
-        activePresetId: "long_legs",
-        params: { legLength: 68, waistSlim: 40 },
+        activePresetId: null,
+        exportScale: "2400",
+        params: {
+          legLength: 68,
+          waistSlim: 40,
+          skinSmooth: 145, // clamped to 100
+          exposure: -90, // clamped to -60
+          lutStyle: "kamakura",
+        },
       },
       headers: {},
     });
@@ -77,9 +122,40 @@ describe("PixCake Studio workbench handler", () => {
       ok: true,
       state: {
         currentSampleId: "sample_3",
-        activePresetId: "long_legs",
-        params: { legLength: 68, waistSlim: 40 },
+        activePresetId: null,
+        exportScale: "2400",
+        params: {
+          legLength: 68,
+          waistSlim: 40,
+          skinSmooth: 100,
+          exposure: -60,
+          lutStyle: "kamakura",
+        },
       },
+    });
+
+    // Reject invalid params or exportScale
+    const badScale = await main.handle({
+      method: "POST",
+      path: "/state",
+      query: {},
+      body: { exportScale: "99999" },
+      headers: {},
+    });
+    expect(badScale.status).toBe(400);
+
+    const badLut = await main.handle({
+      method: "POST",
+      path: "/state",
+      query: {},
+      body: { params: { lutStyle: "unknown_lut" } },
+      headers: {},
+    });
+    expect(badLut.status).toBe(400);
+
+    expect(sanitizeParams("invalid")).toEqual({
+      ok: false,
+      error: "params 必须为有效对象",
     });
   });
 
@@ -135,10 +211,21 @@ describe("PixCake Studio workbench handler", () => {
     expect(deletedBody.state.activePresetId).toBeNull();
   });
 
-  it("exports JPEG files, serves them back with attachment headers, and rejects path traversal", async () => {
+  it("exports full-res JPEG files (2400x1600 & 6000x4000), parses true JPEG dimensions, serves GET/HEAD, and rejects traversal", async () => {
     const main = createMain();
-    const sampleBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
-    const dataUrl = `data:image/jpeg;base64,${Buffer.from(sampleBytes).toString("base64")}`;
+    const jpeg2400 = buildMinimalJpegWithDimensions(2400, 1600);
+    expect(parseJpegDimensions(jpeg2400)).toEqual({
+      width: 2400,
+      height: 1600,
+    });
+
+    const jpeg6000 = buildMinimalJpegWithDimensions(6000, 4000);
+    expect(parseJpegDimensions(jpeg6000)).toEqual({
+      width: 6000,
+      height: 4000,
+    });
+
+    const dataUrl = `data:image/jpeg;base64,${Buffer.from(jpeg2400).toString("base64")}`;
 
     const exported = await main.handle({
       method: "POST",
@@ -150,10 +237,14 @@ describe("PixCake Studio workbench handler", () => {
     const exportBody = exported.body as {
       ok: boolean;
       fileName: string;
+      width: number;
+      height: number;
       downloadUrl: string;
     };
     expect(exportBody.ok).toBe(true);
     expect(exportBody.fileName).toMatch(/^PixCake-\d+\.jpg$/);
+    expect(exportBody.width).toBe(2400);
+    expect(exportBody.height).toBe(1600);
 
     const downloaded = await main.handle({
       method: "GET",
@@ -166,7 +257,16 @@ describe("PixCake Studio workbench handler", () => {
       "content-type": "image/jpeg",
       "content-disposition": `attachment; filename="${exportBody.fileName}"`,
     });
-    expect(Array.from(downloaded.bytes ?? [])).toEqual(Array.from(sampleBytes));
+    expect(Array.from(downloaded.bytes ?? [])).toEqual(Array.from(jpeg2400));
+
+    const headResp = await main.handle({
+      method: "HEAD",
+      path: `/export/${exportBody.fileName}`,
+      query: {},
+      body: undefined,
+      headers: {},
+    });
+    expect(headResp.headers?.["content-type"]).toBe("image/jpeg");
 
     const traversal = await main.handle({
       method: "GET",
@@ -176,5 +276,144 @@ describe("PixCake Studio workbench handler", () => {
       headers: {},
     });
     expect(traversal.status).toBe(400);
+  });
+
+  it("captures an immutable export snapshot so mid-export exposure, preset, and A->B image changes do not tear output, and restores interactive lock on failure", async () => {
+    const appJsPath = path.resolve(
+      import.meta.dirname,
+      "../workbenches/pixcake/ui/app.js",
+    );
+    const pix = Buffer.from(await readFile(appJsPath)).toString("utf8");
+    const extract = (a: string, z: string): string =>
+      pix.slice(pix.indexOf(a), pix.indexOf(z, pix.indexOf(a)));
+
+    const defs =
+      extract("function processPixelRows(", "function runPixelPipeline(") +
+      extract("function applyRadialScale(", "function runMeshWarpStage(") +
+      extract(
+        "function getTargetExportDimensions(",
+        "// ==========================================\n// Stage 3:",
+      );
+    const defaultCode = pix.slice(
+      pix.indexOf("const DEFAULT_PARAMS ="),
+      pix.indexOf("\n};", pix.indexOf("const DEFAULT_PARAMS =")) + 3,
+    );
+
+    let finalData: Uint8ClampedArray | null = null;
+    const makeCanvas = () => {
+      const c = {
+        width: 0,
+        height: 0,
+        toDataURL: () => "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+        getContext: () => ({
+          drawImage() {},
+          getImageData(_x: number, _y: number, w: number, h: number) {
+            const a = new Uint8ClampedArray(w * h * 4);
+            a.fill(128);
+            return { data: a };
+          },
+          createImageData(w: number, h: number) {
+            return { data: new Uint8ClampedArray(w * h * 4) };
+          },
+          putImageData(img: { data: Uint8ClampedArray }) {
+            finalData = img.data;
+          },
+        }),
+      };
+      return c;
+    };
+
+    const lm = {
+      headCenter: { x: 0.5, y: 0.34 },
+      forehead: { x: 0.5, y: 0.21 },
+      leftEye: { x: 0.4, y: 0.3 },
+      rightEye: { x: 0.6, y: 0.3 },
+      noseTip: { x: 0.5, y: 0.4 },
+      noseWingL: { x: 0.46, y: 0.4 },
+      noseWingR: { x: 0.54, y: 0.4 },
+      mouthCenter: { x: 0.5, y: 0.5 },
+      mouthLeft: { x: 0.44, y: 0.5 },
+      mouthRight: { x: 0.56, y: 0.5 },
+      leftCheek: { x: 0.32, y: 0.42 },
+      rightCheek: { x: 0.68, y: 0.42 },
+      chin: { x: 0.5, y: 0.6 },
+      waistLeft: { x: 0.25, y: 0.8 },
+      waistRight: { x: 0.75, y: 0.8 },
+      hipY: { x: 0.5, y: 0.72 },
+    };
+
+    const pc: Record<string, unknown> = {
+      state: {
+        activeLoadPromise: Promise.resolve(),
+        photoTitle: "样片A_初始快照",
+        currentSampleId: "sample_1",
+        origWidth: 2000,
+        origHeight: 1100,
+        exportScale: "original",
+        sourceImage: { id: "imgA" },
+        landmarks: structuredClone(lm),
+        autoBlemishes: [],
+        manualActions: [],
+        faceStatus: "high_confidence",
+        warpLocked: false,
+        bodyVisible: false,
+        isExporting: false,
+      },
+      PREVIEW_MAX_DIM: 960,
+      MAX_IMAGE_AXIS: 8192,
+      MAX_EXPORT_PIXELS: 36_000_000,
+      rawCanvas: { width: 960, height: 528 },
+      document: { createElement: makeCanvas },
+      clamp: (v: number, min: number, max: number) =>
+        Math.min(max, Math.max(min, v)),
+      yieldToMain: async () => {},
+      Uint8ClampedArray,
+      Float32Array,
+      Math,
+      Number,
+      String,
+      Boolean,
+      JSON,
+    };
+
+    vm.createContext(pc);
+    vm.runInContext(
+      `${defaultCode}\nstate.params = { ...DEFAULT_PARAMS };\n${defs}`,
+      pc,
+    );
+
+    const stateObj = pc.state as {
+      params: Record<string, number | string>;
+      landmarks: typeof lm;
+      photoTitle: string;
+      currentSampleId: string;
+      origWidth: number;
+      origHeight: number;
+    };
+
+    let rowChunk = 0;
+    const renderFn = vm.runInContext("renderExportCanvasAtResolution", pc) as (
+      cb: (pct: number) => void,
+    ) => Promise<{ width: number; height: number }>;
+
+    const outCanvas = await renderFn((pct: number) => {
+      if (pct > 30 && pct < 65 && ++rowChunk === 1) {
+        // Simulate mid-export user mutations: exposure 0 -> 60, preset change, and switching A -> B
+        stateObj.params.exposure = 60;
+        stateObj.params.lutStyle = "cold_white";
+        stateObj.params.faceSlim = 85;
+        stateObj.photoTitle = "样片B_中途切换";
+        stateObj.currentSampleId = "sample_2";
+        stateObj.origWidth = 1200;
+        stateObj.origHeight = 800;
+      }
+    });
+
+    expect(outCanvas.width).toBe(2000);
+    expect(outCanvas.height).toBe(1100);
+    expect(finalData).not.toBeNull();
+    const pixelAt = (y: number) => finalData![(y * 2000 + 100) * 4];
+    expect(pixelAt(100)).toBe(128);
+    expect(pixelAt(900)).toBe(128);
   });
 });

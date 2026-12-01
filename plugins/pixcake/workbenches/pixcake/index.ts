@@ -15,43 +15,196 @@ export interface CustomPreset {
   createdAt: number;
 }
 
+export type ExportScaleOption = "original" | "2400" | "1600" | "preview";
+
+export interface ExportHistoryEntry {
+  fileName: string;
+  title: string;
+  width?: number;
+  height?: number;
+  byteLength?: number;
+  createdAt: number;
+}
+
 export interface PixCakeStateDoc {
   currentSampleId?: string;
   activePresetId?: string | null;
+  exportScale?: ExportScaleOption;
   params?: Record<string, number | string>;
   customPresets?: CustomPreset[];
-  exportHistory?: Array<{
-    fileName: string;
-    title: string;
-    createdAt: number;
-  }>;
+  exportHistory?: ExportHistoryEntry[];
+}
+
+const PARAM_RANGES: Record<string, [number, number]> = {
+  blemishAuto: [0, 100],
+  skinSmooth: [0, 100],
+  skinTexture: [0, 100],
+  darkCircle: [0, 100],
+  nasolabial: [0, 100],
+  skinWhiten: [0, 100],
+  skinRosy: [0, 100],
+  headSmall: [0, 100],
+  faceSlim: [0, 100],
+  chinSlim: [-50, 100],
+  forehead: [-60, 60],
+  eyeEnlarge: [0, 100],
+  eyeDistance: [-60, 60],
+  noseSlim: [0, 100],
+  noseBridge: [0, 100],
+  mouthSmile: [0, 100],
+  lipPlump: [-40, 100],
+  eyeBright: [0, 100],
+  teethWhiten: [0, 100],
+  lipTint: [0, 100],
+  blush: [0, 100],
+  contour: [0, 100],
+  legLength: [0, 100],
+  waistSlim: [0, 100],
+  hipSlim: [0, 100],
+  shoulderRefine: [0, 100],
+  exposure: [-60, 60],
+  contrast: [-60, 60],
+  highlights: [-60, 60],
+  shadows: [-60, 60],
+  temp: [-60, 60],
+  saturation: [-60, 60],
+  clarity: [0, 100],
+  vignette: [0, 100],
+};
+
+const ALLOWED_LUTS = new Set([
+  "none",
+  "cold_white",
+  "creamy",
+  "fuji_cc",
+  "kamakura",
+  "cinema_gold",
+]);
+
+const ALLOWED_SCALES = new Set<ExportScaleOption>([
+  "original",
+  "2400",
+  "1600",
+  "preview",
+]);
+
+function clampNum(v: number, min: number, max: number): number {
+  return v < min ? min : v > max ? max : v;
+}
+
+export function sanitizeParams(
+  raw: unknown,
+):
+  | { ok: true; value: Record<string, number | string> }
+  | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, error: "params 必须为有效对象" };
+  }
+  const obj = raw as Record<string, unknown>;
+  const cleaned: Record<string, number | string> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === "lutStyle") {
+      if (typeof v !== "string" || !ALLOWED_LUTS.has(v)) {
+        return { ok: false, error: `无效的滤镜类型: ${String(v)}` };
+      }
+      cleaned.lutStyle = v;
+      continue;
+    }
+    const range = PARAM_RANGES[k];
+    if (!range) continue;
+    const num = typeof v === "number" ? v : Number(v);
+    if (!Number.isFinite(num)) {
+      return { ok: false, error: `参数 ${k} 必须为有限数值` };
+    }
+    cleaned[k] = Math.round(clampNum(num, range[0], range[1]));
+  }
+  return { ok: true, value: cleaned };
+}
+
+export function parseJpegDimensions(
+  bytes: Uint8Array,
+): { width: number; height: number } | null {
+  if (bytes.byteLength < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+    return null;
+  }
+  let offset = 2;
+  while (offset + 3 < bytes.byteLength) {
+    if (bytes[offset] !== 0xff) {
+      offset++;
+      continue;
+    }
+    while (offset < bytes.byteLength && bytes[offset] === 0xff) {
+      offset++;
+    }
+    if (offset >= bytes.byteLength) break;
+    const marker = bytes[offset];
+    offset++;
+
+    if (
+      marker === 0xd8 ||
+      marker === 0xd9 ||
+      (marker >= 0xd0 && marker <= 0xd7)
+    ) {
+      continue;
+    }
+    if (offset + 1 >= bytes.byteLength) break;
+    const segLen = (bytes[offset] << 8) | bytes[offset + 1];
+    if (segLen < 2 || offset + segLen > bytes.byteLength) break;
+
+    // SOF0 (0xC0), SOF1 (0xC1), SOF2 (0xC2)
+    if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+      if (segLen >= 7 && offset + 6 < bytes.byteLength) {
+        const height = (bytes[offset + 3] << 8) | bytes[offset + 4];
+        const width = (bytes[offset + 5] << 8) | bytes[offset + 6];
+        if (width > 0 && height > 0) {
+          return { width, height };
+        }
+      }
+      break;
+    }
+    offset += segLen;
+  }
+  return null;
 }
 
 function normalizeState(raw: unknown): Required<PixCakeStateDoc> {
   const obj =
     raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const scaleRaw = obj.exportScale;
+  const exportScale: ExportScaleOption =
+    typeof scaleRaw === "string" &&
+    ALLOWED_SCALES.has(scaleRaw as ExportScaleOption)
+      ? (scaleRaw as ExportScaleOption)
+      : "original";
+
+  let cleanedParams: Record<string, number | string> = {};
+  if (
+    obj.params &&
+    typeof obj.params === "object" &&
+    !Array.isArray(obj.params)
+  ) {
+    const res = sanitizeParams(obj.params);
+    if (res.ok) cleanedParams = res.value;
+  }
+
   return {
     currentSampleId:
-      typeof obj.currentSampleId === "string"
+      typeof obj.currentSampleId === "string" && obj.currentSampleId.trim()
         ? obj.currentSampleId
         : "sample_1",
     activePresetId:
-      typeof obj.activePresetId === "string"
-        ? obj.activePresetId
-        : "pixcake_pro",
-    params:
-      obj.params && typeof obj.params === "object"
-        ? (obj.params as Record<string, number | string>)
-        : {},
+      obj.activePresetId === null
+        ? null
+        : typeof obj.activePresetId === "string"
+          ? obj.activePresetId
+          : "pixcake_pro",
+    exportScale,
+    params: cleanedParams,
     customPresets: Array.isArray(obj.customPresets)
       ? (obj.customPresets as CustomPreset[])
       : [],
     exportHistory: Array.isArray(obj.exportHistory)
-      ? (obj.exportHistory as Array<{
-          fileName: string;
-          title: string;
-          createdAt: number;
-        }>)
+      ? (obj.exportHistory as ExportHistoryEntry[])
       : [],
   };
 }
@@ -94,13 +247,50 @@ export default {
                 }
 
                 if (req.path === "/state" && req.method === "POST") {
-                  const body =
-                    req.body && typeof req.body === "object"
-                      ? (req.body as Record<string, unknown>)
-                      : {};
+                  if (
+                    !req.body ||
+                    typeof req.body !== "object" ||
+                    Array.isArray(req.body)
+                  ) {
+                    return {
+                      status: 400,
+                      body: { ok: false, error: "请求体必须为 JSON 对象" },
+                    };
+                  }
+                  const body = req.body as Record<string, unknown>;
+
+                  let validatedParams:
+                    Record<string, number | string> | undefined;
+                  if (body.params !== undefined) {
+                    const pCheck = sanitizeParams(body.params);
+                    if (!pCheck.ok) {
+                      return {
+                        status: 400,
+                        body: { ok: false, error: pCheck.error },
+                      };
+                    }
+                    validatedParams = pCheck.value;
+                  }
+
+                  if (
+                    body.exportScale !== undefined &&
+                    (typeof body.exportScale !== "string" ||
+                      !ALLOWED_SCALES.has(
+                        body.exportScale as ExportScaleOption,
+                      ))
+                  ) {
+                    return {
+                      status: 400,
+                      body: { ok: false, error: "无效的导出尺寸选项" },
+                    };
+                  }
+
                   const updated = await updateState((draft) => {
-                    if (typeof body.currentSampleId === "string") {
-                      draft.currentSampleId = body.currentSampleId;
+                    if (
+                      typeof body.currentSampleId === "string" &&
+                      body.currentSampleId.trim()
+                    ) {
+                      draft.currentSampleId = body.currentSampleId.trim();
                     }
                     if (
                       typeof body.activePresetId === "string" ||
@@ -108,11 +298,11 @@ export default {
                     ) {
                       draft.activePresetId = body.activePresetId;
                     }
-                    if (body.params && typeof body.params === "object") {
-                      draft.params = body.params as Record<
-                        string,
-                        number | string
-                      >;
+                    if (typeof body.exportScale === "string") {
+                      draft.exportScale = body.exportScale as ExportScaleOption;
+                    }
+                    if (validatedParams !== undefined) {
+                      draft.params = validatedParams;
                     }
                   });
                   return { body: { ok: true, state: updated } };
@@ -131,10 +321,17 @@ export default {
                       body: { ok: false, error: "配方名称不能为空" },
                     };
                   }
-                  const values =
-                    body.values && typeof body.values === "object"
-                      ? (body.values as Record<string, number | string>)
-                      : {};
+                  let values: Record<string, number | string> = {};
+                  if (body.values !== undefined) {
+                    const pCheck = sanitizeParams(body.values);
+                    if (!pCheck.ok) {
+                      return {
+                        status: 400,
+                        body: { ok: false, error: pCheck.error },
+                      };
+                    }
+                    values = pCheck.value;
+                  }
                   const preset: CustomPreset = {
                     id: `custom_${Date.now()}`,
                     name: rawName.slice(0, 28),
@@ -194,6 +391,7 @@ export default {
                     };
                   }
 
+                  const dims = parseJpegDimensions(imgBytes);
                   const { dataDir } = host.dataPaths();
                   const exportDir = path.join(dataDir, "exports");
                   await mkdir(exportDir, { recursive: true });
@@ -209,6 +407,9 @@ export default {
                     draft.exportHistory.unshift({
                       fileName,
                       title,
+                      width: dims?.width,
+                      height: dims?.height,
+                      byteLength: imgBytes.byteLength,
                       createdAt: Date.now(),
                     });
                     draft.exportHistory = draft.exportHistory.slice(0, 20);
@@ -218,6 +419,9 @@ export default {
                     body: {
                       ok: true,
                       fileName,
+                      width: dims?.width ?? null,
+                      height: dims?.height ?? null,
+                      byteLength: imgBytes.byteLength,
                       downloadUrl: `../api/export/${encodeURIComponent(fileName)}`,
                     },
                   };
