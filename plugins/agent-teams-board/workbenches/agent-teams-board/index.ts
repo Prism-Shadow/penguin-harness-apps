@@ -132,9 +132,26 @@ const dataRoots = (host: WorkbenchHost): string[] => {
 };
 
 /**
- * builtin tool names of one agent, read from its agent_state config on disk.
- * Returns null when the config cannot be read or parsed — callers must treat
- * that as "permission unknown" and refuse, never as "allowed".
+ * True when the agent whose hooks dir holds the guard package has not
+ * disabled hooks. The harness skips every hook package when
+ * `hooks.enabled === false` in the agent's system config, so the guard would
+ * silently never load — the launch must refuse instead.
+ */
+const guardEnabled = async (guardDir: string): Promise<boolean> => {
+  try {
+    // <agent_state>/hooks/<package> -> <agent_state>/system_config.yaml
+    const configPath = path.join(guardDir, "..", "..", "system_config.yaml");
+    const raw = await fs.readFile(configPath, "utf8");
+    return !/^hooks:\s*$(?:\n[ \t]+[^\n]*)*\n[ \t]+enabled:\s*false/m.test(raw);
+  } catch {
+    return true;
+  }
+};
+
+/**
+ * builtin tool names of one agent, read from the project's agent state on
+ * disk. Returns null when the config cannot be read or parsed — callers must
+ * treat that as "permission unknown" and refuse, never as "allowed".
  */
 const agentBuiltinTools = async (
   host: WorkbenchHost,
@@ -207,111 +224,148 @@ const verifyLaunchPermissions = async (
  * pre_tool_use hook installed next to the CAPTAIN agent's config at launch.
  *
  * Why the captain and not the reviewer: the harness loads agent hook packages
- * for root sessions only — a spawned subagent session (subagentDepth > 0)
- * runs with an empty hook set. The captain session is a root session, and a
- * pre_tool_use verdict of `deny` blocks the tool call in the harness core
- * BEFORE it executes — so a run_subagent call naming the wrong agent (or no
- * agent_id at all, which would inherit the captain's own toolset) is refused
- * by the harness itself and never spawns a session. This is the
- * before-execution gate the record-stream audit cannot be.
+ * when a session's context is assembled — for `host.createSession()` that
+ * means the FIRST turn already carries the hook set captured at session
+ * creation — while a spawned subagent session (subagentDepth > 0) runs with
+ * an empty hook set. The captain session is a root session, so installing
+ * the package BEFORE createSession guarantees the harness has loaded it
+ * before the captain's first tool call.
  *
- * Scope safety: the hook script allow-lists everything except run_subagent
- * calls from the exact captain session id of this run, so other sessions of
- * the hosting agent (interactive work, other tools) are unaffected. Re-launch
- * overwrites the script with the new session id; a stale id simply never
- * matches again.
+ * Verdict policy (per review round 5): the hook never returns `allow` — an
+ * `allow` would bypass the host's normal approval flow and outrank later
+ * hooks (the host honors the FIRST hook verdict, then skips its approve
+ * callback). Every non-violating call exits silently with no output; the
+ * harness core treats that as "no verdict" and proceeds through the regular
+ * approval chain. Only a violating call gets `deny`: a run_subagent from an
+ * enlisted run's captain session that omits agent_id (it would inherit the
+ * captain's own toolset) or names any other agent than that run's verified
+ * reviewer.
+ *
+ * Per-run state: the script is static (installed once per captain agent) and
+ * reads `runs/<sessionId>.json` next to it — written by the plugin after the
+ * captain session exists and holding that run's reviewer agent id. Sessions
+ * without such a file are not enlisted and pass through untouched; removing
+ * the file releases the session. Concurrent runs of one captain get separate
+ * state files, so a new run never overwrites the guard another live run is
+ * using.
  */
 const SPAWN_GUARD_HOOK_NAME = "agent-teams-board-spawn-guard";
 
-const spawnGuardScript = (
-  captainSessionId: string,
-  reviewerAgentId: string,
-): string =>
+const spawnGuardScript = (): string =>
   [
     "#!/usr/bin/env node",
-    "// Installed by the agent-teams-board plugin at launch. Enforces, before",
-    "// approval, that run_subagent calls from the review captain session",
-    "// target the launch-verified read-only reviewer agent.",
+    "// Installed by the agent-teams-board plugin. Denies, before approval, a",
+    "// run_subagent call from an enlisted review captain session that omits",
+    "// agent_id or does not target that run's verified reviewer. Every other",
+    "// call exits silently (no verdict) so the host's normal approval flow",
+    "// and any later hooks stay in charge.",
+    "const fs = require('node:fs');",
+    "const path = require('node:path');",
     "let raw = '';",
     "process.stdin.on('data', (c) => (raw += c));",
     "process.stdin.on('end', () => {",
     "  let input = {};",
     "  try { input = JSON.parse(raw); } catch {}",
-    "  const tool = String(input.tool_name ?? '');",
-    `  if (String(input.session_id ?? '') !== ${JSON.stringify(captainSessionId)} || tool !== 'run_subagent') {`,
-    "    process.stdout.write(JSON.stringify({ decision: 'allow' }));",
-    "    return;",
-    "  }",
+    "  if (input.tool_name !== 'run_subagent') return; // silent: no verdict",
+    "  const sid = String(input.session_id ?? '');",
+    "  if (!sid) return;",
+    "  let reviewer = null;",
+    "  try {",
+    "    reviewer = JSON.parse(fs.readFileSync(",
+    "      path.join(__dirname, 'runs', sid + '.json'), 'utf8'",
+    "    )).reviewerAgentId ?? null;",
+    "  } catch { return; } // not an enlisted run: silent pass-through",
+    "  if (!reviewer) return;",
     "  let args = {};",
     "  try { args = JSON.parse(String(input.arguments ?? '{}')); } catch {}",
-    `  const expected = ${JSON.stringify(reviewerAgentId)};`,
-    "  if (String(args.agent_id ?? '') === expected) {",
-    "    process.stdout.write(JSON.stringify({ decision: 'allow' }));",
-    "  } else {",
-    "    process.stdout.write(",
-    "      JSON.stringify({",
-    "        decision: 'deny',",
-    "        reason:",
-    `          'agent-teams-board: run_subagent must target the verified read-only reviewer "' + expected + '"; omitting agent_id would inherit the captain toolset and is forbidden',`,
-    "      }),",
-    "    );",
-    "  }",
+    "  if (String(args.agent_id ?? '') === reviewer) return; // correct: silent",
+    "  const why = args.agent_id === undefined",
+    "    ? 'agent-teams-board: run_subagent without agent_id would inherit the captain toolset; it must target the verified read-only reviewer \"' + reviewer + '\"'",
+    "    : 'agent-teams-board: run_subagent must target the verified read-only reviewer \"' + reviewer + '\", not \"' + String(args.agent_id) + '\"';",
+    "  process.stdout.write(JSON.stringify({ decision: 'deny', reason: why }));",
     "});",
     "",
   ].join("\n");
 
 /**
- * Installs the captain spawn guard under the captain agent's hooks/ dir.
- * Only a root that actually holds the agent's system_config.yaml is used —
- * the hook must land where the harness reads the agent's state. Idempotent:
- * re-launching overwrites the package with the current session/reviewer ids.
- * Returns the install path, or null when no data root holds the config (the
- * launch then fails closed — the before-execution gate is not optional).
+ * Installs the static guard package into EVERY agent's hooks/ dir listed by
+ * the host. The captain session is created without naming an agent (it lands
+ * on the workbench host agent), and the harness assembles a session's hook
+ * set at creation time — so the package must already be on disk before
+ * createSession, when the captain agent is not yet known. A blanket install
+ * is safe: the script is static, and it stays silent for any session without
+ * an enlistment file, so agents that never host a review captain are
+ * unaffected. Only a root that actually holds an agent's system_config.yaml
+ * is used. Idempotent: re-launching refreshes the script in place; existing
+ * run state files are left untouched, so a concurrent run keeps its guard.
+ * Returns the install dirs keyed by agent id, or null when none succeeded.
  */
 const installSpawnGuardHook = async (
   host: WorkbenchHost,
-  captainAgentId: string,
-  reviewerAgentId: string,
-  captainSessionId: string,
-): Promise<string | null> => {
-  for (const root of dataRoots(host)) {
-    const agentState = path.join(
-      root,
-      "default_project",
-      "agents",
-      captainAgentId,
-      "agent_state",
-    );
-    try {
-      // Install only next to a config that exists: the harness reads hooks
-      // from the same agent_state tree it reads the config from.
-      await fs.access(path.join(agentState, "system_config.yaml"));
-      const dir = path.join(agentState, "hooks", SPAWN_GUARD_HOOK_NAME);
-      await fs.mkdir(dir, { recursive: true });
-      await fs.writeFile(
-        path.join(dir, "hooks.json"),
-        JSON.stringify(
-          {
-            name: SPAWN_GUARD_HOOK_NAME,
-            description:
-              "Denies run_subagent calls from the review captain session that do not target the verified read-only reviewer; installed by the agent-teams-board plugin at launch.",
-            version: "1.0.0",
-            pre_tool_use: [{ command: "guard.cjs", timeout: 5 }],
-          },
-          null,
-          2,
-        ),
+): Promise<Record<string, string> | null> => {
+  const installed: Record<string, string> = {};
+  for (const { agentId } of host.listAgents()) {
+    for (const root of dataRoots(host)) {
+      const agentState = path.join(
+        root,
+        "default_project",
+        "agents",
+        agentId,
+        "agent_state",
       );
-      await fs.writeFile(
-        path.join(dir, "guard.cjs"),
-        spawnGuardScript(captainSessionId, reviewerAgentId),
-      );
-      return dir;
-    } catch {
-      // try the next candidate root
+      try {
+        // Install only next to a config that exists: the harness reads hooks
+        // from the same agent_state tree it reads the config from.
+        await fs.access(path.join(agentState, "system_config.yaml"));
+        const dir = path.join(agentState, "hooks", SPAWN_GUARD_HOOK_NAME);
+        await fs.mkdir(path.join(dir, "runs"), { recursive: true });
+        const manifest = {
+          name: SPAWN_GUARD_HOOK_NAME,
+          description:
+            "Denies run_subagent calls from enlisted review captain sessions that omit agent_id or skip the run's verified reviewer; silent for everything else. Installed by the agent-teams-board plugin.",
+          version: "1.1.0",
+          pre_tool_use: [{ command: "guard.cjs", timeout: 5 }],
+        };
+        await fs.writeFile(
+          path.join(dir, "hooks.json"),
+          JSON.stringify(manifest, null, 2),
+        );
+        await fs.writeFile(path.join(dir, "guard.cjs"), spawnGuardScript());
+        installed[agentId] = dir;
+        break;
+      } catch {
+        // try the next candidate root
+      }
     }
   }
-  return null;
+  return Object.keys(installed).length > 0 ? installed : null;
+};
+
+/**
+ * Enlists one run: writes the per-session state file the guard script reads,
+ * next to the guard package of the CAPTAIN agent (the agent the captain
+ * session actually landed on). Must run after the captain session exists
+ * (the file is keyed by its session id) and before the captain's first tool
+ * call (the launch brief is the first input, and it delegates immediately).
+ * Returns false when the captain agent has no guard package on disk.
+ */
+const enlistSpawnGuard = async (
+  installed: Record<string, string> | null,
+  captainAgentId: string,
+  captainSessionId: string,
+  reviewerAgentId: string,
+): Promise<boolean> => {
+  const dir = installed?.[captainAgentId];
+  if (!dir) return false;
+  try {
+    await fs.writeFile(
+      path.join(dir, "runs", `${captainSessionId}.json`),
+      JSON.stringify({ reviewerAgentId }, null, 2),
+    );
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 // --- run_subagent tool call parsing -----------------------------------------
@@ -1192,10 +1246,20 @@ export default {
                       },
                       400,
                     );
-                  // Delegation tooling lives on the agent hosting this
-                  // workbench (the captain runs as that agent); createSession
-                  // reports which agent the session landed on. The probe
-                  // session doubles as the run's captain session.
+                  // The harness assembles a session's hook set when the
+                  // session is created, so the guard package must be on disk
+                  // BEFORE createSession — the captain agent is not yet
+                  // known, hence the blanket install (the script stays
+                  // silent for every session without an enlistment file).
+                  const installed = await installSpawnGuardHook(host);
+                  if (!installed)
+                    return json(
+                      {
+                        error:
+                          "cannot install the spawn guard hook next to the agents' configs; refusing to launch without the before-execution permission gate",
+                      },
+                      400,
+                    );
                   const captainSession = await host.createSession();
                   const probeAgentId = (
                     captainSession as unknown as { agentId?: unknown }
@@ -1217,24 +1281,30 @@ export default {
                   );
                   if (permissionError)
                     return json({ error: permissionError }, 400);
-                  // Execution-layer gate: install the captain's pre_tool_use
-                  // spawn guard so the harness core refuses any run_subagent
-                  // call that does not target the verified reviewer BEFORE it
-                  // spawns a session. Subagent sessions run with an empty
-                  // hook set (the harness loads hooks for root sessions
-                  // only), so the guard lives on the captain — whose calls
-                  // are exactly the ones that spawn reviewers.
-                  const guardPath = await installSpawnGuardHook(
-                    host,
-                    captainAgentId,
-                    reviewerAgentId,
-                    captainSession.sessionId,
-                  );
-                  if (!guardPath)
+                  if (!(await guardEnabled(installed[captainAgentId])))
                     return json(
                       {
                         error:
-                          "cannot install the spawn guard hook next to the captain agent config; refusing to launch without the before-execution permission gate",
+                          "the captain agent has hooks disabled (hooks.enabled=false); the spawn guard could never load, refusing to launch",
+                      },
+                      400,
+                    );
+                  // Enlist the run: write the per-session state file the
+                  // guard script reads. The captain session now exists and
+                  // its first input (the launch brief) has not been sent, so
+                  // the file is in place before the first tool call.
+                  if (
+                    !(await enlistSpawnGuard(
+                      installed,
+                      captainAgentId,
+                      captainSession.sessionId,
+                      reviewerAgentId,
+                    ))
+                  )
+                    return json(
+                      {
+                        error:
+                          "cannot enlist the run with the spawn guard (per-session state file not writable); refusing to launch",
                       },
                       400,
                     );
@@ -1309,7 +1379,7 @@ export default {
                       team,
                       "captain",
                       "guard_hook",
-                      `spawn guard active at ${guardPath}: run_subagent calls from ${captainSession.sessionId} must target ${reviewerAgentId}, enforced before approval`,
+                      `spawn guard loaded from ${installed[captainAgentId]}: run_subagent calls from ${captainSession.sessionId} must target ${reviewerAgentId}, denied before approval; other calls keep the normal approval flow`,
                     );
                     await persist(team);
                     try {

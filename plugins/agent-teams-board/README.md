@@ -50,14 +50,20 @@ is enforced where the harness can actually stop a call:
   note in the feed. The harness enforces agent existence only; this is the
   execution-layer constraint on top of it.
 - Before any of that can matter, the launch installs a `pre_tool_use` guard
-  hook next to the captain agent's config. The harness consults the hook
-  before approving every tool call of the captain's root session, and a
-  `deny` verdict refuses the call inside the harness core — a `run_subagent`
-  that omits `agent_id` or targets any other agent never spawns a session
-  and never executes. Subagent sessions run with an empty hook set (the
-  harness loads hooks for root sessions only), so the guard lives on the
-  captain, scoped to the run's session id; other sessions of the same agent
-  are unaffected. A launch whose guard cannot be installed is refused.
+  package next to the agents' configs — BEFORE the captain session is
+  created, because the harness assembles a session's hook set at creation
+  time (the first turn must already carry the guard). The package is static:
+  the script stays silent for every session that has no enlistment file, and
+  the launch writes one (`runs/<captainSessionId>.json` naming the verified
+  reviewer) after the captain session exists and before its first input.
+  When the enlisted captain session calls `run_subagent` with a different
+  agent or without `agent_id`, the harness denies the call BEFORE approval —
+  no subagent session is ever created. Every other call exits silently: the
+  host's normal approval flow and any later hooks stay in charge (the hook
+  never returns `allow`, which would bypass both). A captain that starts a
+  second run while the first is live gets its own state file — no live
+  guard is overwritten. A launch whose package cannot be installed, whose
+  captain agent has hooks disabled, or that cannot be enlisted is refused.
 - The board watches the record stream as a second line of defense: if a
   reviewer still reaches for a write-capable tool (`edit_file`,
   `write_file`, `exec_command`, `input_command`), its task is marked

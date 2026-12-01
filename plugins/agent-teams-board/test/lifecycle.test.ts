@@ -71,6 +71,7 @@ function openHost(
   const setStateOrder: number[] = [];
   const runs: Array<{ sessionId: string; texts: string[] }> = [];
   const unsubs: Array<() => void> = [];
+  const createSessionCalls = new Set<string>();
   let dataDir: string | null = null;
   const envSnapshot = new Map<string, string>();
 
@@ -80,7 +81,10 @@ function openHost(
         agentId: string;
       }>,
     createSession: async () => {
-      const sessionId = "session-captain-0001";
+      const sessionId = `session-captain-${String(
+        createSessionCalls.size + 1,
+      ).padStart(4, "0")}`;
+      createSessionCalls.add(sessionId);
       statuses.set(sessionId, "running");
       return { sessionId, agentId: "captain-agent" };
     },
@@ -510,16 +514,52 @@ describe("the agent teams board lifecycle", () => {
     expect(h.runs).toHaveLength(0); // nothing was ever dispatched
   });
 
-  it("fails closed when agent permissions cannot be verified from disk", async () => {
+  it("fails closed when the guard hook cannot be installed on disk", async () => {
     const h = openHost();
-    await h.useDiskAgents(null); // no dataPaths: permissions unknowable
+    await h.useDiskAgents(null); // no data root: the package cannot land
     const call = open(h.host);
     const res = await call("POST", "/launch", {
       repoUrl: "https://github.com/owner/repo",
       reviewerAgentId: "review-bot",
     });
     expect(res.status).toBe(400);
-    expect((res.body as any).error).toContain("cannot verify");
+    expect((res.body as any).error).toContain(
+      "cannot install the spawn guard hook",
+    );
+    expect(h.runs).toHaveLength(0);
+  });
+
+  it("fails closed when the captain agent has hooks disabled", async () => {
+    const h = openHost();
+    await h.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file"],
+    });
+    // hooks.enabled=false: the harness would skip every hook package, so the
+    // guard could never load even though its files are in place.
+    const cfg = path.join(
+      h.diskAgentsDir()!,
+      "default_project",
+      "agents",
+      "captain-agent",
+      "agent_state",
+      "system_config.yaml",
+    );
+    await fs.writeFile(
+      cfg,
+      (await fs.readFile(cfg, "utf8")).replace(
+        /^tools:/m,
+        "hooks:\n  enabled: false\ntools:",
+      ),
+    );
+    h.setStatus(CAPTAIN, "running");
+    const call = open(h.host);
+    const res = await call("POST", "/launch", {
+      repoUrl: "https://github.com/owner/repo",
+      reviewerAgentId: "review-bot",
+    });
+    expect(res.status).toBe(400);
+    expect((res.body as any).error).toContain("hooks disabled");
     expect(h.runs).toHaveLength(0);
   });
 
@@ -693,7 +733,7 @@ describe("the agent teams board lifecycle", () => {
     }
   });
 
-  it("installs the captain spawn guard hook and it denies wrong-agent spawns", async () => {
+  it("installs the static spawn guard before the captain session exists, enlists the run, and the script denies only violations", async () => {
     const h = openHost();
     await h.useDiskAgents({
       "captain-agent": ["read_file", "run_subagent", "input_subagent"],
@@ -720,42 +760,89 @@ describe("the agent teams board lifecycle", () => {
       { command: "guard.cjs", timeout: 5 },
     ]);
 
-    // The guard script actually runs: a run_subagent call naming the verified
-    // reviewer passes, one omitting agent_id is denied before approval.
+    // The launch enlisted this run: a per-session state file names the
+    // verified reviewer for the captain session.
+    const teams0 = (await call("GET", "/teams")).body.teams;
+    const team0 = teams0[teams0.length - 1];
+    const sid = team0.captainSessionId;
+    const enlisted = JSON.parse(
+      await fs.readFile(path.join(dir, "runs", `${sid}.json`), "utf8"),
+    );
+    expect(enlisted.reviewerAgentId).toBe("review-bot");
+
+    // The script actually runs. Verdict policy: only a violating run_subagent
+    // from the enlisted captain session gets a deny; everything else exits
+    // silently (empty stdout = no verdict, so the host's normal approval
+    // flow and later hooks stay in charge).
     const { execFileSync } = await import("node:child_process");
     const scriptPath = path.join(dir, "guard.cjs");
-    const ask = (payload: unknown): any =>
-      JSON.parse(
+    const ask = (payload: unknown): string =>
+      (
         execFileSync("node", [scriptPath], {
           input: JSON.stringify(payload),
-        }) as unknown as string,
-      );
+        }) as unknown as Buffer
+      ).toString();
+
+    // Violating: omits agent_id (would inherit the captain toolset) -> deny.
+    const omitted = JSON.parse(
+      ask({
+        session_id: sid,
+        tool_name: "run_subagent",
+        arguments: JSON.stringify({ prompt: "x" }),
+      }) || "{}",
+    );
+    expect(omitted.decision).toBe("deny");
+    expect(omitted.reason).toContain("review-bot");
+
+    // Violating: a different agent -> deny.
+    const otherAgent = JSON.parse(
+      ask({
+        session_id: sid,
+        tool_name: "run_subagent",
+        arguments: JSON.stringify({ agent_id: "default_agent", prompt: "x" }),
+      }) || "{}",
+    );
+    expect(otherAgent.decision).toBe("deny");
+
+    // Correct spawn: silent (no verdict -> normal approval flow proceeds).
     expect(
       ask({
-        session_id: CAPTAIN,
+        session_id: sid,
         tool_name: "run_subagent",
         arguments: JSON.stringify({ agent_id: "review-bot", prompt: "x" }),
-      }).decision,
-    ).toBe("allow");
-    const denied = ask({
-      session_id: CAPTAIN,
-      tool_name: "run_subagent",
-      arguments: JSON.stringify({ prompt: "x" }),
-    });
-    expect(denied.decision).toBe("deny");
-    expect(denied.reason).toContain("review-bot");
+      }),
+    ).toBe("");
 
-    // Other sessions and other tools are untouched.
+    // Other tools and sessions of the same agent: silent.
+    expect(
+      ask({ session_id: sid, tool_name: "read_file", arguments: "{}" }),
+    ).toBe("");
     expect(
       ask({
         session_id: "session-someone-else",
         tool_name: "run_subagent",
         arguments: JSON.stringify({ prompt: "x" }),
-      }).decision,
-    ).toBe("allow");
+      }),
+    ).toBe("");
 
-    // The launch feed records the installation.
+    // A second run of the same captain gets its own state file; the first
+    // run's guard stays intact (no overwrite of a live run's enlistment).
+    await launch(call, "review-bot");
     const teams = (await call("GET", "/teams")).body.teams;
+    const sid2 = teams[teams.length - 1].captainSessionId;
+    expect(sid2).not.toBe(sid);
+    expect(
+      JSON.parse(
+        await fs.readFile(path.join(dir, "runs", `${sid2}.json`), "utf8"),
+      ).reviewerAgentId,
+    ).toBe("review-bot");
+    expect(
+      JSON.parse(
+        await fs.readFile(path.join(dir, "runs", `${sid}.json`), "utf8"),
+      ).reviewerAgentId,
+    ).toBe("review-bot");
+
+    // The launch feed records the guard activation.
     const team = teams[teams.length - 1];
     expect(team.feed.some((f: any) => f.kind === "guard_hook")).toBe(true);
   });
