@@ -27,6 +27,7 @@
  */
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs/promises";
+import { existsSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import workbench from "../workbenches/agent-teams-board/index";
@@ -990,7 +991,7 @@ describe("the agent teams board lifecycle", () => {
     expect(h.runs).toHaveLength(0);
   });
 
-  it("denies a violating run_subagent through the host's real hook execution chain", async () => {
+  it("denies a violating run_subagent through the host's real hook execution chain", async (t) => {
     // Round-6 item 2: drive the guard through the harness's own hook
     // machinery — listInstalledHooks (the exact loader assembleContext uses)
     // -> scriptPreToolUseHook (spawns guard.cjs as a child process with the
@@ -999,19 +1000,44 @@ describe("the agent teams board lifecycle", () => {
     // verdict that denies the tool call (no child session would be created),
     // and a correct spawn must yield NO verdict so the normal approval
     // callback runs.
+    // The host core is a runtime dependency of an installed penguin-cli, not
+    // of this repo — locate it instead of hardcoding one machine's path.
+    // CI checkouts (and any machine without the harness installed) skip:
+    // the suite still covers the guard's verdicts through the harness's own
+    // loaders in the static tests above; this case additionally proves the
+    // REAL child-process execution chain wherever the host exists.
+    const hostCore =
+      process.env.PENGUIN_CORE ??
+      [
+        "/usr/local/lib/node_modules/@prismshadow/penguin-cli/node_modules/@prismshadow/penguin-core/dist/index.js",
+        "/usr/local/lib/node_modules/@prismshadow/penguin-core/dist/index.js",
+      ].find((p) => existsSync(p));
+    if (!hostCore) {
+      console.log("host penguin-core not installed; skipping real-chain case");
+      t.skip();
+    }
     const { listInstalledHooks, runPreToolUseHooks, scriptPreToolUseHook } =
-      (await import(
-        /* @vite-ignore */ "/usr/local/lib/node_modules/@prismshadow/penguin-cli/node_modules/@prismshadow/penguin-core/dist/index.js"
-      )) as unknown as {
+      (await import(/* @vite-ignore */ hostCore!)) as unknown as {
         listInstalledHooks: (
           root: string,
           projectId: string,
           agentId: string,
-        ) => Promise<Array<{ name: string; dir: string; pre_tool_use: Array<{ command: string; timeout?: number }> }>>;
+        ) => Promise<
+          Array<{
+            name: string;
+            dir: string;
+            pre_tool_use: Array<{ command: string; timeout?: number }>;
+          }>
+        >;
         runPreToolUseHooks: (
           hooks: Array<{ name: string; run: (i: unknown) => Promise<unknown> }>,
           input: Record<string, unknown>,
-        ) => Promise<{ decision: string | null; name?: string; reason?: string; events: unknown[] }>;
+        ) => Promise<{
+          decision: string | null;
+          name?: string;
+          reason?: string;
+          events: unknown[];
+        }>;
         scriptPreToolUseHook: (
           name: string,
           dir: string,
@@ -1033,7 +1059,11 @@ describe("the agent teams board lifecycle", () => {
     const captainSessionId = (
       (await call("GET", "/teams")).body.teams.at(-1) as any
     ).captainSessionId;
-    const hooked = await listInstalledHooks(root, "default_project", "captain-agent");
+    const hooked = await listInstalledHooks(
+      root,
+      "default_project",
+      "captain-agent",
+    );
     expect(hooked).toHaveLength(1);
     expect(hooked[0].name).toBe("agent-teams-board-spawn-guard");
 
@@ -1077,7 +1107,7 @@ describe("the agent teams board lifecycle", () => {
 
     // The plugin board itself was never affected: the run is still live and
     // no audit failure was recorded (the hook denied before execution).
-    const team = ((await call("GET", "/teams")).body.teams.at(-1) as any);
+    const team = (await call("GET", "/teams")).body.teams.at(-1) as any;
     expect(team.phase).toBe("running");
     expect(team.feed.some((f: any) => f.kind === "spawn_audit")).toBe(false);
   });

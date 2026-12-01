@@ -148,7 +148,9 @@ const dataRoots = (host: WorkbenchHost): string[] => {
  * corrupted config fails the host's own config load, so a launch cannot
  * produce a guard-less session through a hole here.
  */
-const guardEnabled = async (guardDir: string | undefined): Promise<string | null> => {
+const guardEnabled = async (
+  guardDir: string | undefined,
+): Promise<string | null> => {
   if (!guardDir)
     return "cannot locate the installed spawn guard package for the captain agent; refusing to launch without verifying the guard would load";
   // <agent_state>/hooks/<package> -> <agent_state>/system_config.yaml
@@ -203,7 +205,13 @@ const hooksSectionOf = (raw: string): string | null => {
       if (i !== start) break; // first document ended before hooks
       continue;
     }
-    if (i > start && line.length > 0 && !line.startsWith(" ") && !line.startsWith("\t") && !line.startsWith("#"))
+    if (
+      i > start &&
+      line.length > 0 &&
+      !line.startsWith(" ") &&
+      !line.startsWith("\t") &&
+      !line.startsWith("#")
+    )
       break; // next top-level key
     section.push(line);
   }
@@ -1496,7 +1504,9 @@ export default {
                   );
                   if (permissionError)
                     return json({ error: permissionError }, 400);
-                  const guardError = await guardEnabled(installed[captainAgentId]);
+                  const guardError = await guardEnabled(
+                    installed[captainAgentId],
+                  );
                   if (guardError) return json({ error: guardError }, 400);
                   // Enlist the run: write the per-session state file the
                   // guard script reads. The captain session now exists and
