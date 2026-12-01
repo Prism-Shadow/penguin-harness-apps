@@ -1,6 +1,6 @@
 /**
  * Agent Teams Board: the handler's run lifecycle, regression-tested against
- * the reviewer findings on PR #47.
+ * the reviewer findings on PR #47 (round 1 and round 2).
  *
  * - Given a launch, the board binds real session ids, derives task states
  *   from the captain's record stream, and settles a member that the harness
@@ -16,8 +16,19 @@
  *   reviewer agent, the task is failed with a permission breach.
  * - Given concurrent persist bursts, every write lands: the board that is
  *   read back from host state equals the live board.
+ *
+ * Round 2 (review follow-up):
+ * - A task only completes on a success receipt PLUS a valid DELIVERABLE
+ *   report; a receipt with process output only fails the task.
+ * - t5 is "claimed" while the gate dispatch is in flight and only turns
+ *   in_progress once the harness actually starts the t5 subagent session.
+ * - /launch requires a reviewer agent, verifies both sides' tool permissions
+ *   from disk, and fails closed when they cannot be confirmed.
  */
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import * as fs from "node:fs/promises";
+import * as os from "node:os";
+import * as path from "node:path";
 import workbench from "../workbenches/agent-teams-board/index";
 
 interface Reply {
@@ -27,13 +38,32 @@ interface Reply {
 
 type Listener = (record: unknown) => void;
 
+const CAPTAIN = "session-captain-0001";
+const CHILD = "session-child-t1";
+
+const configYaml = (tools: string[]) =>
+  [
+    "version: 1",
+    "system_prompt: test",
+    "tools:",
+    "  builtin:",
+    ...tools.map((t) => `    - name: ${t}`),
+    "",
+  ].join("\n");
+
 /** A scripted fake host: sessions, their statuses, and a record tap. */
 function openHost(
   options: {
     childStatus?: string;
     rejectSetStateOnce?: boolean;
+    /** builtin tools per agent id; drives the disk permission precheck */
+    agentTools?: Record<string, string[]>;
   } = {},
 ) {
+  const agentTools = options.agentTools ?? {
+    "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+    "review-bot": ["read_file"],
+  };
   const listeners = new Map<string, Listener[]>();
   const statuses = new Map<string, string>();
   let state: unknown = null;
@@ -41,8 +71,10 @@ function openHost(
   const setStateOrder: number[] = [];
   const runs: Array<{ sessionId: string; texts: string[] }> = [];
   const unsubs: Array<() => void> = [];
+  let dataDir: string | null = null;
+  const envSnapshot = new Map<string, string>();
 
-  const host = {
+  const host: any = {
     listAgents: () =>
       [{ agentId: "review-bot" }, { agentId: "captain-agent" }] as Array<{
         agentId: string;
@@ -50,7 +82,7 @@ function openHost(
     createSession: async () => {
       const sessionId = "session-captain-0001";
       statuses.set(sessionId, "running");
-      return { sessionId };
+      return { sessionId, agentId: "captain-agent" };
     },
     run: async (sessionId: string, input: Array<{ text: string }>) => {
       runs.push({ sessionId, texts: input.map((i) => i.text) });
@@ -87,7 +119,6 @@ function openHost(
     },
     log: () => {},
   };
-
   const emit = (sessionId: string, record: unknown) => {
     for (const l of listeners.get(sessionId) ?? []) l(record);
   };
@@ -102,6 +133,44 @@ function openHost(
     setStateOrder: () => setStateOrder,
     setStatus: (sessionId: string, status: string) =>
       statuses.set(sessionId, status),
+    /** materialize agent configs on disk and point the resolver at them */
+    async useDiskAgents(mapping: Record<string, string[]> | null) {
+      if (mapping === null) {
+        dataDir = null;
+        delete host.dataPaths;
+        envSnapshot.forEach((value, key) => {
+          if (key === "PENGUIN_HOME") delete process.env.PENGUIN_HOME;
+          else process.env[key] = value;
+        });
+        return;
+      }
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), "atb-agents-"));
+      for (const [agentId, tools] of Object.entries(mapping)) {
+        const cfgDir = path.join(
+          dir,
+          "default_project",
+          "agents",
+          agentId,
+          "agent_state",
+        );
+        await fs.mkdir(cfgDir, { recursive: true });
+        await fs.writeFile(
+          path.join(cfgDir, "system_config.yaml"),
+          configYaml(tools),
+        );
+      }
+      dataDir = dir;
+      host.dataPaths = () => ({ dataDir: dir! });
+      // Belt and braces: also mirror the config under the default release
+      // layout so the resolver finds it even without host.dataPaths.
+      const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), "atb-home-"));
+      await fs.cp(dir, path.join(homeDir, ".penguin", "data"), {
+        recursive: true,
+      });
+      envSnapshot.set("PENGUIN_HOME", process.env.PENGUIN_HOME ?? "");
+      process.env.PENGUIN_HOME = homeDir;
+    },
+    diskAgentsDir: () => dataDir,
   };
 }
 
@@ -115,9 +184,6 @@ function open(host: ReturnType<typeof openHost>["host"]) {
   return (method: string, path: string, body: unknown = null) =>
     made.api.main.handle({ method, path, query: {}, headers: {}, body });
 }
-
-const CAPTAIN = "session-captain-0001";
-const CHILD = "session-child-t1";
 
 const toolCall = (args: string, origin: string[] = []) => ({
   timestamp: new Date().toISOString(),
@@ -194,8 +260,7 @@ async function launch(call: ReturnType<typeof open>, reviewerAgentId?: string) {
     repoUrl: "https://github.com/owner/repo",
     ...(reviewerAgentId ? { reviewerAgentId } : {}),
   });
-  expect(res.status).toBe(202);
-  return (res.body as { teamId: string }).teamId;
+  return res;
 }
 
 const memberOf = (team: any, role: string) =>
@@ -207,9 +272,14 @@ const settle = () => new Promise((r) => setTimeout(r, 550));
 describe("the agent teams board lifecycle", () => {
   it("marks a failed member's task failed when the harness receipt arrives", async () => {
     const h = openHost();
+    await h.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file"],
+    });
     h.setStatus(CAPTAIN, "running");
     const call = open(h.host);
-    await launch(call);
+    const res = await launch(call, "review-bot");
+    expect(res.status).toBe(202);
 
     h.emit(CAPTAIN, spawnCall("t1", "\nDELIVERABLE: the report"));
     h.emit(CAPTAIN, subagentPointer(CHILD));
@@ -232,10 +302,14 @@ describe("the agent teams board lifecycle", () => {
   });
 
   it("keeps a completed task completed when the run ends late", async () => {
-    const h = openHost({ childStatus: "idle" });
+    const h = openHost();
+    await h.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file"],
+    });
     h.setStatus(CAPTAIN, "running");
     const call = open(h.host);
-    await launch(call);
+    await launch(call, "review-bot");
 
     h.emit(CAPTAIN, spawnCall("t1"));
     h.emit(CAPTAIN, subagentPointer(CHILD));
@@ -261,9 +335,13 @@ describe("the agent teams board lifecycle", () => {
 
   it("accepts the event_msg receipt shape too", async () => {
     const h = openHost();
+    await h.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file"],
+    });
     h.setStatus(CAPTAIN, "running");
     const call = open(h.host);
-    await launch(call);
+    await launch(call, "review-bot");
 
     h.emit(CAPTAIN, spawnCall("t1"));
     h.emit(CAPTAIN, subagentPointer(CHILD));
@@ -278,9 +356,13 @@ describe("the agent teams board lifecycle", () => {
 
   it("dispatches t5 only after all four upstream reports are delivered", async () => {
     const h = openHost();
+    await h.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file"],
+    });
     h.setStatus(CAPTAIN, "running");
     const call = open(h.host);
-    await launch(call);
+    await launch(call, "review-bot");
     const gateRuns = () =>
       h.runs.filter((r) => r.texts[0].startsWith("All four reports"));
 
@@ -318,14 +400,55 @@ describe("the agent teams board lifecycle", () => {
 
     teams = (await call("GET", "/teams")).body.teams;
     team = teams[teams.length - 1];
-    expect(taskOf(team, "t5").status).toBe("in_progress");
+    // Dispatch queued: claimed, not yet in_progress — the subagent session
+    // has not started.
+    expect(taskOf(team, "t5").status).toBe("claimed");
     expect(gateRuns()).toHaveLength(1);
     expect(gateRuns()[0].sessionId).toBe(CAPTAIN);
     expect(gateRuns()[0].texts[0]).toContain("t5");
+
+    // The harness actually starts the t5 subagent: now it is in_progress.
+    h.emit(CAPTAIN, spawnCall("t5"));
+    h.emit(CAPTAIN, subagentPointer("session-child-t5"));
+    await settle();
+    teams = (await call("GET", "/teams")).body.teams;
+    team = teams[teams.length - 1];
+    expect(taskOf(team, "t5").status).toBe("in_progress");
+  });
+
+  it("fails a task whose receipt says completed but produced no DELIVERABLE", async () => {
+    const h = openHost();
+    await h.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file"],
+    });
+    h.setStatus(CAPTAIN, "running");
+    const call = open(h.host);
+    await launch(call, "review-bot");
+
+    h.emit(CAPTAIN, spawnCall("t1"));
+    h.emit(CAPTAIN, subagentPointer(CHILD));
+    // Process output only — no DELIVERABLE: marker anywhere.
+    h.emit(
+      CAPTAIN,
+      partial("looked around, found nothing conclusive", [CHILD]),
+    );
+    h.emit(CAPTAIN, receipt("subagent-t1", "completed", "t1"));
+    await settle();
+
+    const teams = (await call("GET", "/teams")).body.teams;
+    const team = teams[teams.length - 1];
+    expect(taskOf(team, "t1").status).toBe("failed");
+    expect(taskOf(team, "t1").output).toContain("no DELIVERABLE");
+    expect(taskOf(team, "t5").status).toBe("waiting_on_dependencies");
   });
 
   it("fails a restricted reviewer's task when it uses a write tool", async () => {
     const h = openHost();
+    await h.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file"],
+    });
     h.setStatus(CAPTAIN, "running");
     const call = open(h.host);
     await launch(call, "review-bot");
@@ -347,6 +470,9 @@ describe("the agent teams board lifecycle", () => {
 
   it("refuses an unknown reviewer agent id", async () => {
     const h = openHost();
+    await h.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+    });
     const call = open(h.host);
     const res = await call("POST", "/launch", {
       repoUrl: "https://github.com/owner/repo",
@@ -355,11 +481,67 @@ describe("the agent teams board lifecycle", () => {
     expect(res.status).toBe(400);
   });
 
+  it("requires a reviewer agent id and refuses a reviewer with write tools", async () => {
+    const h = openHost();
+    await h.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file", "edit_file"],
+    });
+    const call = open(h.host);
+
+    const missing = await call("POST", "/launch", {
+      repoUrl: "https://github.com/owner/repo",
+    });
+    expect(missing.status).toBe(400);
+    expect((missing.body as any).error).toContain("required");
+
+    const writable = await call("POST", "/launch", {
+      repoUrl: "https://github.com/owner/repo",
+      reviewerAgentId: "review-bot",
+    });
+    expect(writable.status).toBe(400);
+    expect((writable.body as any).error).toContain("edit_file");
+    expect(h.runs).toHaveLength(0); // nothing was ever dispatched
+  });
+
+  it("fails closed when agent permissions cannot be verified from disk", async () => {
+    const h = openHost();
+    await h.useDiskAgents(null); // no dataPaths: permissions unknowable
+    const call = open(h.host);
+    const res = await call("POST", "/launch", {
+      repoUrl: "https://github.com/owner/repo",
+      reviewerAgentId: "review-bot",
+    });
+    expect(res.status).toBe(400);
+    expect((res.body as any).error).toContain("cannot verify");
+    expect(h.runs).toHaveLength(0);
+  });
+
+  it("refuses a captain without a delegation tool", async () => {
+    const h = openHost();
+    await h.useDiskAgents({
+      "captain-agent": ["read_file"],
+      "review-bot": ["read_file"],
+    });
+    const call = open(h.host);
+    const res = await call("POST", "/launch", {
+      repoUrl: "https://github.com/owner/repo",
+      reviewerAgentId: "review-bot",
+    });
+    expect(res.status).toBe(400);
+    expect((res.body as any).error).toContain("delegation");
+    expect(h.runs).toHaveLength(0);
+  });
+
   it("survives concurrent persist bursts without losing rows", async () => {
     const h = openHost({ rejectSetStateOnce: true });
+    await h.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file"],
+    });
     h.setStatus(CAPTAIN, "running");
     const call = open(h.host);
-    await launch(call);
+    await launch(call, "review-bot");
 
     // Interleave spawns and output across members while one write is
     // rejected: every later write must carry the full live board.

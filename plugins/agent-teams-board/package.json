@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/agent-teams-board",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Launch an AgentTeams-style review run with a captain and four parallel subagents, then watch the live activity feed and the task dependency board (DAG) beside it.",
   "keywords": [
     "penguin-plugin",

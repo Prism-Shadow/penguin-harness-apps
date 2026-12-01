@@ -50,8 +50,8 @@ const reviewerInput = node("input", {
   type: "text",
   name: "reviewerAgentId",
   placeholder: t(
-    "restricted reviewer agent id (optional)",
-    "受限评审 agent id（可选）",
+    "restricted reviewer agent id (required)",
+    "受限评审 agent id（必填）",
   ),
   "aria-label": t("Reviewer agent id", "评审 agent id"),
 });
@@ -67,16 +67,23 @@ const launchButton = node(
     onclick: async () => {
       launchErrorEl.style.display = "none";
       const repoUrl = launchInput.value.trim();
-      if (!repoUrl) return;
+      const reviewerAgentId = reviewerInput.value.trim();
+      if (!repoUrl || !reviewerAgentId) {
+        launchErrorEl.textContent = !repoUrl
+          ? t("A repository URL is required.", "请填写要评审的仓库地址。")
+          : t(
+              "A restricted reviewer agent id is required: reviewers must run read-only.",
+              "请填写受限评审 agent id：评审必须以只读 agent 运行。",
+            );
+        launchErrorEl.style.display = "";
+        return;
+      }
       launchButton.disabled = true;
       try {
-        const reviewerAgentId = reviewerInput.value.trim();
         const { teamId } = await api("/launch", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(
-            reviewerAgentId ? { repoUrl, reviewerAgentId } : { repoUrl },
-          ),
+          body: JSON.stringify({ repoUrl, reviewerAgentId }),
         });
         launchInput.value = "";
         selectedTeamId = teamId;
@@ -492,7 +499,9 @@ function draw() {
     const want = teams.map((x) =>
       node("option", { value: x.id }, `${x.title} · ${clock(x.createdAt)}`),
     );
-    for (const opt of want) pick.append(opt);
+    // Rebuild the option list in one pass: appending on every refresh kept
+    // growing a duplicate set of options.
+    pick.replaceChildren(...want);
     pick.value = selectedTeamId ?? teams[teams.length - 1].id;
     if (!picker) teamPickerSlot.append(pick);
   } else if (picker) {

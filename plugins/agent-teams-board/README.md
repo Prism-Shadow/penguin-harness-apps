@@ -29,35 +29,40 @@ No mock data, no timer-driven fake progress.
 The four reviewer subagents are meant to be strictly read-only. Permission
 is enforced where the harness can actually stop a call:
 
-- The launch form accepts an optional **reviewer agent id**. Spawns carry
-  `agent_id` on every `run_subagent` call, so the reviewers run as that
-  agent. Create the agent once with a read-only toolset (a `tools.builtin`
-  list whose write-capable entries are removed — keep `read_file`, drop
-  `edit_file`, `write_file`, `exec_command`, `input_command`) and the
-  harness refuses anything beyond reading at the approval layer.
+- The launch form **requires a reviewer agent id**. Spawns carry `agent_id`
+  on every `run_subagent` call, so the reviewers run as that agent. Create
+  the agent once with a read-only toolset (a `tools.builtin` list whose
+  write-capable entries are removed — keep `read_file`, drop `edit_file`,
+  `write_file`, `exec_command`, `input_command`) and the harness refuses
+  anything beyond reading at the approval layer.
+- At launch the board verifies both sides from the agents' on-disk config:
+  the reviewer must expose no write-capable tool, the captain must keep its
+  delegation tool (`run_subagent`), and the reviewer agent must exist in the
+  project. Anything that cannot be verified **fails closed** — the launch is
+  refused with the reason, nothing is dispatched. The runtime write-tool
+  watch below stays as after-the-fact diagnostics.
 - The board watches the record stream as a second line of defense: if a
   reviewer still reaches for a write-capable tool (`edit_file`,
   `write_file`, `exec_command`, `input_command`), its task is marked
   **failed** with a `permission breach` note in the feed and drawer.
 - The captain brief itself forbids modifying the reviewed repository.
 
-Without a reviewer agent id the board still demands read-only behavior in
-the brief, but the host session's default approvals decide what is actually
-possible — configure the restricted agent for a hard guarantee.
-
 ## Usage
 
 1. Install the plugin and open "Agent Teams Board" from the app center.
-2. Paste a repository URL (and, for a hard read-only guarantee, the id of
-   your restricted reviewer agent) and start a review run.
+2. Create a restricted read-only reviewer agent (see above), then paste a
+   repository URL and that agent's id and start a review run.
 3. Watch the activity feed and the DAG; click a node to highlight its
    upstream blocking chain and to inspect its deliverable and captured log.
 
 The summary task t5 is dispatched by the board itself, at the execution
-layer: until every upstream report is delivered it shows "waiting on
-dependencies" with the unfinished items listed; the moment the fourth
-report lands, the board queues t5's dispatch to the captain session and the
-summary runs to completion.
+layer: an upstream counts as delivered only with a success receipt plus a
+valid `DELIVERABLE:` report (bare process output does not count). Until
+every upstream is delivered, t5 shows "waiting on dependencies" with the
+unfinished items listed; the moment the fourth report lands, the board
+queues t5's dispatch to the captain session — t5 shows "claimed" while the
+dispatch is in flight and turns in_progress once the harness actually
+starts the t5 subagent session — and the summary runs to completion.
 
 ## Requirements
 

@@ -1,4 +1,6 @@
 /// <reference path="./node-builtins.d.ts" />
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
 import type {
   WorkbenchHost,
   WorkbenchPackage,
@@ -70,13 +72,10 @@ type Team = {
   phase: "running" | "done" | "failed";
   repoUrl: string;
   captainSessionId: string;
-  reviewerAgentId: string | null; // restricted agent every spawn must carry
+  reviewerAgentId: string; // restricted agent every spawn must carry (required)
   members: Member[];
   tasks: Task[];
   feed: FeedItem[];
-  // Set once the captain states the run is finished; explicit captain
-  // completion overrides receipt-driven terminal detection.
-  runSignal?: boolean;
 };
 
 type BoardState = { teams?: Team[] };
@@ -91,6 +90,109 @@ const str = (v: unknown): string | null =>
 const clip = (s: string, n: number): string =>
   s.length <= n ? s : s.slice(0, n - 1) + "…";
 const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
+
+// --- agent tool permissions (read from the project's agent state on disk) ---
+
+// Tools that can change workspace state. A reviewer agent must expose none of
+// them; the captain must expose the delegation tool.
+const WRITE_TOOLS = new Set([
+  "edit_file",
+  "write_file",
+  "exec_command",
+  "input_command",
+]);
+const DELEGATE_TOOLS = new Set(["run_subagent", "input_subagent"]);
+
+/**
+ * Where the server's data root may live, most specific first:
+ * 1. PENGUIN_HOME — the official override (`penguin server` derives it from
+ *    the CLI launch); 2. host.dataPaths() — forward-compatible, newer server
+ *    builds expose the root through the host; 3. `$HOME/.penguin/data` — the
+ *    default release layout. Below the root the layout is stable:
+ *    <root>/default_project/agents/<agentId>/agent_state/.
+ */
+const dataRoots = (host: WorkbenchHost): string[] => {
+  const env = (
+    globalThis as unknown as {
+      process?: { env?: Record<string, string | undefined> };
+    }
+  ).process?.env;
+  const roots: string[] = [];
+  const penguinHome = env?.PENGUIN_HOME;
+  if (typeof penguinHome === "string" && penguinHome.length > 0)
+    roots.push(penguinHome);
+  const viaHost = (
+    host as unknown as { dataPaths?: () => { dataDir?: string } }
+  ).dataPaths?.()?.dataDir;
+  if (typeof viaHost === "string" && viaHost.length > 0) roots.push(viaHost);
+  const home = env?.HOME ?? env?.USERPROFILE;
+  if (typeof home === "string" && home.length > 0)
+    roots.push(path.join(home, ".penguin", "data"));
+  return roots;
+};
+
+/**
+ * builtin tool names of one agent, read from its agent_state config on disk.
+ * Returns null when the config cannot be read or parsed — callers must treat
+ * that as "permission unknown" and refuse, never as "allowed".
+ */
+const agentBuiltinTools = async (
+  host: WorkbenchHost,
+  agentId: string,
+): Promise<Set<string> | null> => {
+  let raw: string | null = null;
+  for (const root of dataRoots(host)) {
+    const configPath = path.join(
+      root,
+      "default_project",
+      "agents",
+      agentId,
+      "agent_state",
+      "system_config.yaml",
+    );
+    try {
+      raw = await fs.readFile(configPath, "utf8");
+      break;
+    } catch {
+      // try the next candidate root
+    }
+  }
+  if (raw === null) return null;
+  // The tools block is top-level ("tools:") with one indentation level of
+  // "- name:" entries; a tiny scan avoids pulling in a YAML dependency.
+  const section = raw.match(/^tools:\s*$(?:\n(?![\w-]+:)[^\n]*)*/m);
+  if (!section) return null;
+  const names = new Set<string>();
+  for (const m of section[0].matchAll(/^\s+-\s+name:\s*"?([\w-]+)"?\s*$/gm))
+    names.add(m[1]);
+  return names;
+};
+
+/**
+ * Launch-time permission precheck. The captain must keep its delegation
+ * surface (run_subagent/input_subagent); the reviewer must have no write tool
+ * at all. Any config that cannot be verified fails closed: the run is refused.
+ */
+const verifyLaunchPermissions = async (
+  host: WorkbenchHost,
+  captainAgentId: string,
+  reviewerAgentId: string,
+): Promise<string | null> => {
+  const known = host.listAgents().some((a) => a.agentId === reviewerAgentId);
+  if (!known) return `reviewer agent '${reviewerAgentId}' not found`;
+  const captainTools = await agentBuiltinTools(host, captainAgentId);
+  if (!captainTools)
+    return `cannot verify captain '${captainAgentId}' tool permissions; refusing to launch`;
+  if (![...captainTools].some((t) => DELEGATE_TOOLS.has(t)))
+    return `captain '${captainAgentId}' has no delegation tool (run_subagent); refusing to launch`;
+  const reviewerTools = await agentBuiltinTools(host, reviewerAgentId);
+  if (!reviewerTools)
+    return `cannot verify reviewer '${reviewerAgentId}' tool permissions; refusing to launch`;
+  const writes = [...reviewerTools].filter((t) => WRITE_TOOLS.has(t));
+  if (writes.length > 0)
+    return `reviewer '${reviewerAgentId}' still exposes write tools (${writes.join(", ")}); refusing to launch`;
+  return null;
+};
 
 // --- run_subagent tool call parsing -----------------------------------------
 
@@ -275,9 +377,16 @@ export default {
                 "subagent reported failure without output";
             } else if (member && member.status === "working") {
               next = "in_progress";
-            } else if (member && (task.deliverable || member.output)) {
+            } else if (
+              member &&
+              task.deliverable &&
+              (member.status === "idle" || member.status === "removed")
+            ) {
+              // Completed requires BOTH a valid DELIVERABLE report and the
+              // member's success receipt (status settled to idle). Process
+              // output alone never completes a task.
               next = "completed";
-              task.output = task.deliverable ?? member.output;
+              task.output = task.deliverable;
             } else if (member) {
               next = "in_progress";
             }
@@ -340,17 +449,10 @@ export default {
 
         // --- live capture ---------------------------------------------------
 
-        // A member session must never write. Only the restricted review
-        // surface (read_file) is read-only by permission class; everything
-        // else can create or change workspace state. The harness approval
-        // layer is the real gate (see README); this marks the breach on the
-        // board so a run that slipped through cannot pose as a clean review.
-        const WRITE_TOOLS = new Set([
-          "edit_file",
-          "write_file",
-          "exec_command",
-          "input_command",
-        ]);
+        // A member session must never write (WRITE_TOOLS is defined at module
+        // level with the launch precheck). The harness approval layer is the
+        // real gate (see README); this marks the breach on the board so a run
+        // that slipped through cannot pose as a clean review.
 
         const enqueueGate = async (team: Team): Promise<void> => {
           const summary = team.tasks.find((x) => x.id === "t5");
@@ -367,16 +469,6 @@ export default {
               "waiting on dependencies: " + unfinished.join(", ");
             return;
           }
-          // Delivered means done: a report was captured, the task shows as
-          // completed even before the member's session receipt arrives.
-          for (const d of summary.dependencies) {
-            const dep = team.tasks.find((x) => x.id === d);
-            if (dep && dep.status !== "completed" && dep.deliverable) {
-              dep.status = "completed";
-              dep.output = dep.deliverable;
-              dep.updatedAt = now();
-            }
-          }
           if (
             summary.status === "completed" ||
             summary.status === "in_progress" ||
@@ -385,9 +477,11 @@ export default {
             return;
           // Set the flag synchronously: the async dispatch below must never
           // run twice for the same summary task (a second gate signal while
-          // host.run is still awaiting would double-spawn t5).
+          // host.run is still awaiting would double-spawn t5). The task only
+          // claims here; it turns in_progress when the harness actually
+          // starts the t5 subagent session (spawn record / receipt path).
           summary.gateQueued = true;
-          summary.status = "in_progress";
+          summary.status = "claimed";
           summary.updatedAt = now();
           feed(
             team,
@@ -528,26 +622,6 @@ export default {
               );
             };
 
-            // The captain announces the end of the whole run in plain text
-            // after the gated summary lands (e.g. "run complete" / "review
-            // finished"). Record it so waitFinished can finalize even while
-            // some synthetic task bookkeeping is still open.
-            if (
-              !team.runSignal &&
-              str(record.payload?.type) === "text" &&
-              isCaptainTextOf(record)
-            ) {
-              const text = str(record.payload?.text) ?? "";
-              if (
-                !text.includes("[background_task_done]") &&
-                /\b(run (is )?complete|review (is )?(complete|finished)|final (review|summary) (complete|done))\b/i.test(
-                  text,
-                )
-              ) {
-                team.runSignal = true;
-              }
-            }
-
             {
               const done = backgroundDoneOf(record);
               if (done) {
@@ -572,13 +646,17 @@ export default {
                   } else if (
                     member &&
                     member.status !== "failed" &&
-                    !task.deliverable &&
-                    !member.output
+                    !task.deliverable
                   ) {
+                    // A successful receipt without a valid DELIVERABLE report
+                    // is not completion: the summary gate must keep waiting
+                    // until the required report actually exists.
                     task.status = "failed";
                     task.updatedAt = now();
                     task.output =
-                      "subagent completed but no output was captured";
+                      member && member.output
+                        ? "subagent completed but produced no DELIVERABLE: report (only process output)"
+                        : "subagent completed but no output was captured";
                   }
                 }
                 feed(team, "captain", "background_task_done", note);
@@ -588,7 +666,7 @@ export default {
             }
 
             // 2c) Permission breach: a member reached for a write tool.
-            if (!isCaptain && type === "tool_call" && team.reviewerAgentId) {
+            if (!isCaptain && type === "tool_call") {
               const name = str(record.payload.tool) ?? str(record.payload.name);
               if (name && WRITE_TOOLS.has(name)) {
                 const member = team.members.find((m) => m.id === tail);
@@ -708,7 +786,9 @@ export default {
               ? team.members.find((m) => m.id === task.assignee)
               : undefined;
             const blocked = blockedOf(team, task);
-            const text = task.deliverable ?? member?.output ?? null;
+            // Only a captured DELIVERABLE report may bless a task into
+            // completed; bare process output never counts as the report.
+            const text = task.deliverable;
             // Only a completed captain session may bless captured text into a
             // completed task; a failed/cancelled session must never have its
             // leftover output counted as success (e.g. restored from disk).
@@ -720,7 +800,9 @@ export default {
               task.output = "no subagent was assigned to this task";
             } else if (blocked.length === 0 && member && !text) {
               task.status = "failed";
-              task.output = "no output was captured from this member";
+              task.output = task.deliverable
+                ? "member output captured but no valid DELIVERABLE: report"
+                : "no output was captured from this member";
             } else {
               // Upstream never completed: keep the dependency story visible.
               task.status = "failed";
@@ -788,9 +870,18 @@ export default {
               await finalize(team, allDone ? "completed" : "failed");
               return;
             }
-            if (team.runSignal && team.phase !== "failed") {
-              await finalize(team, "completed");
-              return;
+            // A claimed summary (gate instruction queued, subagent not yet
+            // started) is NOT terminal: the gate dispatch is still in flight,
+            // so the run must keep waiting instead of finalizing early.
+            const summary = team.tasks.find((t) => t.id === "t5");
+            const gateInFlight =
+              !!summary &&
+              summary.gateQueued === true &&
+              (summary.status === "claimed" ||
+                summary.status === "waiting_on_dependencies");
+            if (gateInFlight) {
+              await sleep(2000);
+              continue;
             }
             let status: string;
             try {
@@ -846,7 +937,7 @@ export default {
 
         // --- the review plan (four parallel + one gated summary) -------------
 
-        const brief = (repoUrl: string, reviewerAgent: string | null): string =>
+        const brief = (repoUrl: string, reviewerAgent: string): string =>
           [
             "You are the captain of an AgentTeams-style repository review.",
             "Repository to review: " + repoUrl,
@@ -854,16 +945,14 @@ export default {
             "Delegate ALL analysis to subagents with the run_subagent tool (depth 1).",
             "Never analyze the repository in your own session.",
             "",
-            reviewerAgent
-              ? 'Every run_subagent call MUST set "agent_id": "' +
-                reviewerAgent +
-                '". That agent is restricted to read-only review tooling; ' +
-                "spawning without it would grant write access and is forbidden."
-              : 'Every run_subagent call MUST set "agent_id" to the id of the restricted read-only review agent configured for this board.',
+            'Every run_subagent call MUST set "agent_id": "' +
+              reviewerAgent +
+              '". That agent is restricted to read-only review tooling; ' +
+              "spawning without it would grant write access and is forbidden.",
             "",
             "Each run_subagent call MUST use arguments of exactly this shape:",
             '  {"description": "<role>", "run_in_background": true, "agent_id": "' +
-              (reviewerAgent ?? "<reviewer-agent-id>") +
+              reviewerAgent +
               '", "prompt": "TASK-ID: tN\\nROLE: <role>\\nSUBJECT: <one line>\\n\\n<full brief>"}',
             "",
             "The five tasks:",
@@ -909,18 +998,41 @@ export default {
                     data && typeof data.reviewerAgentId === "string"
                       ? data.reviewerAgentId.trim()
                       : "";
-                  if (reviewerAgentId) {
-                    const known = host
-                      .listAgents()
-                      .some((a) => a.agentId === reviewerAgentId);
-                    if (!known)
-                      return json(
-                        { error: "reviewerAgentId not found in this project" },
-                        400,
-                      );
-                  }
+                  if (!reviewerAgentId)
+                    return json(
+                      {
+                        error:
+                          "reviewerAgentId is required: every reviewer must run as a restricted read-only agent",
+                      },
+                      400,
+                    );
+                  // Delegation tooling lives on the agent hosting this
+                  // workbench (the captain runs as that agent); createSession
+                  // reports which agent the session landed on.
+                  const probe = await host.createSession();
+                  const probeAgentId = (
+                    probe as unknown as { agentId?: unknown }
+                  ).agentId;
+                  const captainAgentId =
+                    typeof probeAgentId === "string" ? probeAgentId : null;
+                  if (!captainAgentId)
+                    return json(
+                      {
+                        error:
+                          "cannot determine the captain agent for permission verification; refusing to launch",
+                      },
+                      400,
+                    );
+                  const permissionError = await verifyLaunchPermissions(
+                    host,
+                    captainAgentId,
+                    reviewerAgentId,
+                  );
+                  if (permissionError)
+                    return json({ error: permissionError }, 400);
+                  const captainSession = probe;
                   const task = serial.then(async () => {
-                    const session = await host.createSession();
+                    const session = captainSession;
                     const id =
                       "team-" +
                       session.sessionId
@@ -929,7 +1041,7 @@ export default {
                       "-" +
                       Date.now().toString(36);
                     const stamp = now();
-                    const reviewer = reviewerAgentId || null;
+                    const reviewer = reviewerAgentId;
                     const team: Team = {
                       id,
                       title: "Review " + repoUrl.replace(/^https?:\/\//, ""),
@@ -977,9 +1089,9 @@ export default {
                           createdAt: stamp,
                           updatedAt: stamp,
                           gate:
-                            'All four reports (t1, t2, t3, t4) are now delivered. Spawn the t5 captain-summary subagent now via run_subagent — same shape as before: {"description": "captain-summary", "run_in_background": true' +
-                            (reviewer ? `, "agent_id": "${reviewer}"` : "") +
-                            ', "prompt": "TASK-ID: t5\\nROLE: captain-summary\\nSUBJECT: cross-check the four reports\\n\\n<restate the four DELIVERABLE sections below, then cross-check them>"} — wait for it, then write the final captain summary.',
+                            'All four reports (t1, t2, t3, t4) are now delivered. Spawn the t5 captain-summary subagent now via run_subagent — same shape as before: {"description": "captain-summary", "run_in_background": true, "agent_id": "' +
+                            reviewer +
+                            '", "prompt": "TASK-ID: t5\\nROLE: captain-summary\\nSUBJECT: cross-check the four reports\\n\\n<restate the four DELIVERABLE sections below, then cross-check them>"} — wait for it, then write the final captain summary.',
                         },
                       ],
                       feed: [],
