@@ -2,7 +2,9 @@
 
 [中文](README.zh.md)
 
-This optional App Center workbench uses the RSI experiment UI from [rsi-agent at `50b57a14`](https://github.com/lzh368/vps5-work/tree/50b57a148ae918b5c3c6df900a390d43030d98fe/rsi-agent). Its package ID is `@penguinharness/rsi-experiment-workbench` and the workbench ID is `rsi-experiment`.
+This optional App Center workbench uses the RSI experiment UI from [rsi-agent at `33af93764`](https://github.com/lzh368/vps5-work/tree/33af9376a92585c27b8f912c84872661e03782c5/rsi-agent). Its package ID is `@penguinharness/rsi-experiment-workbench` and the workbench ID is `rsi-experiment`.
+
+Candidate Skills that pass the diagnostic gate are tested automatically on the holdout set. Once the test passes, the operator can confirm writeback to Environment A.
 
 The package includes the UI, manifest and a server-side bridge. The independent RSI backend owns benchmark imports, run state, scoring, Trace analysis and Skill updates. The bridge forwards only the UI's workbench routes to a loopback listener. The browser uses Penguin's workbench access rules, and the bridge binds one Agent installation to the backend. The Codex Adapter stays on the execution side of the existing A/B split.
 

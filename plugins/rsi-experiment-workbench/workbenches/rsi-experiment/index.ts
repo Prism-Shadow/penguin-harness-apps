@@ -6,12 +6,15 @@ import type {
 } from "@prismshadow/penguin-server/plugin";
 
 const actions = new Set([
+  "/adapter/save",
+  "/adapter/remove",
   "/archive/backfill",
   "/benchmarks/import",
   "/config/update",
   "/stage/select",
   "/stage/run",
   "/round/auto",
+  "/round/deploy",
   "/round/next",
   "/env/reset",
   "/env/rollback",

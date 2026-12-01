@@ -90,7 +90,7 @@ code { overflow-wrap: anywhere; }
 .badge.busy::before, .spinner { content: ""; width: 12px; height: 12px; border: 2px solid #abc0ff; border-top-color: #204fbc; border-radius: 50%; animation: rotate .75s linear infinite; }
 @keyframes rotate { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .badge.busy::before, .spinner { animation-duration: 3s; } }
-.flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; border-top: 1px solid var(--line); padding-top: 16px; margin-top: 14px; }
+.flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; border-top: 1px solid var(--line); padding-top: 16px; margin-top: 14px; }
 .step { display: grid; grid-template-columns: 23px minmax(0, 1fr); gap: 8px; align-items: center; text-align: left; padding: 10px;
   border: 1px solid var(--line); border-radius: 10px; color: inherit; background: #f8fafd; }
 .step:hover, .step[aria-current="step"] { background: var(--blue-bg); border-color: #a9bdf1; }

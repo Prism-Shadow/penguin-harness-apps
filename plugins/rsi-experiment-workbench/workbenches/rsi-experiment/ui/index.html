@@ -19,13 +19,36 @@
   </header>
   <div class="shell">
     <aside id="environment" class="environment" aria-label="环境 A">
-      <div class="panel loading">连接环境 A…</div>
+      <div class="panel loading">载入环境 A 设置…</div>
     </aside>
     <main id="workbench" aria-label="系统 B">
       <div class="panel loading" role="status">载入工作台…</div>
     </main>
   </div>
   <div id="notice" class="notice" role="status" hidden></div>
+  <dialog id="adapter-dialog" class="config-dialog" aria-labelledby="adapter-title">
+    <div class="drawer-header">
+      <h2 id="adapter-title">配置环境 A</h2>
+      <form method="dialog"><button class="button quiet" id="close-adapter">关闭</button></form>
+    </div>
+    <form id="adapter-form" class="config-form">
+      <fieldset id="adapter-fields">
+        <label class="label">执行服务地址
+          <input id="adapter-address" type="url" required maxlength="2048" spellcheck="false" autocomplete="off"
+            placeholder="http://127.0.0.1:17420">
+        </label>
+        <label class="label">Adapter Bearer 令牌
+          <input id="adapter-token" type="password" maxlength="4096" autocomplete="new-password" aria-describedby="adapter-help">
+        </label>
+        <p id="adapter-help" class="muted"></p>
+        <p id="adapter-error" class="callout error" role="alert" hidden></p>
+        <div class="config-footer">
+          <span id="adapter-status" class="muted" role="status"></span>
+          <button type="submit" class="button primary">验证并保存</button>
+        </div>
+      </fieldset>
+    </form>
+  </dialog>
   <dialog id="experiment-config" class="config-dialog" aria-labelledby="config-title">
     <div class="drawer-header">
       <h2 id="config-title">导入题库</h2>

@@ -70,4 +70,24 @@ describe("independent RSI backend", () => {
     });
     expect(options.headers).not.toHaveProperty("cookie");
   });
+  it.each(["/adapter/save", "/adapter/remove", "/round/deploy"])(
+    "forwards the %s operator action to the independent backend",
+    async (action) => {
+      vi.stubEnv("PENGUIN_RSI_WORKBENCH_PORT", "17422");
+      vi.stubEnv("PENGUIN_RSI_WORKBENCH_AGENT_DATA_DIR", dataDir);
+      const fetch = vi.fn(async (_url: URL, _options: RequestInit) =>
+        Response.json({ ok: true }),
+      );
+      vi.stubGlobal("fetch", fetch);
+      const reply = await bridge().handle({
+        ...request,
+        method: "POST",
+        path: "/workbench" + action,
+      });
+      expect(reply).toEqual({ status: 200, body: { ok: true } });
+      expect(String(fetch.mock.calls[0][0])).toBe(
+        "http://127.0.0.1:17422/api/main/workbench" + action,
+      );
+    },
+  );
 });

@@ -2,7 +2,9 @@
 
 [English](README.md)
 
-这是一个可独立打包的 PenguinHarness 应用。包名为 `@penguinharness/rsi-experiment-workbench`，工作台 ID 为 `rsi-experiment`。页面取自已提交的 [rsi-agent `50b57a14`](https://github.com/lzh368/vps5-work/tree/50b57a148ae918b5c3c6df900a390d43030d98fe/rsi-agent)。
+这是一个可独立打包的 PenguinHarness 应用。包名为 `@penguinharness/rsi-experiment-workbench`，工作台 ID 为 `rsi-experiment`。页面取自已提交的 [rsi-agent `33af93764`](https://github.com/lzh368/vps5-work/tree/33af9376a92585c27b8f912c84872661e03782c5/rsi-agent)。
+
+候选 Skill 通过诊断门禁后自动进入测试分析。保留集验证通过后，操作者可以确认写回环境 A。
 
 Apps 包内有页面、清单和服务端转发层。独立 RSI 服务负责题库、运行状态、评分、Trace 分析与 Skill 写回，并调用执行端的 Codex Adapter。Penguin 负责工作台入口和访问控制，服务端转发限定在所选 Agent 的工作台实例及本机 RSI 服务。
 

@@ -13,12 +13,13 @@ const folderInput = document.querySelector("#import-folder");
 const configDialog = document.querySelector("#experiment-config");
 const configForm = document.querySelector("#config-form");
 const field = id => document.getElementById(id);
+const adapterDialog = field("adapter-dialog");
+const adapterForm = field("adapter-form");
 const steps = [
-  ["跑基准", "前 50% 进化基准集", "从目标 Adapter 拉取本轮原版 Skill，再逐题运行基准，由系统 B 独立评分。"],
+  ["跑基准", "前 50% 进化基准集", "一次启动本批诊断题。B 逐题提交给 A 执行，收回结果后独立评分。"],
   ["拉取 Trace", "AMSP 转换与诊断", "从目标 Adapter 拉取基准集失分会话，归档 Trace 并结合 AMSP 记录和评分证据定位共性缺陷。"],
-  ["进化", "改写、验证与写回", "候选以独立 Skill 副本运行。前 50% 均分提升且原先满分题零退步，才能写回。"],
-  ["跑测试", "后 50% 只读盲测", "写回成功后评估泛化。结果用于本轮与跨轮次展示。"],
-  ["对比分析", "跨轮次成绩单", "查看各版本的诊断集、盲测集表现与逐题成绩。"],
+  ["进化", "生成候选 Skill", "用诊断集失分证据改写 Skill，候选通过诊断集验证后自动跑保留集。"],
+  ["测试分析", "验证结果与版本对比", "保留集均分不降、原满分题无退步，且执行条件可比时，才能写回环境 A。"],
 ];
 const escape = value => String(value ?? "").replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -130,13 +131,18 @@ function renderEnvironment() {
     <section class="panel stack">
       <div class="panel-top"><div><p class="eyebrow">环境 A</p><h2>执行服务</h2></div>
         ${badge(status, env.online ? "ok" : "bad")}</div>
-      <div class="env-overview"><strong>${escape(modeName(state.execution_mode))}</strong>${isolation ? badge(isolation) : ""}</div>
-      <details id="adapter-details"${environment.querySelector("#adapter-details")?.open ? " open" : ""}><summary>连接与运行环境</summary><dl class="specs">
+      <div class="actions">
+        ${button(env.address_source ? "更换连接" : "配置环境 A", "edit-adapter", { style: "primary", disabled: state.running })}
+        ${env.address_source ? button("删除连接", "remove-adapter", { style: "quiet", disabled: state.running }) : ""}
+      </div>
+      ${env.online ? `<div class="env-overview"><strong>${escape(modeName(state.execution_mode))}</strong>${isolation ? badge(isolation) : ""}</div>` : ""}
+      ${env.api_base_url ? `<details id="adapter-details"${environment.querySelector("#adapter-details")?.open ? " open" : ""}><summary>连接与运行环境</summary><dl class="specs">
         ${env.api_base_url ? spec("执行服务 API", code(env.api_base_url)) : ""}
         ${env.harness_info ? spec("Adapter", code(env.harness_info.harness_id)) : ""}
         ${cli?.docker_image ? spec("Docker 镜像", code(cli.docker_image)) : ""}
         ${cli ? spec("Codex CLI", code([cli.binary_path, cli.binary_version].filter(Boolean).join(" · "))) + spec("Stop Hook", badge(cli.hook_status || "未知", cli.hook_configured ? "ok" : "bad")) : ""}
-      </dl></details>
+      </dl></details>` : ""}
+      ${env.target_changed ? `<p class="callout">${escape(env.target_error)}</p>` : ""}
       ${!env.online ? `<p class="callout error">${escape(env.error)}</p>` : ""}
       ${env.online && state.execution_mode === "sandbox_whitebox" && state.dataset?.builtin && cli && !cli.mock_model_configured
         ? '<p class="muted">当前 Adapter 尚未连接内置题库的仿真模型。</p>' : ""}
@@ -156,7 +162,7 @@ function renderEnvironment() {
       <details id="skill-preview"${previewWasOpen ? " open" : ""}><summary>SKILL.md</summary><pre class="preview">${escape(active.files?.[0]?.content)}</pre></details>` : ""}
       ${!active && env.online ? `<p class="muted">${env.skills?.length ? "已安装 · " + env.skills.map(skill => escape(skill.skill_id)).join("、") : "目标 Adapter 尚未列出已安装的 Skill。"}</p>` : ""}
       <div class="actions">
-        ${button("回滚上一版本", "rollback", { disabled: !active || state.history_only || env.can_rollback === false || state.running, style: "quiet" })}
+        ${button("回滚上一版本", "rollback", { disabled: !active || state.history_only || env.can_rollback === false || env.target_changed || state.running, style: "quiet" })}
         ${state.demo_enabled ? button("重置到 v0", "reset", { disabled: !active || env.supports_reset === false || state.running, style: "danger" }) : ""}
       </div>
     </section>
@@ -193,7 +199,7 @@ function datasetPanel() {
   const candidates = swapOptions(from);
   return `<details id="dataset-details" class="panel group-details" data-id="${escape(state.dataset.id)}"${sameDataset && details.open ? " open" : ""}>
     <summary>题目与分组 <span>基准 ${dev.size} 题 · 盲测 ${state.split.holdout.length} 题</span></summary>
-    <p class="muted">基准题用于诊断和改进 Skill。盲测题在新版写回后评估效果。${state.locked ? "本轮分组已锁定。" : ""}</p>
+    <p class="muted">诊断题用于改进 Skill，保留题用于比较两版并决定是否写回。${state.locked ? "本轮分组已锁定。" : ""}</p>
     <div class="dataset-grid">${groups.join("")}</div>
     ${editable ? `<details id="edit-groups"${sameDataset && field("edit-groups")?.open ? " open" : ""}><summary>调整分组</summary>
       <div class="swap-controls"><label class="label">从基准组移出<select id="swap-from">${items.filter(item => dev.has(item.case_id)).map(item => option(item.case_id, item.title, item.case_id === from)).join("")}</select></label>
@@ -213,7 +219,7 @@ function scores(run) {
 
 function baseline() {
   const { baseline: result, baseline_version, reused } = state.round;
-  const mayRestart = state.locked && !state.round.deployed && !state.round.optimization?.deployment_request;
+  const mayRestart = state.locked && !state.round.deployed && !state.round.writeback_pending;
   const rerun = mayRestart ? `<div class="actions">${button("强制重新跑基准", "force-baseline", {
     disabled: state.running || state.history_only || targetBlocked(state.execution_mode), style: "quiet" })}</div>` : "";
   if (!result) return state.error ? rerun : "";
@@ -345,7 +351,7 @@ function optimization() {
   const opt = state.round.optimization;
   if (!opt) return "";
   const receipt = state.round.deployed;
-  const decision = receipt ? "PROMOTE" : opt.decision === "REJECT" ? "REJECT" : "待写回";
+  const decision = receipt ? "已写回" : opt.decision === "REJECT" ? "诊断验证未通过" : "诊断验证通过";
   return `<div class="toolbar"><div class="status-line">
     ${badge(decision, receipt ? "ok" : opt.decision === "REJECT" ? "bad" : "info")}
     <span class="muted">${escape(opt.reason)}</span></div></div>
@@ -364,17 +370,20 @@ function optimization() {
 function blind() {
   const opt = state.round.optimization;
   const versions = state.comparison?.versions ?? [];
-  const baseline = versions.find(row => row.version === state.round.baseline_version)?.holdout;
+  const review = state.round.test_analysis;
+  const tested = state.round.test_runs ?? {};
+  const baseline = tested[state.round.baseline_version] ?? versions.find(row => row.version === state.round.baseline_version)?.holdout;
   const version = versions.find(row => row.version === opt?.candidate_version);
-  const candidate = version?.holdout;
+  const candidate = tested[opt?.candidate_version] ?? version?.holdout;
   if (!baseline && !candidate) return "";
-  const blindIssue = baseline && candidate && comparisonIssue(version.holdout_comparison);
-  const crossIssue = baseline && candidate && comparisonIssue(version.generalization_comparison);
+  const comparison = review?.comparison ?? version?.holdout_comparison;
+  const blindIssue = baseline && candidate && comparisonIssue(comparison);
+  const crossIssue = baseline && candidate && comparisonIssue(version?.generalization_comparison);
   return `<div class="metrics">${metric(`后 50% · ${state.round.baseline_version}`, score(baseline?.score))}
       ${metric(`后 50% · ${opt?.candidate_version}`, score(candidate?.score))}</div>
     ${blindIssue ? `<p class="callout">盲测差值不可比（${escape(blindIssue)}）。</p>` : ""}
     ${crossIssue ? `<p class="muted">泛化比率不可比（${escape(crossIssue)}）。</p>` : ""}
-    ${scoreComparison(baseline, candidate, state.round.baseline_version, opt?.candidate_version, version?.holdout_comparison)}`;
+    ${scoreComparison(baseline, candidate, state.round.baseline_version, opt?.candidate_version, comparison)}`;
 }
 
 function measuredComparison(attempted, check, value) {
@@ -386,8 +395,6 @@ function comparison() {
   const data = state.comparison;
   if (!data?.versions.length) return "";
   const versions = data.versions;
-  const canContinue = state.round.deployed ||
-    (state.round.optimization?.decision === "REJECT" && state.round.baseline?.cases.some(row => !row.passed));
   const overview = table(["版本", "前 50%", "Δ 前 50%", "后 50%", "Δ 后 50%", "满分题退步数", "泛化比率"], versions.map((row, i) => {
     const blindPair = row.holdout && versions[i - 1]?.holdout;
     return `<tr><th scope="row">${escape(row.version)}</th>${cell(score(row.diagnostic.score), "number")}
@@ -410,54 +417,76 @@ function comparison() {
     <span class="muted">诊断集变化 · ${escape(measuredComparison(attempt.model_comparison || Number.isFinite(attempt.delta), attempt.model_comparison, delta(attempt.delta)))}</span></div>`).join("");
   return `<div class="stack"><h3>版本总表</h3>${overview}<p class="muted">泛化比率 = 盲测集变化 ÷ 诊断集变化。</p></div>
     <div class="stack"><h3>逐题得分矩阵</h3>${matrix}</div>
-    ${history ? `<div class="stack"><h3>进化轮次</h3>${history}</div>` : ""}
-    <div class="footer-actions">${button("开启下一轮进化 · 基于当前版本", "next", {
-      style: "primary", disabled: state.running || state.history_only || !canContinue || state.round.stages[4] !== "completed",
-    })}</div>`;
+    ${history ? `<div class="stack"><h3>进化轮次</h3>${history}</div>` : ""}`;
+}
+
+function testAnalysis() {
+  const { baseline, optimization: opt, test_analysis: review, deployed } = state.round;
+  if (!opt) return "";
+  const perfect = baseline?.cases.length && baseline.cases.every(row => row.passed);
+  const rejected = opt.decision === "REJECT" || review?.decision === "REJECT";
+  const reason = perfect ? "诊断集基准已满分，未生成候选，当前 Skill 保持原样。换一批有区分度的题后再评测。" :
+    rejected ? `${review?.reason ?? opt.reason} 当前 Skill 保持原样。下一轮仍用诊断集优化。` :
+    deployed ? "候选已写回环境 A。" : review?.reason ?? "候选正在等待保留集测试。";
+  return `<p class="callout${rejected && !perfect ? " error" : ""}">${escape(reason)}</p>
+    ${opt.candidate ? `<h3>诊断集对比</h3>${scoreComparison(baseline, opt.candidate,
+      state.round.baseline_version, opt.candidate_version, opt.proof?.model_comparison)}` : ""}
+    ${blind()}${comparison()}`;
 }
 
 function stagePanel() {
-  const stage = state.stage;
+  const stage = Math.min(state.stage, 4);
   const step = steps[stage - 1];
-  const completed = state.round.stages[stage - 1] === "completed";
-  const running = state.running?.stage === stage;
-  const reject = state.round.optimization?.decision === "REJECT";
-  const skipped = stage === 4 && reject;
+  const round = state.round;
+  const completed = round.stages[stage === 4 ? 4 : stage - 1] === "completed";
+  const running = Math.min(state.running?.stage, 4) === stage;
+  const rejected = round.optimization?.decision === "REJECT" || round.test_analysis?.decision === "REJECT";
+  const awaitingWriteback = stage === 4 && round.writeback_ready && round.test_analysis?.decision === "PASS";
+  const canContinue = stage === 4 && completed && (round.deployed ||
+    (rejected && round.baseline?.cases.some(row => !row.passed)));
   const coachMissing = !state.llm_available && state.coach_required_stages?.includes(stage);
   const hasSkill = Boolean(state.dataset?.skill_id) && (!state.envA.online || Boolean(state.envA.active));
-  const canRun = !coachMissing && !state.history_only && hasSkill && (stage === 1 ? !targetBlocked(state.execution_mode) :
-    (stage === 4 ? Boolean(state.round.deployed) : state.round.stages[stage - 2] === "completed" || (stage === 5 && reject)));
-  const next = state.round.stages.findIndex((status, i) => status !== "completed" && !(i === 3 && reject)) + 1;
-  const retry = state.error?.stage === stage && state.error.retry_failed;
-  const titles = ["开始基准评测", "分析失分原因", "生成并验证 Skill", "开始盲测", "生成成绩单"];
-  const defaultUI = [baseline, diagnosis, optimization, blind, comparison][stage - 1]();
+  const connectionError = targetBlocked(state.execution_mode);
+  const canRun = !connectionError && !coachMissing && !state.history_only && hasSkill &&
+    (stage === 1 || round.stages[stage - 2] === "completed");
+  const next = round.stages.slice(0, 3).findIndex(status => status !== "completed") + 1 ||
+    (round.stages[4] !== "completed" || awaitingWriteback ? 4 : 0);
+  const retry = Math.min(state.error?.stage, 4) === stage && state.error.retry_failed;
+  const titles = ["开始基准评测", "分析失分原因", "生成候选并测试", "继续测试分析"];
+  const defaultUI = [baseline, diagnosis, optimization, testAnalysis][stage - 1]();
   return `<section class="panel stack" aria-labelledby="stage-label">
     <div class="toolbar">
       <div><h2 id="stage-label">${escape(step[0])} · ${escape(step[1])}</h2></div>
-      <div class="actions">${running ? badge("执行中", "info busy") : completed ? badge("执行完毕", "ok") : badge(skipped ? "已跳过" : "待执行")}
-        ${stage === 2 && state.round.can_backfill === true ? button("补录已有存档", "backfill", { style: "quiet", disabled: state.running }) : ""}
-        ${!completed && !running && !skipped ? button(retry ? "重试未完成的题目" : titles[stage - 1], retry ? "retry-stage" : "run", { style: "primary", disabled: !canRun || state.running || (!state.envA.online && stage === 1) }) : ""}
+      <div class="actions">${running ? badge("执行中", "info busy") : awaitingWriteback ? badge("待写回", "info") :
+        completed ? badge(stage === 4 && rejected ? "保持当前版本" : "执行完毕", stage === 4 && rejected ? "" : "ok") : badge("待执行")}
+        ${awaitingWriteback ? button("写回环境 A", "writeback", { style: "primary",
+          disabled: state.running || state.history_only || !state.envA.online || state.envA.target_changed }) : ""}
+        ${canContinue ? button(round.deployed ? "开启下一轮" : "继续优化", "next", { style: "primary",
+          disabled: state.running || state.history_only || connectionError }) : ""}
+        ${stage === 2 && state.round.can_backfill === true ? button("补录已有存档", "backfill", { style: "quiet", disabled: state.running || connectionError }) : ""}
+        ${!completed && !running && !awaitingWriteback && (stage < 4 || canRun) ? button(retry ? "重试未完成的题目" : titles[stage - 1], retry ? "retry-stage" : "run", { style: "primary", disabled: !canRun || state.running }) : ""}
       </div>
     </div>
-    <p class="muted">${stage === 1 ? `本次使用 ${escape(state.dataset.skill_id || "所选 Skill")} 完成 ${state.split.diagnostic.length} 道基准题。另 ${state.split.holdout.length} 道留作盲测。` : escape(step[2])}</p>
+    <p class="muted">${stage === 1 ? `本次使用 ${escape(state.dataset.skill_id || "所选 Skill")} 跑完全部 ${state.split.diagnostic.length} 道基准题。B 逐题派发并评分，另 ${state.split.holdout.length} 道留作盲测。` : escape(step[2])}</p>
     ${next && next !== stage && !state.running ? `<div><button type="button" class="button link" data-stage="${next}">前往${escape(steps[next - 1][0])} →</button></div>` : ""}
     ${running ? `<div class="callout progress-wrap" role="status">
       <span>${escape(state.running.message)}${state.running.total ? ` · ${state.running.done}/${state.running.total}` : ""}</span>
       <progress ${state.running.total ? `max="${state.running.total}" value="${state.running.done}"` : ""} aria-label="阶段进度"></progress></div>` : ""}
-    ${state.error && [stage, 0].includes(state.error.stage) ? `<p class="callout error" role="alert">${escape(state.error.message)}</p>` : ""}
+    ${state.error && [stage, 0].includes(Math.min(state.error.stage, 4)) ? `<p class="callout error" role="alert">${escape(state.error.message)}</p>` : ""}
     ${!canRun && !completed ? `<p class="callout">${state.history_only ? "本轮保存了历史仿真记录，可配置新的真实实验。" :
-      !hasSkill ? "请在上方选择已安装的被测 Skill。" : next && stage > next ? "请先完成" + steps[next - 1][0] + "。" : coachMissing ? "请先配置工作台 B 的教练模型。" : (stage === 1 && escape(targetBlocked(state.execution_mode))) || (skipped ? "本轮候选未晋升，可在对比分析中查看成绩。" : "请先完成前置阶段。")}</p>` : ""}
+      connectionError ? escape(connectionError) : !hasSkill ? "请在上方选择已安装的被测 Skill。" :
+        next && stage > next ? "请先完成" + steps[next - 1][0] + "。" : coachMissing ? "请先配置工作台 B 的教练模型。" : "请先完成前置阶段。"}</p>` : ""}
     ${defaultUI}
   </section>`;
 }
 
 function workflow() {
-  return `<nav class="flow" aria-label="五阶段流程">${steps.map(([title], i) => {
+  return `<nav class="flow" aria-label="四阶段流程">${steps.map(([title], i) => {
     const n = i + 1;
-    const selected = state.stage === n;
-    const complete = state.round.stages[i] === "completed";
-    const status = state.running?.stage === n ? "执行中" : complete ? "已完成" :
-      n === 4 && state.round.optimization?.decision === "REJECT" ? "已跳过" : "待执行";
+    const selected = Math.min(state.stage, 4) === n;
+    const waiting = n === 4 && state.round.writeback_ready && state.round.test_analysis?.decision === "PASS";
+    const complete = state.round.stages[n === 4 ? 4 : i] === "completed" && !waiting;
+    const status = Math.min(state.running?.stage, 4) === n ? "执行中" : waiting ? "待写回" : complete ? "已完成" : "待执行";
     return `<button type="button" class="step${selected ? " active" : ""}${complete ? " complete" : ""}" data-stage="${n}"
       ${selected ? 'aria-current="step"' : ""} aria-label="${n}. ${escape(title)} · ${status}" title="${status}"><span class="step-number">${complete ? "✓" : n}</span><span>${escape(title)}${status === "待执行" ? "" : `<small>${status}</small>`}</span></button>`;
   }).join("")}</nav>`;
@@ -493,9 +522,10 @@ function modelSettings() {
 
 function experimentPanel() {
   const { name, location, source } = sourceInfo(state.dataset);
+  const ready = state.round.writeback_ready && state.round.test_analysis?.decision === "PASS";
   const done = state.round.stages[4] === "completed";
-  const progress = state.running ? (state.running.stage ? `${steps[state.running.stage - 1][0]}中` : "配置中") :
-    state.error ? "执行出错" : done ? "本轮完成" : state.round.baseline ? "进行中" : "待启动";
+  const progress = state.running ? (state.running.stage ? `${steps[Math.min(state.running.stage, 4) - 1][0]}中` : "配置中") :
+    state.error ? "执行出错" : ready ? "待写回" : done ? "本轮完成" : state.round.baseline ? "进行中" : "待启动";
   const sourceOpen = workbench.querySelector("#source-details")?.open;
   return `<section class="panel experiment">
     <div class="toolbar">
@@ -515,8 +545,9 @@ function experimentPanel() {
       </dl></details>` : ""}
     </details>
     ${modelSettings()}
+    ${state.envA.target_changed ? `<div class="actions">${button("用当前环境开始新实验", "new-adapter-experiment", { disabled: state.running })}</div>` : ""}
     ${workflow()}
-    ${!done ? `<div class="auto-action">${button("自动完成本轮", "auto", {style: "link", disabled: state.running || state.history_only || !state.envA.active || (!state.llm_available && state.coach_required_stages?.length) || targetBlocked(state.execution_mode)})}</div>` : ""}
+    ${!done ? `<div class="auto-action">${button("自动评测到测试分析", "auto", {style: "link", disabled: state.running || state.history_only || !state.envA.active || (!state.llm_available && state.coach_required_stages?.length) || targetBlocked(state.execution_mode)})}</div>` : ""}
   </section>`;
 }
 
@@ -623,6 +654,7 @@ async function mutate(route, body) {
 }
 
 function targetBlocked(mode) {
+  if (state.envA.target_changed) return state.envA.target_error;
   if (!state.envA.online) return state.envA.error || "环境 A 执行服务未连通。";
   if (mode !== "real_codex_cli") return "";
   if (state.envA.harness_info?.codex_cli?.model_provider_configured === false)
@@ -630,6 +662,44 @@ function targetBlocked(mode) {
       "目标 Codex 执行服务尚未配置模型。配置提供方后即可开始基准评测。";
   return state.envA.live_run_blocker || "";
 }
+
+function openAdapter() {
+  if (actionPending) return;
+  adapterForm.reset();
+  field("adapter-title").textContent = state.envA.address_source ? "更换环境 A 连接" : "配置环境 A";
+  field("adapter-address").value = state.envA.adapter_url || "";
+  field("adapter-token").required = !state.envA.has_saved_token;
+  field("adapter-help").textContent = state.envA.has_saved_token
+    ? "地址不变时可留空沿用原令牌。换地址时请填写新目标的令牌。"
+    : "在 A 所在主机获取 Adapter 令牌。地址以 Penguin 服务所在主机为准。";
+  field("adapter-error").hidden = true;
+  adapterDialog.showModal();
+}
+
+adapterDialog.addEventListener("close", () => { field("adapter-token").value = ""; });
+adapterDialog.addEventListener("cancel", event => {
+  if (field("adapter-fields").disabled) event.preventDefault();
+});
+adapterForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (actionPending) return;
+  actionPending = true;
+  field("adapter-fields").disabled = field("close-adapter").disabled = true;
+  field("adapter-error").hidden = true;
+  field("adapter-status").textContent = "正在验证连接…";
+  try {
+    await request("/adapter/save", { address: field("adapter-address").value.trim(), token: field("adapter-token").value });
+    adapterDialog.close();
+  } catch (error) {
+    field("adapter-error").textContent = error.message;
+    field("adapter-error").hidden = false;
+  } finally {
+    field("adapter-status").textContent = "";
+    field("adapter-fields").disabled = field("close-adapter").disabled = false;
+    actionPending = false;
+    await refresh();
+  }
+});
 
 function syncImport() {
   const github = configForm.elements.source.value === "github";
@@ -740,13 +810,33 @@ document.addEventListener("click", event => {
   }
   switch (action.dataset.action) {
     case "configure": openConfig(); break;
-    case "retry-stage": void mutate("/stage/run", { stage: state.error.stage, retry_failed: true }); break;
-    case "run": void mutate("/stage/run", { stage: state.stage }); break;
+    case "edit-adapter": openAdapter(); break;
+    case "remove-adapter":
+      if (confirm("删除环境 A 连接？之后可重新配置，评测记录仍保留。")) void mutate("/adapter/remove", {});
+      break;
+    case "new-adapter-experiment":
+      if (confirm("用当前环境 A 和题库开始新实验？旧实验结果保留在原目录。")) {
+        void mutate("/config/update", { new_experiment: true });
+      }
+      break;
+    case "retry-stage":
+      void mutate("/stage/run", { stage: Math.min(state.error.stage, 4), retry_failed: true, review_before_writeback: true });
+      break;
+    case "run":
+      void mutate("/stage/run", { stage: Math.min(state.stage, 4), review_before_writeback: true });
+      break;
+    case "writeback": {
+      const { experiment_id, round_number, round } = state;
+      if (confirm(`将候选 ${round.optimization.candidate_version} 写回环境 A？A 会备份当前生效的 Skill。`)) {
+        void mutate("/round/deploy", { experiment_id, round_number, candidate_hash: round.optimization.candidate_hash });
+      }
+      break;
+    }
     case "backfill": void mutate("/archive/backfill", {}); break;
     case "force-baseline":
       if (confirm("重新执行全部诊断题，并重新生成本轮的诊断与候选？")) void mutate("/stage/run", { stage: 1, force: true });
       break;
-    case "auto": void mutate("/round/auto", {}); break;
+    case "auto": void mutate("/round/auto", { review_before_writeback: true }); break;
     case "next": void mutate("/round/next", {}); break;
     case "reset":
       if (confirm("将当前题库的 Skill 重置到 v0，并开始新的实验？")) void mutate("/env/reset", {});
