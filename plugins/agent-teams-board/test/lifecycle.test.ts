@@ -407,8 +407,14 @@ describe("the agent teams board lifecycle", () => {
     expect(gateRuns()[0].sessionId).toBe(CAPTAIN);
     expect(gateRuns()[0].texts[0]).toContain("t5");
 
-    // The harness actually starts the t5 subagent: now it is in_progress.
+    // The harness actually starts the t5 subagent: the spawn claims it, the
+    // child session binding turns it in_progress.
     h.emit(CAPTAIN, spawnCall("t5"));
+    await settle();
+    teams = (await call("GET", "/teams")).body.teams;
+    team = teams[teams.length - 1];
+    expect(taskOf(team, "t5").status).toBe("claimed");
+
     h.emit(CAPTAIN, subagentPointer("session-child-t5"));
     await settle();
     teams = (await call("GET", "/teams")).body.teams;
@@ -531,6 +537,106 @@ describe("the agent teams board lifecycle", () => {
     expect(res.status).toBe(400);
     expect((res.body as any).error).toContain("delegation");
     expect(h.runs).toHaveLength(0);
+  });
+
+  it("fails a spawn that omits or misuses the verified reviewer agent", async () => {
+    const h = openHost();
+    await h.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file"],
+    });
+    h.setStatus(CAPTAIN, "running");
+    const call = open(h.host);
+    await launch(call, "review-bot");
+
+    // No agent_id on the call: the harness would run the subagent as the
+    // captain (write-capable). The spawn audit must fail the task instead.
+    const noAgent = toolCall(
+      JSON.stringify({
+        description: "analyst",
+        run_in_background: true,
+        prompt: "TASK-ID: t1\nROLE: analyst\nSUBJECT: look at things",
+      }),
+    );
+    h.emit(CAPTAIN, noAgent);
+    await settle();
+
+    let teams = (await call("GET", "/teams")).body.teams;
+    let team = teams[teams.length - 1];
+    expect(taskOf(team, "t1").status).toBe("failed");
+    expect(taskOf(team, "t1").output).toContain("spawn audit");
+    expect(team.phase).toBe("failed");
+    expect(team.feed.some((f: any) => f.kind === "spawn_audit")).toBe(true);
+    // Only the launch brief was ever dispatched; the audited spawn added none.
+    expect(h.runs).toHaveLength(1);
+
+    // A wrong agent_id is equally refused.
+    const h2 = openHost();
+    await h2.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file"],
+    });
+    h2.setStatus(CAPTAIN, "running");
+    const call2 = open(h2.host);
+    await launch(call2, "review-bot");
+    h2.emit(
+      CAPTAIN,
+      toolCall(
+        JSON.stringify({
+          description: "analyst",
+          run_in_background: true,
+          agent_id: "default_agent",
+          prompt: "TASK-ID: t1\nROLE: analyst\nSUBJECT: look at things",
+        }),
+      ),
+    );
+    await settle();
+    teams = (await call2("GET", "/teams")).body.teams;
+    team = teams[teams.length - 1];
+    expect(taskOf(team, "t1").status).toBe("failed");
+    expect(taskOf(team, "t1").output).toContain("spawn audit");
+  });
+
+  it("times a run out while the summary gate is queued but never started", async () => {
+    process.env.TEAMS_BOARD_RUN_DEADLINE_MS = "700";
+    process.env.TEAMS_BOARD_POLL_TICK_MS = "50";
+    try {
+      const h = openHost();
+      await h.useDiskAgents({
+        "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+        "review-bot": ["read_file"],
+      });
+      h.setStatus(CAPTAIN, "running");
+      const call = open(h.host);
+      await launch(call, "review-bot");
+
+      for (const tid of ["t1", "t2", "t3", "t4"]) {
+        h.emit(CAPTAIN, spawnCall(tid));
+        h.emit(CAPTAIN, subagentPointer(`session-child-${tid}`));
+        h.emit(
+          CAPTAIN,
+          partial(`DELIVERABLE: the ${tid} report`, [`session-child-${tid}`]),
+        );
+        h.emit(CAPTAIN, receipt(`subagent-${tid}`, "completed", tid));
+      }
+      await settle();
+
+      let teams = (await call("GET", "/teams")).body.teams;
+      let team = teams[teams.length - 1];
+      expect(taskOf(team, "t5").status).toBe("claimed"); // gate queued, t5 not started
+
+      // The captain never acts on the queued gate. The watchdog must give up
+      // waiting instead of hanging behind the gate-in-flight branch.
+      await new Promise((r) => setTimeout(r, 1200));
+
+      teams = (await call("GET", "/teams")).body.teams;
+      team = teams[teams.length - 1];
+      expect(team.phase).toBe("failed");
+      expect(team.feed.some((f: any) => f.kind === "run_timeout")).toBe(true);
+    } finally {
+      delete process.env.TEAMS_BOARD_RUN_DEADLINE_MS;
+      delete process.env.TEAMS_BOARD_POLL_TICK_MS;
+    }
   });
 
   it("survives concurrent persist bursts without losing rows", async () => {

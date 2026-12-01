@@ -183,6 +183,13 @@ const verifyLaunchPermissions = async (
   const captainTools = await agentBuiltinTools(host, captainAgentId);
   if (!captainTools)
     return `cannot verify captain '${captainAgentId}' tool permissions; refusing to launch`;
+  // The harness spawns subagents as the current agent when run_subagent is
+  // called without agent_id, so a write-capable captain IS a write-capable
+  // fallback path for every reviewer task. The captain keeps only the
+  // read/delegation surface; anything else refuses to launch.
+  const captainWrites = [...captainTools].filter((t) => WRITE_TOOLS.has(t));
+  if (captainWrites.length > 0)
+    return `captain '${captainAgentId}' still exposes write tools (${captainWrites.join(", ")}); refusing to launch`;
   if (![...captainTools].some((t) => DELEGATE_TOOLS.has(t)))
     return `captain '${captainAgentId}' has no delegation tool (run_subagent); refusing to launch`;
   const reviewerTools = await agentBuiltinTools(host, reviewerAgentId);
@@ -196,7 +203,12 @@ const verifyLaunchPermissions = async (
 
 // --- run_subagent tool call parsing -----------------------------------------
 
-type SpawnBrief = { taskId: string | null; role: string; subject: string };
+type SpawnBrief = {
+  taskId: string | null;
+  role: string;
+  subject: string;
+  agentId: string | null; // agent_id on the run_subagent call; null when omitted
+};
 
 function spawnBriefOf(record: WorkbenchRecord): SpawnBrief | null {
   if (record.payload?.type !== "tool_call") return null;
@@ -238,6 +250,7 @@ function spawnBriefOf(record: WorkbenchRecord): SpawnBrief | null {
     taskId,
     role: oneLine(role).slice(0, 60),
     subject: clip(oneLine(subject) || "untitled task", 160),
+    agentId: str(args.agent_id),
   };
 }
 
@@ -252,6 +265,28 @@ export default {
         const unsubs = new Map<string, () => void>();
         let serial: Promise<unknown> = Promise.resolve();
         let pendingSeq = 0;
+        // Test seams: the run deadline and the poll tick are overridable via
+        // env so the watchdog (including its gate-in-flight wait) can be
+        // exercised without waiting real hours. Production never sets them.
+        const envOf = (
+          globalThis as unknown as {
+            process?: { env?: Record<string, string | undefined> };
+          }
+        ).process?.env;
+        const numEnv = (key: string, fallback: number): number => {
+          const raw = envOf?.[key];
+          if (raw === undefined) return fallback;
+          const n = Number(raw);
+          return Number.isFinite(n) && n > 0 ? n : fallback;
+        };
+        const RUN_DEADLINE_MS = numEnv(
+          "TEAMS_BOARD_RUN_DEADLINE_MS",
+          2 * 60 * 60 * 1000,
+        );
+        const POLL_TICK_MS = Math.max(
+          numEnv("TEAMS_BOARD_POLL_TICK_MS", 2000),
+          20,
+        );
 
         const json = (body: unknown, status = 200): WorkbenchResponse => ({
           body,
@@ -375,8 +410,6 @@ export default {
                 task.output ??
                 member.output ??
                 "subagent reported failure without output";
-            } else if (member && member.status === "working") {
-              next = "in_progress";
             } else if (
               member &&
               task.deliverable &&
@@ -388,7 +421,12 @@ export default {
               next = "completed";
               task.output = task.deliverable;
             } else if (member) {
-              next = "in_progress";
+              // A spawn call only claims the task; a member without a session
+              // id still has no harness-side execution. in_progress waits for
+              // the harness-reported child session binding (attachMember).
+              next = member.id.startsWith("pending-")
+                ? "claimed"
+                : "in_progress";
             }
             if (next !== task.status) {
               task.status = next;
@@ -523,6 +561,26 @@ export default {
               const target = brief.taskId
                 ? team.tasks.find((x) => x.id === brief.taskId)
                 : undefined;
+              // Runtime spawn audit (the review's round-3 item 2): the
+              // harness enforces only agent existence — a spawn without
+              // agent_id inherits the captain's own (write-capable) toolset.
+              // Enforce here what the harness does not: every spawn must
+              // name the launch-time verified read-only reviewer.
+              if (brief.agentId !== team.reviewerAgentId) {
+                const why =
+                  brief.agentId === null
+                    ? "spawn omitted agent_id (would inherit the captain's tools)"
+                    : `spawn used agent_id '${brief.agentId}' instead of the verified reviewer`;
+                if (target && target.status !== "completed") {
+                  target.status = "failed";
+                  target.updatedAt = now();
+                  target.output = `spawn audit: ${why}`;
+                }
+                team.phase = "failed";
+                feed(team, "captain", "spawn_audit", why);
+                void persist(team);
+                return;
+              }
               let member: Member;
               // Reuse is only for explicitly removed members re-entering the
               // run; a live idle member must never be hijacked by a later
@@ -565,7 +623,14 @@ export default {
             // 2) Child session pointer from the harness.
             if (record.payload?.type === "subagent") {
               const sid = str(record.payload.session_id);
-              if (sid) bindSubagent(team, sid);
+              if (sid) {
+                bindSubagent(team, sid);
+                // The binding is what turns a claimed task in_progress —
+                // recompute here so the flip does not wait for a later
+                // unrelated record.
+                recompute(team);
+                void persist(team);
+              }
               return;
             }
 
@@ -850,7 +915,7 @@ export default {
         const waitFinished = async (teamId: string): Promise<void> => {
           const team = live.get(teamId);
           if (!team) return;
-          const deadline = Date.now() + 2 * 60 * 60 * 1000;
+          const deadline = Date.now() + RUN_DEADLINE_MS;
           for (;;) {
             // Receipt-driven terminal detection: only finalize when every task
             // has reached a terminal state. A captain turn going idle does NOT
@@ -870,6 +935,19 @@ export default {
               await finalize(team, allDone ? "completed" : "failed");
               return;
             }
+            // The run deadline bounds every wait, including the gate-in-flight
+            // one below: a captain that never acts on the queued gate must
+            // time the run out, not hang forever.
+            if (Date.now() > deadline) {
+              // Watchdog only gives up WAITING: keep the subscription and the
+              // live capture so a late real terminal state still lands on the
+              // board; do not finalize (that would freeze task states and cut
+              // the record stream while the captain may still be running).
+              team.phase = "failed";
+              feed(team, "captain", "run_timeout", "gave up after 2h");
+              void flushNow(team);
+              return;
+            }
             // A claimed summary (gate instruction queued, subagent not yet
             // started) is NOT terminal: the gate dispatch is still in flight,
             // so the run must keep waiting instead of finalizing early.
@@ -880,7 +958,7 @@ export default {
               (summary.status === "claimed" ||
                 summary.status === "waiting_on_dependencies");
             if (gateInFlight) {
-              await sleep(2000);
+              await sleep(POLL_TICK_MS);
               continue;
             }
             let status: string;
@@ -921,17 +999,7 @@ export default {
                 return;
               }
             }
-            if (Date.now() > deadline) {
-              // Watchdog only gives up WAITING: keep the subscription and the
-              // live capture so a late real terminal state still lands on the
-              // board; do not finalize (that would freeze task states and cut
-              // the record stream while the captain may still be running).
-              team.phase = "failed";
-              feed(team, "captain", "run_timeout", "gave up after 2h");
-              void flushNow(team);
-              return;
-            }
-            await sleep(2000);
+            await sleep(POLL_TICK_MS);
           }
         };
 

@@ -36,11 +36,19 @@ is enforced where the harness can actually stop a call:
   `write_file`, `exec_command`, `input_command`) and the harness refuses
   anything beyond reading at the approval layer.
 - At launch the board verifies both sides from the agents' on-disk config:
-  the reviewer must expose no write-capable tool, the captain must keep its
-  delegation tool (`run_subagent`), and the reviewer agent must exist in the
-  project. Anything that cannot be verified **fails closed** — the launch is
-  refused with the reason, nothing is dispatched. The runtime write-tool
-  watch below stays as after-the-fact diagnostics.
+  the reviewer must expose no write-capable tool, the captain must expose
+  no write-capable tool either (a spawn without `agent_id` inherits the
+  captain's toolset, so a write-capable captain would be a write-capable
+  fallback), the captain must keep its delegation tool (`run_subagent`),
+  and the reviewer agent must exist in the project. Anything that cannot be
+  verified **fails closed** — the launch is refused with the reason, nothing
+  is dispatched. The runtime write-tool watch below stays as after-the-fact
+  diagnostics.
+- Every `run_subagent` call is audited at runtime: a spawn that omits
+  `agent_id` (inheriting the captain) or names any other agent than the
+  launch-verified reviewer fails the task and the run with a `spawn audit`
+  note in the feed. The harness enforces agent existence only; this is the
+  execution-layer constraint on top of it.
 - The board watches the record stream as a second line of defense: if a
   reviewer still reaches for a write-capable tool (`edit_file`,
   `write_file`, `exec_command`, `input_command`), its task is marked
@@ -62,7 +70,9 @@ every upstream is delivered, t5 shows "waiting on dependencies" with the
 unfinished items listed; the moment the fourth report lands, the board
 queues t5's dispatch to the captain session — t5 shows "claimed" while the
 dispatch is in flight and turns in_progress once the harness actually
-starts the t5 subagent session — and the summary runs to completion.
+starts the t5 subagent session — and the summary runs to completion. The
+queue wait is bounded by the run deadline: a captain that never acts on
+the queued gate times the run out instead of hanging forever.
 
 ## Requirements
 
