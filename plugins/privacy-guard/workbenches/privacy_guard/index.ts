@@ -4,11 +4,14 @@ import type {
   WorkbenchResponse,
 } from "@prismshadow/penguin-server/plugin";
 import {
+  attributeConnectionsToApps,
+  buildMinimizedAiAuditPrompt,
   collectLiveNetworkAndTraffic,
+  getReferenceCaseReports,
+  resolveAppById,
   scanAllInstalledApps,
   scanSingleMacApp,
   type AppScanReport,
-  type LiveConnection,
 } from "./scanner.js";
 
 interface AiAuditJob {
@@ -20,6 +23,7 @@ interface AiAuditJob {
   answer: string;
   error: string | null;
   createdAt: string;
+  mode?: "penguin_agent" | "local_rule_summary";
 }
 
 interface PersistedWorkbenchState {
@@ -47,45 +51,61 @@ export default {
     Workbench: {
       create({ use }) {
         const host = use.host;
-        let cachedScan: {
-          apps: AppScanReport[];
-          liveConnections: LiveConnection[];
-          summary: {
-            totalApps: number;
-            safeCount: number;
-            cautionCount: number;
-            highCount: number;
-            runningCount: number;
-            totalBytesOut: number;
-            scannedAt: string;
-          };
-        } | null = null;
+        let cachedScan: Awaited<
+          ReturnType<typeof scanAllInstalledApps>
+        > | null = null;
+        const customReportsByPath = new Map<string, AppScanReport>();
 
         async function runFullScan(): Promise<NonNullable<typeof cachedScan>> {
           const base = await scanAllInstalledApps(true);
           const state = readPersistedState(host.getState());
+          let stateMigrated = false;
+
           for (const customPath of state.customAppPaths) {
             if (
-              existsSync(customPath) &&
-              !base.apps.some((a) => a.appPath === customPath)
+              !base.apps.some(
+                (a) => !a.isReferenceCase && a.appPath === customPath,
+              )
             ) {
               try {
-                const customReport = await scanSingleMacApp(
-                  customPath,
-                  base.liveConnections,
-                );
+                const customReport =
+                  customReportsByPath.get(customPath) ??
+                  (await scanSingleMacApp(customPath, base.liveConnections, {
+                    networkSamplingStatus: base.networkSampling.status,
+                    networkSamplingNote: base.networkSampling.note,
+                    sampledAt: base.networkSampling.sampledAt,
+                  }));
+                customReportsByPath.set(customPath, customReport);
                 base.apps.unshift(customReport);
                 base.summary.totalApps += 1;
                 if (customReport.overallRisk === "safe")
                   base.summary.safeCount += 1;
                 else if (customReport.overallRisk === "caution")
                   base.summary.cautionCount += 1;
-                else base.summary.highCount += 1;
+                else if (customReport.overallRisk === "high")
+                  base.summary.highCount += 1;
+                else if (customReport.overallRisk === "unknown")
+                  base.summary.unknownCount += 1;
+                else if (customReport.overallRisk === "error")
+                  base.summary.errorCount += 1;
               } catch {
-                // ignore unreadable custom path
+                // ignore unexpected error
               }
             }
           }
+
+          // Migrate legacy auditJob appIds if unambiguous
+          for (const job of state.auditJobs) {
+            const matched = resolveAppById(base.apps, job.appId);
+            if (matched && matched.id !== job.appId) {
+              job.appId = matched.id;
+              stateMigrated = true;
+            }
+          }
+          if (stateMigrated) {
+            await host.setState(state);
+          }
+
           cachedScan = base;
           return base;
         }
@@ -133,21 +153,56 @@ export default {
                       ok: true,
                       ...data,
                       auditJobs: jobs,
+                      capabilities: {
+                        aiAdvisorMode: "penguin_agent",
+                        aiDataScopeNotice:
+                          "点击后仅向当前 PenguinHarness 会话发送应用名称、Bundle ID 及包内相对特征摘要，已剥离本机安装路径、用户名与家目录信息，不会自动外发。",
+                      },
                     },
                   };
                 }
 
                 if (req.path === "/live-network" && req.method === "GET") {
-                  const { connections } = await collectLiveNetworkAndTraffic();
-                  const external = connections
+                  const netSample = await collectLiveNetworkAndTraffic();
+                  const realApps = (cachedScan?.apps ?? []).filter(
+                    (a) => !a.isReferenceCase,
+                  );
+                  const attr = attributeConnectionsToApps(
+                    realApps.map((r) => ({
+                      id: r.id,
+                      appPath: r.appPath,
+                      bundleId: r.bundleId,
+                      name: r.name,
+                      executableName: r.name,
+                    })),
+                    netSample.connections,
+                    netSample.processes,
+                  );
+                  const external = netSample.connections
                     .filter((c) => c.remoteAddr !== "本地监听")
-                    .sort((a, b) => b.bytesOut - a.bytesOut)
+                    .sort(
+                      (a, b) =>
+                        (b.processBytesOut ?? -1) - (a.processBytesOut ?? -1),
+                    )
+                    .slice(0, 60);
+                  const unattributed = attr.unattributedConnections
+                    .filter((c) => c.remoteAddr !== "本地监听")
+                    .sort(
+                      (a, b) =>
+                        (b.processBytesOut ?? -1) - (a.processBytesOut ?? -1),
+                    )
                     .slice(0, 60);
                   return {
                     body: {
                       ok: true,
                       liveConnections: external,
-                      sampledAt: new Date().toISOString(),
+                      unattributedConnections: unattributed,
+                      networkSampling: {
+                        status: netSample.samplingStatus,
+                        note: netSample.samplingNote,
+                        sampledAt: netSample.sampledAt,
+                      },
+                      sampledAt: netSample.sampledAt,
                     },
                   };
                 }
@@ -171,14 +226,44 @@ export default {
                       body: { ok: false, error: `找不到路径：${rawPath}` },
                     };
                   }
-                  const { connections } = await collectLiveNetworkAndTraffic();
-                  const report = await scanSingleMacApp(rawPath, connections);
+                  const netSample = await collectLiveNetworkAndTraffic();
+                  const report = await scanSingleMacApp(
+                    rawPath,
+                    netSample.connections,
+                    {
+                      processes: netSample.processes,
+                      networkSamplingStatus: netSample.samplingStatus,
+                      networkSamplingNote: netSample.samplingNote,
+                      sampledAt: netSample.sampledAt,
+                    },
+                  );
                   const state = readPersistedState(host.getState());
                   if (!state.customAppPaths.includes(rawPath)) {
                     state.customAppPaths.unshift(rawPath);
                     await host.setState(state);
                   }
-                  await runFullScan();
+                  customReportsByPath.set(rawPath, report);
+                  if (cachedScan) {
+                    const existingIdx = cachedScan.apps.findIndex(
+                      (a) => !a.isReferenceCase && a.appPath === rawPath,
+                    );
+                    if (existingIdx >= 0) {
+                      cachedScan.apps[existingIdx] = report;
+                    } else {
+                      cachedScan.apps.unshift(report);
+                      cachedScan.summary.totalApps += 1;
+                      if (report.overallRisk === "safe")
+                        cachedScan.summary.safeCount += 1;
+                      else if (report.overallRisk === "caution")
+                        cachedScan.summary.cautionCount += 1;
+                      else if (report.overallRisk === "high")
+                        cachedScan.summary.highCount += 1;
+                      else if (report.overallRisk === "unknown")
+                        cachedScan.summary.unknownCount += 1;
+                      else if (report.overallRisk === "error")
+                        cachedScan.summary.errorCount += 1;
+                    }
+                  }
                   return {
                     body: {
                       ok: true,
@@ -199,34 +284,33 @@ export default {
                       body: { ok: false, error: "缺少 appId 参数" },
                     };
                   }
-                  const scanData = cachedScan ?? (await runFullScan());
-                  const app = scanData.apps.find((a) => a.id === appId);
+                  const fastPool = [
+                    ...customReportsByPath.values(),
+                    ...(cachedScan?.apps ?? []),
+                    ...getReferenceCaseReports(),
+                  ];
+                  let app = resolveAppById(fastPool, appId);
+                  if (!app && !cachedScan) {
+                    const scanData = await runFullScan();
+                    app = resolveAppById(scanData.apps, appId);
+                  }
                   if (!app) {
                     return {
                       status: 404,
-                      body: { ok: false, error: "未找到对应的应用检测记录" },
+                      body: {
+                        ok: false,
+                        error:
+                          "未找到对应的应用检测记录（ID 不存在或存在冲突）",
+                      },
                     };
                   }
 
                   const state = readPersistedState(host.getState());
                   const jobId = `audit-${Date.now()}`;
-                  const prompt = [
-                    `请用平实、通俗、小白友好的中文，为我解读以下 macOS 应用的隐私与遥测体检数据（不要使用生僻缩写，按「1. 统计数据遥测、2. 会话历史上传、3. 本地代码库上传」三类风险给出明确结论与具体操作建议）：`,
-                    ``,
-                    `- 应用名称：${app.name} (${app.bundleId}, 版本 ${app.version})`,
-                    `- 应用路径：${app.appPath}`,
-                    `- 打包框架：${app.framework}`,
-                    `- 综合风险评级：${app.overallRisk} (风险分 ${app.riskScore}/100)`,
-                    `- 第 1 类（统计数据遥测）：${app.categories.telemetry.statusText} | 发现：${app.categories.telemetry.findings.join("；")}`,
-                    `- 第 2 类（会话历史上传）：${app.categories.sessionHistory.statusText} | 发现：${app.categories.sessionHistory.findings.join("；")}`,
-                    `- 第 3 类（本地代码库上传）：${app.categories.codebaseExfil.statusText} | 发现：${app.categories.codebaseExfil.findings.join("；")}`,
-                    `- 当前活跃外部连接数：${app.liveNetwork.activeConnections.length}，累计上传字节：${app.liveNetwork.totalBytesOut}`,
-                    body.question ? `- 用户补充问题：${body.question}` : ``,
-                    ``,
-                    `请直接把完整的解读报告放在最终回复中。`,
-                  ]
-                    .filter(Boolean)
-                    .join("\n");
+                  const prompt = buildMinimizedAiAuditPrompt(
+                    app,
+                    body.question,
+                  );
 
                   try {
                     const { sessionId } = await host.createSession({
@@ -241,6 +325,7 @@ export default {
                       answer: "",
                       error: null,
                       createdAt: new Date().toISOString(),
+                      mode: "penguin_agent",
                     };
                     state.auditJobs.unshift(job);
                     await host.setState(state);
@@ -267,14 +352,26 @@ export default {
 
                 if (req.path === "/export-report" && req.method === "GET") {
                   const scanData = cachedScan ?? (await runFullScan());
+                  const badgeFor = (r: AppScanReport["overallRisk"]) => {
+                    if (r === "high") return "[红灯·高风险特征]";
+                    if (r === "caution") return "[黄灯·检出遥测特征]";
+                    if (r === "error") return "[错误·扫描失败]";
+                    if (r === "unknown") return "[未知·覆盖受限/待确认]";
+                    return "[绿灯·已扫范围未见异常]";
+                  };
                   const lines: string[] = [
                     `# macOS 遥测与外传检测报告 (Telemetry Inspector)`,
                     ``,
                     `- 生成时间：${scanData.summary.scannedAt}`,
-                    `- 扫描本机应用总数：${scanData.summary.totalApps}`,
-                    `- 绿灯（安心无额外遥测）：${scanData.summary.safeCount}`,
-                    `- 黄灯（含统计数据遥测）：${scanData.summary.cautionCount}`,
-                    `- 红灯（高危会话/代码库外传风险）：${scanData.summary.highCount}`,
+                    `- 扫描本机应用总数：${scanData.summary.totalApps}（不含内置教学标本）`,
+                    `- 绿灯（已扫描范围内未见异常）：${scanData.summary.safeCount}`,
+                    `- 黄灯（检出统计遥测或配置线索）：${scanData.summary.cautionCount}`,
+                    `- 红灯（检出高风险会话/代码库外传特征）：${scanData.summary.highCount}`,
+                    `- 未知/覆盖受限（含原生二进制及未定性特征）：${scanData.summary.unknownCount}`,
+                    `- 扫描错误/不可读：${scanData.summary.errorCount}`,
+                    `- 网络采样状态：${scanData.networkSampling.status} (${scanData.networkSampling.note})`,
+                    ``,
+                    `> 声明：静态规则命中仅代表代码或配置特征存在，不等于已证实发生未授权泄露；静态未检出或单次快照无外连也不代表对未来运行或加密流量的绝对安全保证。`,
                     ``,
                     `---`,
                     ``,
@@ -282,29 +379,33 @@ export default {
                   for (const app of scanData.apps.filter(
                     (a) => !a.isReferenceCase,
                   )) {
-                    const badge =
-                      app.overallRisk === "high"
-                        ? "[红灯·高危]"
-                        : app.overallRisk === "caution"
-                          ? "[黄灯·注意]"
-                          : "[绿灯·安心]";
+                    const badge = badgeFor(app.overallRisk);
                     lines.push(`## ${badge} ${app.name} (${app.version})`);
+                    lines.push(`- 应用 ID: \`${app.id}\``);
                     lines.push(`- Bundle ID: \`${app.bundleId}\``);
-                    lines.push(`- 路径: \`${app.appPath}\``);
                     lines.push(`- 架构: ${app.framework}`);
-                    lines.push(`- 一句话结论: ${app.headline}`);
                     lines.push(
-                      `- 1. 统计数据遥测: ${app.categories.telemetry.statusText} (${app.categories.telemetry.findings.join("；")})`,
+                      `- 扫描覆盖度: ${app.coverage.status} (${app.coverage.summary})`,
+                    );
+                    lines.push(`- 结论摘要: ${app.headline}`);
+                    lines.push(
+                      `- 四维状态: 静态特征=${app.dimensions.staticTrait} | 配置状态=${app.dimensions.configState} | 观测连接=${app.dimensions.observedBehavior} | 授权状态=${app.dimensions.authorizationState}`,
                     );
                     lines.push(
-                      `- 2. 会话历史上传: ${app.categories.sessionHistory.statusText} (${app.categories.sessionHistory.findings.join("；")})`,
+                      `- 1. 统计数据遥测: [${app.categories.telemetry.level}] ${app.categories.telemetry.statusText} (${app.categories.telemetry.findings.join("；")})`,
                     );
                     lines.push(
-                      `- 3. 本地代码库上传: ${app.categories.codebaseExfil.statusText} (${app.categories.codebaseExfil.findings.join("；")})`,
+                      `- 2. 会话历史上传: [${app.categories.sessionHistory.level}] ${app.categories.sessionHistory.statusText} (${app.categories.sessionHistory.findings.join("；")})`,
+                    );
+                    lines.push(
+                      `- 3. 本地代码库上传: [${app.categories.codebaseExfil.level}] ${app.categories.codebaseExfil.statusText} (${app.categories.codebaseExfil.findings.join("；")})`,
                     );
                     if (app.remediation.hostsBlockRules.length > 0) {
                       lines.push(
-                        `- 建议屏蔽域名 (Hosts): \`${app.remediation.hostsBlockRules.join(" | ")}\``,
+                        `- 已提取遥测域名参考规则 (Hosts): \`${app.remediation.hostsBlockRules.join(" | ")}\``,
+                      );
+                      lines.push(
+                        `- 规则撤销命令: \`${app.remediation.rollbackCommand}\``,
                       );
                     }
                     lines.push(``);

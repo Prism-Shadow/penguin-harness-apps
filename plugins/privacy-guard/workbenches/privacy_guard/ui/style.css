@@ -392,7 +392,7 @@ input:focus-visible {
 
 @media (min-width: 640px) {
   .summary-grid {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
   }
 }
 
@@ -427,6 +427,9 @@ input:focus-visible {
 }
 .stat-high .stat-val {
   color: var(--high);
+}
+.stat-unknown .stat-val {
+  color: var(--muted);
 }
 
 .stat-label {
@@ -672,6 +675,18 @@ input:focus-visible {
   border: 1px solid var(--high-line);
 }
 
+.risk-unknown {
+  background: var(--panel);
+  color: var(--ink-soft);
+  border: 1px solid var(--line-strong);
+}
+
+.risk-error {
+  background: var(--high-bg);
+  color: var(--high);
+  border: 1px dashed var(--high);
+}
+
 .app-headline {
   margin: 0;
   font-size: 13.5px;
@@ -715,6 +730,12 @@ input:focus-visible {
   color: var(--caution);
 }
 .val-high {
+  color: var(--high);
+}
+.val-unknown {
+  color: var(--muted);
+}
+.val-error {
   color: var(--high);
 }
 
@@ -1184,6 +1205,72 @@ input:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.advisor-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.advisor-question-input {
+  width: 260px;
+}
+
+.coverage-dimensions-bar {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  font-size: 12px;
+}
+
+@media (min-width: 720px) {
+  .coverage-dimensions-bar {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.dim-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dim-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.dim-val {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.advisories-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+
+.advisory-row {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 7px 9px;
+}
+
+.limitations-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 8px 0 0 !important;
 }
 
 .ai-advisor-sub {

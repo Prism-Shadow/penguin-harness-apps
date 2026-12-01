@@ -18,8 +18,8 @@
               <span class="mono-tag">TELEMETRY INSPECTOR · MACOS</span>
             </div>
             <p class="brand-sub">
-              本地静态解包 + 实时流量监测 ·
-              专查统计遥测、会话历史与本地代码库外传
+              本地静态解包 + 进程级连接核实 ·
+              区分静态特征、配置开关、实测连接与未知边界
             </p>
           </div>
         </div>
@@ -63,7 +63,7 @@
                 看清电脑上的软件到底会不会让你的<em>数据泄露</em>
               </h1>
               <p class="hero-desc">
-                在本地直接拆解应用包并监测实时网络连接，无需配置代理或安装根证书，帮你分清软件后台的三类数据上传行为：
+                在本地只读检查应用包脚本、配置开关与进程网络连接。严格区分「静态特征存在」「默认开启状态」「当前实测连接」与「未覆盖/未知范围」：
               </p>
             </div>
             <div class="hero-cta-panel">
@@ -96,8 +96,8 @@
               <div>
                 <strong>上传统计数据</strong>
                 <span
-                  >内置 PostHog / Sentry
-                  等埋点，记录点击与使用频次，多数默认开启</span
+                  >内置 PostHog / Sentry 等统计或崩溃上报
+                  SDK，核查依赖与默认配置开关</span
                 >
               </div>
             </div>
@@ -106,8 +106,7 @@
               <div>
                 <strong>上传会话历史</strong>
                 <span
-                  >将你与 AI
-                  的完整聊天记录、提示词与粘贴的代码片段同步到远端</span
+                  >核查是否存在将本地聊天记录数据库同步或上报至远端的接口特征</span
                 >
               </div>
             </div>
@@ -116,47 +115,52 @@
               <div>
                 <strong>上传整个本地代码库</strong>
                 <span
-                  >高危行为：在后台静默扫描、打包并上传你的本地项目源码与 Git
-                  仓库信息</span
+                  >核查是否存在后台遍历、压缩或上传工作区代码树与 Git
+                  信息的特征</span
                 >
               </div>
             </div>
           </div>
         </section>
 
-        <section class="summary-grid" aria-label="本机体检数据汇总">
+        <section class="summary-grid" aria-label="本机检测数据汇总">
           <article class="stat-card">
             <div class="stat-kicker">01 / INSTALLED APPS</div>
             <div class="stat-val" id="stat-total">--</div>
-            <div class="stat-label">本机已扫描应用数</div>
+            <div class="stat-label">本机已扫描应用数（不含标本）</div>
           </article>
           <article class="stat-card stat-safe">
-            <div class="stat-kicker">02 / CLEAN &amp; SAFE</div>
+            <div class="stat-kicker">02 / NO HIT IN SCOPE</div>
             <div class="stat-val" id="stat-safe">--</div>
-            <div class="stat-label">绿灯 · 未见第三方遥测</div>
+            <div class="stat-label">绿灯 · 已扫范围未见异常</div>
           </article>
           <article class="stat-card stat-caution">
-            <div class="stat-kicker">03 / TELEMETRY SDK</div>
+            <div class="stat-kicker">03 / TELEMETRY TRAIT</div>
             <div class="stat-val" id="stat-caution">--</div>
-            <div class="stat-label">黄灯 · 含统计遥测组件</div>
+            <div class="stat-label">黄灯 · 含统计遥测/配置线索</div>
           </article>
           <article class="stat-card stat-high">
-            <div class="stat-kicker">04 / HIGH RISK EXFIL</div>
+            <div class="stat-kicker">04 / HIGH RISK TRAIT</div>
             <div class="stat-val" id="stat-high">--</div>
-            <div class="stat-label">红灯 · 代码库/会话外传</div>
+            <div class="stat-label">红灯 · 代码库/会话外传特征</div>
+          </article>
+          <article class="stat-card stat-unknown">
+            <div class="stat-kicker">05 / UNKNOWN OR PARTIAL</div>
+            <div class="stat-val" id="stat-unknown">--</div>
+            <div class="stat-label">未知/受限 · 原生二进制或失败</div>
           </article>
         </section>
 
         <nav class="view-tabs" aria-label="功能视图切换">
           <button type="button" class="view-tab active" data-view="apps">
-            <span class="tab-num">01</span> 本机应用体检报告
+            <span class="tab-num">01</span> 本机应用检测报告
           </button>
           <button type="button" class="view-tab" data-view="network">
-            <span class="tab-num">02</span> 实时联网与上传流量监控
+            <span class="tab-num">02</span> 实时联网与进程流量快照
             <span class="tab-count" id="live-conn-badge">0</span>
           </button>
           <button type="button" class="view-tab" data-view="cases">
-            <span class="tab-num">03</span> 三类遥测风险标本对照
+            <span class="tab-num">03</span> 三类遥测风险标本对照（模拟）
           </button>
         </nav>
 
@@ -171,7 +175,8 @@
             <p class="idle-stage-desc">
               工具将只读解析本机
               <code>/Applications</code>
-              目录下的应用包（<code>.asar</code>、<code>Info.plist</code>、内置配置）并采集当前网络连接，排查是否存在默认开启的统计遥测、会话历史同步或代码库打包上传行为。
+              目录下的应用包（<code>.asar</code>、Unpacked
+              脚本、<code>Info.plist</code>）并按进程可执行路径核实当前网络连接。未覆盖或读取失败的项目将如实标为「未知/错误」，绝不盲目归为安全。
             </p>
             <div class="idle-stage-actions">
               <button type="button" id="btn-stage-scan" class="btn-hero-cta">
@@ -202,13 +207,13 @@
                 AI 与编程工具
               </button>
               <button type="button" class="chip" data-filter="risk_only">
-                含遥测/需注意
+                检出遥测/外传特征
+              </button>
+              <button type="button" class="chip" data-filter="unknown_only">
+                未知/覆盖受限
               </button>
               <button type="button" class="chip" data-filter="running">
-                当前正在联网
-              </button>
-              <button type="button" class="chip" data-filter="reference">
-                含参考案例标本
+                当前正在运行
               </button>
             </div>
             <div class="search-and-custom">
@@ -216,7 +221,7 @@
                 type="search"
                 id="search-input"
                 class="text-input"
-                placeholder="搜索应用名称、Bundle ID 或遥测组件 (如 Sentry / VSCode)..."
+                placeholder="搜索应用名称、Bundle ID 或检出特征..."
                 aria-label="搜索应用"
               />
               <form id="custom-scan-form" class="custom-scan-form">
@@ -268,14 +273,16 @@
           <div class="section-header-bar">
             <div>
               <div class="stat-kicker">
-                LIVE SYSTEM SOCKET &amp; TRAFFIC MONITOR
+                LIVE SYSTEM SOCKET &amp; PROCESS TRAFFIC SNAPSHOT
               </div>
               <h2 class="section-title">
-                当前正在联网的本机进程（实时 `lsof -i` + `nettop`）
+                当前活跃套接字与进程级累计流量（`ps` + `lsof -i` + `nettop`）
               </h2>
-              <p class="section-sub">
-                如果你没有在进行对话或下载，某个编程工具却在后台持续向陌生 IP
-                发送数兆甚至数十兆流量（累计上传偏高），请重点警惕。
+              <p class="section-sub" id="network-sampling-banner">
+                说明：lsof
+                提供当前采样时刻的活跃连接快照（不含单条连接历史流量）；nettop
+                提供进程级累计字节（同一 PID 的多条连接共享该进程累计值）。HTTPS
+                字节量不代表已证实传输的具体内容。
               </p>
             </div>
             <button
@@ -283,24 +290,49 @@
               id="btn-refresh-network"
               class="btn-secondary"
             >
-              刷新实时流量
+              刷新实时采样
             </button>
           </div>
 
+          <div class="section-kicker" style="margin-top: 8px">
+            01 / ATTRIBUTED APP CONNECTIONS · 已按进程路径核实归属的应用连接
+          </div>
+          <div class="table-card" style="margin-bottom: 20px">
+            <div class="bounded-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>进程名称 (PID / 归属方式)</th>
+                    <th>协议 / 状态</th>
+                    <th>本机地址</th>
+                    <th>远端目标地址 (IP:Port)</th>
+                    <th>单连接流量</th>
+                    <th>所属进程累计上传 (PID)</th>
+                    <th>所属进程累计下载 (PID)</th>
+                  </tr>
+                </thead>
+                <tbody id="network-attributed-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="section-kicker">
+            02 / UNATTRIBUTED SYSTEM OR STANDALONE CONNECTIONS ·
+            未归属到已扫描应用的系统/独立进程连接
+          </div>
           <div class="table-card">
             <div class="bounded-table-wrap">
               <table class="data-table">
                 <thead>
                   <tr>
                     <th>进程名称 (PID)</th>
+                    <th>可执行路径</th>
                     <th>协议 / 状态</th>
-                    <th>本机地址</th>
                     <th>远端目标地址 (IP:Port)</th>
-                    <th>累计上传 (Bytes Out)</th>
-                    <th>累计下载 (Bytes In)</th>
+                    <th>所属进程累计上传 (PID)</th>
                   </tr>
                 </thead>
-                <tbody id="network-tbody"></tbody>
+                <tbody id="network-unattributed-tbody"></tbody>
               </table>
             </div>
           </div>
@@ -311,13 +343,13 @@
           <div class="section-header-bar">
             <div>
               <div class="stat-kicker">
-                REFERENCE CASE LAB · TELEMETRY VS EXFILTRATION
+                SIMULATED REFERENCE LAB · 教学对照标本（非本机安装应用）
               </div>
-              <h2 class="section-title">
-                为什么大家都在关注遥测？三类行为边界对照
-              </h2>
+              <h2 class="section-title">三类遥测与外传行为边界对照标本</h2>
               <p class="section-sub">
-                点击下方两张典型特征标本卡片，可查看「轻度统计遥测」与「高危会话及代码库上传」的完整检测报告与拦截方法。
+                以下两张卡片为内置模拟对照标本（不计入本机检测数量），用于演示「第
+                1 类默认统计遥测」与「第 2/3
+                类会话及代码库上传特征」在报告中的呈现差异。
               </p>
             </div>
           </div>
@@ -327,8 +359,7 @@
 
       <footer class="app-footer">
         <span
-          >本地零外传承诺：所有 `.asar` 解包、配置文件审计与 `lsof`/`nettop`
-          流量采样均在你的 Mac 本机完成，不向任何外部服务器发送字节。</span
+          >本地零自动外传承诺：所有包解包、配置核查与进程网络采样均在本机完成；静态命中仅代表特征存在，未命中不代表绝对安全证明。</span
         >
         <span id="last-scan-time" class="mono-tag"></span>
       </footer>
@@ -364,39 +395,43 @@
         <div class="modal-body">
           <div id="modal-verdict-banner" class="verdict-banner">
             <div class="verdict-score-box">
-              <span class="verdict-score-label">隐私风险指数</span>
+              <span class="verdict-score-label">风险/状态指数</span>
               <strong id="modal-risk-score" class="verdict-score-num"
-                >12</strong
+                >--</strong
               >
             </div>
             <div class="verdict-text-box">
-              <h3 id="modal-headline">一句话结论</h3>
+              <h3 id="modal-headline">结论摘要</h3>
               <p id="modal-explanation"></p>
             </div>
           </div>
 
+          <div class="coverage-dimensions-bar" id="modal-dimensions-bar"></div>
+
           <div class="section-kicker">
-            THREE-TIER TELEMETRY AUDIT · 三大类数据外传逐项核查
+            THREE-TIER TELEMETRY &amp; EXFILTRATION AUDIT ·
+            三类行为逐项核查（区分静态特征 / 配置值 / 观测行为）
           </div>
           <div class="three-verdict-grid" id="modal-three-grid"></div>
 
           <div class="modal-two-col">
             <div class="evidence-panel">
               <div class="section-kicker">
-                STATIC &amp; DYNAMIC EVIDENCE · 检出证据链
+                CHECKS &amp; EVIDENCE CHAIN · 检查覆盖记录与证据位置
               </div>
               <div id="modal-evidences-list" class="bounded-list"></div>
             </div>
             <div class="remediation-panel">
               <div class="section-kicker">
-                PRIVACY SHIELD · 小白一键止血与防护
+                REMEDIATION &amp; BOUNDARIES · 处置建议、影响与撤销方法
               </div>
               <div class="remediation-card">
-                <h4>如何关闭或阻断？</h4>
+                <h4>配置建议与已提取域名核查</h4>
                 <p id="modal-remediation-guide"></p>
+                <div id="modal-domain-advisories" class="advisories-box"></div>
                 <div id="modal-hosts-block" class="code-box-wrap">
                   <div class="code-box-header">
-                    <span>可屏蔽的遥测域名 (/etc/hosts)</span>
+                    <span>已证实遥测域名参考规则 (/etc/hosts)</span>
                     <button
                       type="button"
                       id="btn-copy-hosts"
@@ -409,7 +444,7 @@
                 </div>
                 <div class="code-box-wrap">
                   <div class="code-box-header">
-                    <span>终端一键执行命令</span>
+                    <span>参考执行与撤销命令（不会自动修改系统）</span>
                     <button
                       type="button"
                       id="btn-copy-cmd"
@@ -420,6 +455,7 @@
                   </div>
                   <pre id="modal-cmd-pre" class="code-pre"></pre>
                 </div>
+                <p id="modal-limitations-note" class="limitations-note"></p>
               </div>
             </div>
           </div>
@@ -427,17 +463,25 @@
           <div class="ai-advisor-panel">
             <div class="ai-advisor-header">
               <div>
-                <div class="section-kicker">
-                  PENGUIN HARNESS AI ADVISOR · 智能隐私顾问深度解读
+                <div class="section-kicker" id="advisor-kicker">
+                  INTERPRETATION ADVISOR · 报告解读
                 </div>
-                <p class="ai-advisor-sub">
-                  不知道这些技术证据意味着什么？让当前 Agent
-                  用大白话帮你分析这个应用能不能放心用。
+                <p class="ai-advisor-sub" id="advisor-scope-notice">
+                  基于已采集的静态与连接快照生成结构化解读。
                 </p>
               </div>
-              <button type="button" id="btn-ask-ai" class="btn-primary">
-                请 AI 深度解读此应用
-              </button>
+              <div class="advisor-controls">
+                <input
+                  type="text"
+                  id="ai-question-input"
+                  class="text-input advisor-question-input"
+                  placeholder="可选：补充你想了解的问题（不会发送本机路径）"
+                  aria-label="补充问题"
+                />
+                <button type="button" id="btn-ask-ai" class="btn-primary">
+                  生成解读
+                </button>
+              </div>
             </div>
             <div id="ai-advisor-output" class="ai-output-box" hidden></div>
           </div>
