@@ -1,8 +1,21 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { EventEmitter } from "node:events";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+import type { ChildProcess } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDemoProjectData } from "../src/utils/demoGenerator.ts";
+import {
+  buildTimelinePlan,
+  mapOutputTimeToSourceTime,
+  mapSourceTimeToOutputTime,
+  normalizeAndFilterMouseEvents,
+  stepProjectClock,
+} from "../src/utils/projectClock.ts";
 import {
   SPRING_CONFIGS,
   generateAutoZoomSegments,
@@ -10,7 +23,10 @@ import {
   stepSpring,
 } from "../src/utils/springPhysics.ts";
 import workbench, {
+  buildTrackerCliArgs,
+  createWorkbenchModule,
   findTrackerSwiftSource,
+  type TrackerProcessHooks,
 } from "../workbenches/screen_studio/index.ts";
 
 type Handle = (req: {
@@ -36,10 +52,41 @@ afterEach(async () => {
   }
 });
 
-async function openWorkbench(): Promise<Handle> {
-  const dir = await mkdtemp(path.join(tmpdir(), "screen-studio-test-"));
-  tempDirs.push(dir);
+class FakeTrackerProcess extends EventEmitter {
+  stdout = new PassThrough();
+  stderr = new PassThrough();
+  killed = false;
+  exitCode: number | null = null;
+  killSignals: string[] = [];
+
+  kill(signal: string = "SIGTERM"): boolean {
+    this.killSignals.push(signal);
+    this.killed = true;
+    this.exitCode = 0;
+    queueMicrotask(() => {
+      this.stdout.end();
+      this.stderr.end();
+      this.emit("exit", 0, signal);
+      this.emit("close", 0, signal);
+    });
+    return true;
+  }
+}
+
+async function openWorkbench(
+  hooks?: TrackerProcessHooks,
+  sharedDir?: string,
+): Promise<{
+  handle: Handle;
+  dispose: () => Promise<void>;
+  triggerHostEffect: () => void;
+  dir: string;
+}> {
+  const dir =
+    sharedDir ?? (await mkdtemp(path.join(tmpdir(), "screen-studio-test-")));
+  if (!sharedDir) tempDirs.push(dir);
   let state: unknown = null;
+  const effectCallbacks: Array<() => void> = [];
   const host = {
     getState: () => state,
     setState: async (next: unknown) => {
@@ -51,12 +98,26 @@ async function openWorkbench(): Promise<Handle> {
       stateDir: path.join(dir, "state"),
     }),
   };
-  const created = workbench.modules.Workbench.create({
+  const mod = hooks
+    ? createWorkbenchModule(hooks)
+    : workbench.modules.Workbench;
+  const created = mod.create({
     use: { host },
+    effect: (cb: () => void) => {
+      effectCallbacks.push(cb);
+    },
   } as never) as unknown as {
+    dispose: () => Promise<void>;
     api: { main: { handle: Handle } };
   };
-  return (req) => created.api.main.handle(req);
+  return {
+    handle: (req) => created.api.main.handle(req as never),
+    dispose: () => created.dispose(),
+    triggerHostEffect: () => {
+      for (const cb of effectCallbacks) cb();
+    },
+    dir,
+  };
 }
 
 describe("spring physics and auto-zoom clustering", () => {
@@ -112,10 +173,297 @@ describe("spring physics and auto-zoom clustering", () => {
   });
 });
 
-describe("workbench handler routes", () => {
-  it("locates the bundled Swift tracker source and reports tracker availability on /info", async () => {
+describe("unified project clock, deleted segment skipping, and per-segment speed mapping", () => {
+  const sampleClips = [
+    { id: "c1", startTime: 0, endTime: 2, speed: 1, deleted: false },
+    { id: "c2-deleted", startTime: 2, endTime: 4, speed: 1, deleted: true },
+    { id: "c3-fast", startTime: 4, endTime: 8, speed: 2, deleted: false },
+    { id: "c4-tail", startTime: 8, endTime: 10, speed: 1, deleted: false },
+  ];
+
+  it("computes exact 6.0s output duration for 10s video with 2-4s deleted and 4-8s at 2x speed", () => {
+    const plan = buildTimelinePlan(sampleClips, 0, 10, 1);
+    expect(plan.slices).toHaveLength(3);
+    expect(plan.totalOutputDuration).toBeCloseTo(6.0, 4);
+
+    // Output 0..2s -> Source 0..2s (1x)
+    expect(mapOutputTimeToSourceTime(plan, 1.5).sourceTime).toBeCloseTo(1.5, 3);
+    // Output 2.0s jumps immediately to Source 4.0s (skipping deleted 2..4s!)
+    expect(mapOutputTimeToSourceTime(plan, 2.0).sourceTime).toBeCloseTo(4.0, 3);
+    // Output 3.0s -> Source 6.0s (since 4..8s runs at 2x speed)
+    expect(mapOutputTimeToSourceTime(plan, 3.0).sourceTime).toBeCloseTo(6.0, 3);
+    // Output 4.0s -> Source 8.0s (start of tail 1x slice)
+    expect(mapOutputTimeToSourceTime(plan, 4.0).sourceTime).toBeCloseTo(8.0, 3);
+    // Output 5.5s -> Source 9.5s
+    expect(mapOutputTimeToSourceTime(plan, 5.5).sourceTime).toBeCloseTo(9.5, 3);
+  });
+
+  it("advances project clock uniformly during export without freezing and never flows back into deleted segments", () => {
+    const plan = buildTimelinePlan(sampleClips, 0, 10, 1);
+    let currentSourceTime = 0;
+    const visitedSourceTimes: number[] = [];
+
+    // Step through 6.0 seconds of export in 100ms increments
+    for (let i = 0; i < 60; i++) {
+      const stepped = stepProjectClock(plan, currentSourceTime, 0.1, false);
+      currentSourceTime = stepped.sourceTime;
+      visitedSourceTimes.push(currentSourceTime);
+      // Must never land inside the deleted (2.0, 4.0) interval
+      expect(currentSourceTime < 2.001 || currentSourceTime >= 3.999).toBe(
+        true,
+      );
+    }
+
+    expect(visitedSourceTimes[visitedSourceTimes.length - 1]).toBeCloseTo(
+      10.0,
+      2,
+    );
+    // Reverse mapping from inside deleted interval snaps forward to 4.0s
+    const snapped = mapSourceTimeToOutputTime(plan, 2.8);
+    expect(snapped.wasInDeletedGap).toBe(true);
+    expect(snapped.snappedSourceTime).toBeCloseTo(4.0, 3);
+    expect(snapped.outputTime).toBeCloseTo(2.0, 3);
+  });
+});
+
+describe("multi-display, window bounds, area crop, and clock offset mouse normalization", () => {
+  it("calibrates tracker-to-recorder clock offset, maps secondary display & window coordinates, and filters out-of-bounds clicks instead of clamping", () => {
+    // Suppose tracker started at epoch 1000, MediaRecorder started 250ms later at epoch 1250
+    const rawEvents = [
+      // Pre-record event at epoch 1100 (-150ms before record start) -> should be dropped
+      {
+        t: 100,
+        epochMs: 1100,
+        rawX: 1800,
+        rawY: 300,
+        x: 0,
+        y: 0,
+        type: "down" as const,
+        button: 0,
+      },
+      // Click on primary display (x=500, y=400) while recording secondary display (x=1470..3390, y=0..1080) -> out of bounds, must be filtered out, NOT clamped to x=0!
+      {
+        t: 500,
+        epochMs: 1500,
+        rawX: 500,
+        rawY: 400,
+        x: 0,
+        y: 0.4,
+        type: "down" as const,
+        button: 0,
+      },
+      // Valid click inside secondary display at center (1470 + 960 = 2430, 540) at epoch 2250 (t = 1000ms)
+      {
+        t: 1250,
+        epochMs: 2250,
+        rawX: 2430,
+        rawY: 540,
+        x: 1,
+        y: 0.5,
+        type: "down" as const,
+        button: 0,
+      },
+    ];
+
+    const secondaryDisplayBounds = {
+      mode: "display" as const,
+      x: 1470,
+      y: 0,
+      width: 1920,
+      height: 1080,
+      scaleFactor: 2,
+    };
+
+    const normalized = normalizeAndFilterMouseEvents({
+      events: rawEvents,
+      trackerStartEpochMs: 1000,
+      recordStartEpochMs: 1250,
+      captureBounds: secondaryDisplayBounds,
+    });
+
+    expect(normalized).toHaveLength(1);
+    expect(normalized[0].t).toBeCloseTo(1000, 1);
+    expect(normalized[0].x).toBeCloseTo(0.5, 3);
+    expect(normalized[0].y).toBeCloseTo(0.5, 3);
+  });
+
+  it("maps window bounds and sub-area crop accurately and excludes clicks outside the window/area", () => {
+    const windowBounds = {
+      mode: "window" as const,
+      x: 200,
+      y: 100,
+      width: 1000,
+      height: 800,
+      scaleFactor: 2,
+    };
+    const events = [
+      // Inside window at (700, 500) -> window normalized (0.5, 0.5)
+      {
+        t: 400,
+        epochMs: 1400,
+        rawX: 700,
+        rawY: 500,
+        x: 0,
+        y: 0,
+        type: "down" as const,
+        button: 0,
+      },
+      // Outside window at (1350, 500) -> filtered out
+      {
+        t: 800,
+        epochMs: 1800,
+        rawX: 1350,
+        rawY: 500,
+        x: 0,
+        y: 0,
+        type: "down" as const,
+        button: 0,
+      },
+    ];
+
+    const winMapped = normalizeAndFilterMouseEvents({
+      events,
+      trackerStartEpochMs: 1000,
+      recordStartEpochMs: 1000,
+      captureBounds: windowBounds,
+    });
+    expect(winMapped).toHaveLength(1);
+    expect(winMapped[0].x).toBeCloseTo(0.5, 3);
+    expect(winMapped[0].y).toBeCloseTo(0.5, 3);
+
+    // Now apply an Area crop covering [0.25..0.75] of that region
+    const areaMapped = normalizeAndFilterMouseEvents({
+      events,
+      trackerStartEpochMs: 1000,
+      recordStartEpochMs: 1000,
+      captureBounds: windowBounds,
+      areaCrop: { x: 0.25, y: 0.25, w: 0.5, h: 0.5, pxW: 500, pxH: 400 },
+    });
+    expect(areaMapped).toHaveLength(1);
+    expect(areaMapped[0].x).toBeCloseTo(0.5, 3);
+    expect(areaMapped[0].y).toBeCloseTo(0.5, 3);
+  });
+
+  it("tracks a window that moves and resizes mid-recording using per-event dynamic relX/relY/targetX/targetY instead of stale initial captureBounds", () => {
+    // Initial window bounds at recording start: (x=100, y=100, w=800, h=600)
+    const initialWindowBounds = {
+      mode: "window" as const,
+      x: 100,
+      y: 100,
+      width: 800,
+      height: 600,
+      scaleFactor: 2,
+    };
+
+    const events = [
+      // 1) At t=200ms, window is still at initial position (100, 100, 800x600).
+      //    Click at global (300, 250) -> relX=200, relY=150 -> normalized (0.25, 0.25)
+      {
+        t: 200,
+        epochMs: 1200,
+        rawX: 300,
+        rawY: 250,
+        relX: 200,
+        relY: 150,
+        targetX: 100,
+        targetY: 100,
+        screenW: 800,
+        screenH: 600,
+        x: 0.25,
+        y: 0.25,
+        inBounds: true,
+        type: "down" as const,
+        button: 0,
+      },
+      // 2) At t=1500ms, user dragged the recorded window to (600, 300) and resized it to (1000x800)!
+      //    User clicks the exact center of the moved window at global (1100, 700).
+      //    Notice that (1100, 700) is OUTSIDE the stale initialWindowBounds (100..900, 100..700),
+      //    so if stale captureBounds were used, this click would be miscalculated as x=1.25 and discarded!
+      //    With per-event dynamic window geometry, relX=500, relY=400, screenW=1000, screenH=800 -> normalized (0.5, 0.5).
+      {
+        t: 1500,
+        epochMs: 2500,
+        rawX: 1100,
+        rawY: 700,
+        relX: 500,
+        relY: 400,
+        targetX: 600,
+        targetY: 300,
+        screenW: 1000,
+        screenH: 800,
+        x: 0.5,
+        y: 0.5,
+        inBounds: true,
+        type: "down" as const,
+        button: 0,
+      },
+      // 3) At t=2200ms, user clicks at global (200, 200) — which was inside the OLD window position,
+      //    but is now OUTSIDE the moved window (600..1600, 300..1100), so relX = -400.
+      //    Must be filtered out, NOT treated as inside!
+      {
+        t: 2200,
+        epochMs: 3200,
+        rawX: 200,
+        rawY: 200,
+        relX: -400,
+        relY: -100,
+        targetX: 600,
+        targetY: 300,
+        screenW: 1000,
+        screenH: 800,
+        x: 0,
+        y: 0,
+        inBounds: false,
+        type: "down" as const,
+        button: 0,
+      },
+    ];
+
+    const normalized = normalizeAndFilterMouseEvents({
+      events,
+      trackerStartEpochMs: 1000,
+      recordStartEpochMs: 1000,
+      captureBounds: initialWindowBounds,
+    });
+
+    expect(normalized).toHaveLength(2);
+    expect(normalized[0].t).toBeCloseTo(200, 1);
+    expect(normalized[0].x).toBeCloseTo(0.25, 3);
+    expect(normalized[0].y).toBeCloseTo(0.25, 3);
+
+    expect(normalized[1].t).toBeCloseTo(1500, 1);
+    expect(normalized[1].x).toBeCloseTo(0.5, 3);
+    expect(normalized[1].y).toBeCloseTo(0.5, 3);
+  });
+
+  it("builds CLI flags for displayId, windowId, and custom bounds", () => {
+    const args = buildTrackerCliArgs({
+      mode: "window",
+      displayId: 3,
+      windowId: 78680,
+      bounds: { x: 1674, y: 183, width: 1280, height: 860 },
+    });
+    expect(args).toEqual([
+      "--display-id",
+      "3",
+      "--window-id",
+      "78680",
+      "--bounds-x",
+      "1674",
+      "--bounds-y",
+      "183",
+      "--bounds-w",
+      "1280",
+      "--bounds-h",
+      "860",
+    ]);
+  });
+});
+
+describe("workbench handler routes & serialized tracker process lifecycle", () => {
+  it("locates the bundled Swift tracker source and reports accurate capabilities on /info", async () => {
     expect(findTrackerSwiftSource()).toBeTruthy();
-    const handle = await openWorkbench();
+    const { handle } = await openWorkbench();
     const res = await handle({
       method: "GET",
       path: "/info",
@@ -123,14 +471,186 @@ describe("workbench handler routes", () => {
       headers: {},
       body: null,
     });
-    expect(res.body).toEqual({
+    expect(res.body).toMatchObject({
       ok: true,
       hasNativeTracker: process.platform === "darwin",
+      capabilities: {
+        nativeCursorTracker: process.platform === "darwin",
+        floatingDesktopHud: false,
+      },
     });
   });
 
+  it("serializes overlapping /tracker/start requests so earlier process is always killed and never orphaned", async () => {
+    const spawnedProcs: FakeTrackerProcess[] = [];
+
+    const { handle, dispose } = await openWorkbench({
+      ensureBinary: async () => {
+        // Simulate 40ms async Swift compilation delay where overlapping starts previously raced!
+        await new Promise((r) => setTimeout(r, 40));
+        return "/mock/bin/mouse_tracker";
+      },
+      spawnProcess: () => {
+        const proc = new FakeTrackerProcess();
+        spawnedProcs.push(proc);
+        queueMicrotask(() => {
+          proc.stdout.write(
+            JSON.stringify({
+              type: "ready",
+              epochMs: 1700000000000 + spawnedProcs.length * 100,
+              target: {
+                mode: "display",
+                x: 0,
+                y: 0,
+                width: 1470,
+                height: 956,
+                scaleFactor: 2,
+              },
+            }) + "\n",
+          );
+          proc.stdout.write(
+            JSON.stringify({
+              t: 15,
+              epochMs: 1700000000015 + spawnedProcs.length * 100,
+              x: 0.4,
+              y: 0.6,
+              rawX: 588,
+              rawY: 573,
+              relX: 588,
+              relY: 573,
+              screenW: 1470,
+              screenH: 956,
+              scaleFactor: 2,
+              inBounds: true,
+              type: "down",
+              button: 0,
+            }) + "\n",
+          );
+        });
+        return proc as unknown as ChildProcess;
+      },
+    });
+
+    // Fire two overlapping /tracker/start requests concurrently
+    const [res1, res2] = await Promise.all([
+      handle({
+        method: "POST",
+        path: "/tracker/start",
+        query: {},
+        headers: {},
+        body: {},
+      }),
+      handle({
+        method: "POST",
+        path: "/tracker/start",
+        query: {},
+        headers: {},
+        body: {},
+      }),
+    ]);
+
+    expect((res1.body as any).ok).toBe(true);
+    expect((res2.body as any).ok).toBe(true);
+    expect(spawnedProcs).toHaveLength(2);
+
+    // The first process MUST have been killed before the second process started!
+    expect(spawnedProcs[0].killed).toBe(true);
+    expect(spawnedProcs[0].killSignals).toContain("SIGTERM");
+    expect(spawnedProcs[1].killed).toBe(false);
+
+    // Stopping drains and kills the second process
+    const stopRes = await handle({
+      method: "POST",
+      path: "/tracker/stop",
+      query: {},
+      headers: {},
+      body: {},
+    });
+    expect(spawnedProcs[1].killed).toBe(true);
+    expect((stopRes.body as any).events).toHaveLength(1);
+
+    await dispose();
+  });
+
+  it("cleans up running tracker process when workbench reloads or host effect disposes", async () => {
+    const spawnedProcs: FakeTrackerProcess[] = [];
+    const hooks: TrackerProcessHooks = {
+      ensureBinary: async () => "/mock/bin/mouse_tracker",
+      spawnProcess: () => {
+        const proc = new FakeTrackerProcess();
+        spawnedProcs.push(proc);
+        queueMicrotask(() => {
+          proc.stdout.write(
+            JSON.stringify({ type: "ready", epochMs: 1000 }) + "\n",
+          );
+        });
+        return proc as unknown as ChildProcess;
+      },
+    };
+
+    const wb1 = await openWorkbench(hooks);
+    await wb1.handle({
+      method: "POST",
+      path: "/tracker/start",
+      query: {},
+      headers: {},
+      body: {},
+    });
+    expect(spawnedProcs).toHaveLength(1);
+    expect(spawnedProcs[0].killed).toBe(false);
+
+    // Simulate workbench reload on the same cacheDir -> must automatically kill wb1's orphan process
+    const wb2 = await openWorkbench(hooks, wb1.dir);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(spawnedProcs[0].killed).toBe(true);
+
+    // Start in wb2 and trigger host effect disposal
+    await wb2.handle({
+      method: "POST",
+      path: "/tracker/start",
+      query: {},
+      headers: {},
+      body: {},
+    });
+    expect(spawnedProcs).toHaveLength(2);
+    expect(spawnedProcs[1].killed).toBe(false);
+
+    wb2.triggerHostEffect();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(spawnedProcs[1].killed).toBe(true);
+  });
+
+  it("reports failure and cleans up when tracker exits prematurely before ready handshake", async () => {
+    let failedProc: FakeTrackerProcess | null = null;
+    const { handle } = await openWorkbench({
+      ensureBinary: async () => "/mock/bin/mouse_tracker",
+      spawnProcess: () => {
+        const proc = new FakeTrackerProcess();
+        failedProc = proc;
+        queueMicrotask(() => {
+          proc.stderr.write("Permission denied or TCC error\n");
+          proc.exitCode = 1;
+          proc.emit("exit", 1, null);
+        });
+        return proc as unknown as ChildProcess;
+      },
+    });
+
+    const startRes = await handle({
+      method: "POST",
+      path: "/tracker/start",
+      query: {},
+      headers: {},
+      body: {},
+    });
+    expect(startRes.status).toBe(500);
+    expect((startRes.body as any).ok).toBe(false);
+    expect((startRes.body as any).error).toContain("Permission denied");
+    expect(failedProc).not.toBeNull();
+  });
+
   it("stores exported video bytes and serves them back as an attachment", async () => {
-    const handle = await openWorkbench();
+    const { handle } = await openWorkbench();
     const payload = new Uint8Array([
       0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70,
     ]);
@@ -163,7 +683,7 @@ describe("workbench handler routes", () => {
   });
 
   it("rejects empty export payloads and invalid export filenames", async () => {
-    const handle = await openWorkbench();
+    const { handle } = await openWorkbench();
     const emptyRes = await handle({
       method: "POST",
       path: "/export",
@@ -182,5 +702,175 @@ describe("workbench handler routes", () => {
       body: null,
     });
     expect(invalidGet.status).toBe(400);
+  });
+});
+
+describe("render effect scheduling & cleanup regression (no duplicate RAF chains)", () => {
+  it("maintains exactly 1 pending RAF across 3600 frames (1 min @ 60Hz), across config/pause/export transitions, and leaves 0 pending callbacks after cleanup", async () => {
+    const testDir = path.dirname(fileURLToPath(import.meta.url));
+    const appPath = path.resolve(testDir, "../src/App.tsx");
+    const appSource = new TextDecoder().decode(await readFile(appPath));
+    const marker = "    let rafId = 0;";
+    const effectStart = appSource.indexOf(marker);
+    const tailSlice = appSource.slice(effectStart);
+    const relEnd = tailSlice.indexOf("\n  }, [");
+    const effectEnd = effectStart + relEnd;
+    expect(effectStart).toBeGreaterThan(0);
+    expect(effectEnd).toBeGreaterThan(effectStart);
+
+    const effectCode = stripTypeScriptTypes(
+      "(function(){" + appSource.slice(effectStart, effectEnd) + "})()",
+    );
+
+    let nextId = 0;
+    const rafQueue = new Map<number, (now: number) => void>();
+    const intervals = new Map<number, () => void>();
+    let nextIntervalId = 0;
+    let nowMs = 0;
+    let stateWriteCount = 0;
+
+    const ctxObj: Record<string, any> = {
+      performance: { now: () => nowMs },
+      document: { hidden: false },
+      loopGenerationRef: { current: 0 },
+      exportStartPerfRef: { current: null },
+      outputClockRef: { current: 0 },
+      clipSegments: [{ id: "c1", startTime: 0, endTime: 10, speed: 1 }],
+      trimStart: 0,
+      trimEnd: 10,
+      config: { playbackSpeed: 1, springPreset: "smooth" },
+      buildTimelinePlan,
+      stepProjectClock,
+      mapOutputTimeToSourceTime,
+      currentTimeRef: { current: 0 },
+      setCurrentTime: () => {
+        stateWriteCount++;
+      },
+      isPlaying: true,
+      isExporting: false,
+      isRecording: false,
+      isDemoMode: true,
+      videoRef: { current: null },
+      webcamRef: { current: null },
+      lastLayoutRef: { current: null },
+      areaCrop: null,
+      zoomSegments: [],
+      mouseEvents: [],
+      getCursorAtTime,
+      SPRING_CONFIGS,
+      springRef: {
+        current: {
+          scale: 1,
+          scaleVel: 0,
+          focusX: 0.5,
+          focusXVel: 0,
+          focusY: 0.5,
+          focusYVel: 0,
+          cursorX: 0.5,
+          cursorXVel: 0,
+          cursorY: 0.5,
+          cursorYVel: 0,
+          webcamScale: 1,
+          webcamScaleVel: 0,
+        },
+      },
+      stepSpring,
+      canvasRef: { current: null },
+      requestAnimationFrame: (cb: (t: number) => void) => {
+        const id = ++nextId;
+        rafQueue.set(id, cb);
+        return id;
+      },
+      cancelAnimationFrame: (id: number) => {
+        rafQueue.delete(id);
+      },
+      clearInterval: (id: number) => {
+        intervals.delete(id);
+      },
+      window: {
+        setInterval: (cb: () => void) => {
+          const id = ++nextIntervalId;
+          intervals.set(id, cb);
+          return id;
+        },
+      },
+    };
+
+    vm.createContext(ctxObj);
+
+    // 1. Mount effect and simulate 60 frames with both RAF and interval firing every frame
+    let cleanup = vm.runInContext(effectCode, ctxObj) as () => void;
+    let totalRafCallbacks = 0;
+
+    for (let frame = 1; frame <= 60; frame++) {
+      nowMs = frame * 16.67;
+      const pending = [...rafQueue.entries()];
+      rafQueue.clear();
+      for (const [, cb] of pending) {
+        cb(nowMs);
+        totalRafCallbacks++;
+      }
+      for (const [, icb] of intervals) {
+        icb();
+      }
+      // Must NEVER accumulate more than 1 pending RAF!
+      expect(rafQueue.size).toBe(1);
+    }
+
+    expect(totalRafCallbacks).toBe(60);
+    expect(rafQueue.size).toBe(1);
+
+    // 2. Simulate transitions: pause -> config change -> start export -> cancel export -> resume
+    const transitions = [
+      { isPlaying: false, isExporting: false, playbackSpeed: 1 },
+      { isPlaying: false, isExporting: false, playbackSpeed: 1.5 },
+      { isPlaying: true, isExporting: true, playbackSpeed: 1.5 },
+      { isPlaying: false, isExporting: false, playbackSpeed: 1 },
+      { isPlaying: true, isExporting: false, playbackSpeed: 2 },
+    ];
+
+    for (const tr of transitions) {
+      // Grab stale callback reference before cleanup to verify generation guard blocks it
+      const staleEntries = [...rafQueue.values()];
+      cleanup();
+      expect(rafQueue.size).toBe(0);
+      expect(intervals.size).toBe(0);
+
+      // Even if a stale callback is invoked after cleanup, it must be a complete no-op
+      const writesBeforeStale = stateWriteCount;
+      for (const staleCb of staleEntries) {
+        staleCb(nowMs + 10);
+      }
+      expect(stateWriteCount).toBe(writesBeforeStale);
+      expect(rafQueue.size).toBe(0);
+
+      // Re-run effect with new state
+      ctxObj.isPlaying = tr.isPlaying;
+      ctxObj.isExporting = tr.isExporting;
+      ctxObj.config = { ...ctxObj.config, playbackSpeed: tr.playbackSpeed };
+      ctxObj.exportStartPerfRef.current = tr.isExporting ? nowMs : null;
+      cleanup = vm.runInContext(effectCode, ctxObj) as () => void;
+      expect(rafQueue.size).toBe(1);
+      expect(intervals.size).toBe(1);
+    }
+
+    // 3. Simulate 1 full minute (3600 frames @ 60Hz) of continuous running
+    for (let frame = 1; frame <= 3600; frame++) {
+      nowMs += 16.67;
+      const pending = [...rafQueue.entries()];
+      rafQueue.clear();
+      for (const [, cb] of pending) {
+        cb(nowMs);
+      }
+      for (const [, icb] of intervals) {
+        icb();
+      }
+      expect(rafQueue.size).toBe(1);
+    }
+
+    // 4. Final unmount cleanup leaves zero pending RAFs and zero intervals
+    cleanup();
+    expect(rafQueue.size).toBe(0);
+    expect(intervals.size).toBe(0);
   });
 });

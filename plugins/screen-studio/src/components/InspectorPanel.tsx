@@ -363,11 +363,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         )}
       </section>
 
-      {/* Section 6: Playback Speed */}
+      {/* Section 6: Playback Speed & Audio */}
       <section className="space-y-2.5 pt-2 border-t border-[#1e222d]">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
           <Gauge className="w-3.5 h-3.5 text-indigo-400" />
-          播放与导出倍速 (Speed)
+          全局倍速与音频 (Speed & Audio)
         </h3>
         <div className="grid grid-cols-4 gap-1.5 bg-[#181b23] p-1 rounded-lg border border-[#242936]">
           {[1, 1.25, 1.5, 2].map((spd) => (
@@ -383,6 +383,26 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               {spd}x
             </button>
           ))}
+        </div>
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <label className="flex items-center gap-2 text-xs text-zinc-300 bg-[#181b23] px-2.5 py-2 rounded-lg border border-[#242936] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={!(config.audioMuted ?? false)}
+              onChange={(e) => onChange({ audioMuted: !e.target.checked })}
+              className="accent-indigo-500 rounded"
+            />
+            <span>导出包含音轨</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs text-zinc-300 bg-[#181b23] px-2.5 py-2 rounded-lg border border-[#242936] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={config.preservePitch ?? true}
+              onChange={(e) => onChange({ preservePitch: e.target.checked })}
+              className="accent-indigo-500 rounded"
+            />
+            <span>变速保持原声调</span>
+          </label>
         </div>
       </section>
     </aside>

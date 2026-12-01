@@ -1,13 +1,58 @@
 export interface MousePoint {
   t: number; // ms since recording start
-  x: number; // normalized 0.0 - 1.0
-  y: number; // normalized 0.0 - 1.0
+  epochMs?: number; // wall-clock ms (Date.now()) for exact offset calibration
+  x: number; // normalized 0.0 - 1.0 inside target capture bounds
+  y: number; // normalized 0.0 - 1.0 inside target capture bounds
   rawX?: number;
   rawY?: number;
+  relX?: number;
+  relY?: number;
+  targetX?: number;
+  targetY?: number;
   screenW?: number;
   screenH?: number;
+  scaleFactor?: number;
+  inBounds?: boolean;
   type: "move" | "down" | "up";
   button: number;
+}
+
+export interface TrackerTargetOptions {
+  mode?: "display" | "window" | "area" | "device";
+  displayId?: number | string;
+  windowId?: number | string;
+  windowName?: string;
+  bounds?: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    scaleFactor?: number;
+  } | null;
+}
+
+export interface TrackerStartResponse {
+  ok: boolean;
+  error?: string;
+  trackerStartEpochMs?: number;
+  target?: {
+    mode: string;
+    displayId?: number;
+    windowId?: number;
+    windowName?: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    scaleFactor: number;
+  };
+}
+
+export interface TrackerStopResponse {
+  ok: boolean;
+  error?: string;
+  trackerStartEpochMs?: number;
+  events: MousePoint[];
 }
 
 export interface AreaCropBounds {
@@ -62,6 +107,9 @@ export interface StudioConfig {
   showClickRipple: boolean;
   smoothCursorMove: boolean;
   motionBlur: boolean;
+  // Audio
+  audioMuted?: boolean;
+  preservePitch?: boolean;
   // Webcam PiP
   webcamEnabled: boolean;
   webcamCorner: WebcamCorner;
@@ -74,16 +122,30 @@ export interface DesktopSource {
   id: string;
   name: string;
   displayId: string;
+  windowId?: number;
   isScreen: boolean;
   thumbnail: string;
   appIcon: string | null;
   screenWidth: number;
   screenHeight: number;
+  boundsX?: number;
+  boundsY?: number;
+  scaleFactor?: number;
 }
 
 export interface HudRecordPayload {
   mode: "display" | "window" | "area" | "device";
   sourceId?: string;
+  displayId?: string;
+  windowId?: number;
+  windowName?: string;
+  bounds?: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    scaleFactor?: number;
+  } | null;
   areaCrop?: AreaCropBounds | null;
   cameraEnabled: boolean;
   micEnabled: boolean;
@@ -100,8 +162,10 @@ declare global {
         mic: string;
         camera: string;
       }>;
-      startMouseTracker: () => Promise<{ ok: boolean; error?: string }>;
-      stopMouseTracker: () => Promise<{ ok: boolean; events: MousePoint[] }>;
+      startMouseTracker: (
+        options?: TrackerTargetOptions,
+      ) => Promise<TrackerStartResponse>;
+      stopMouseTracker: () => Promise<TrackerStopResponse>;
       saveVideo: (
         buffer: ArrayBuffer,
         ext: string,

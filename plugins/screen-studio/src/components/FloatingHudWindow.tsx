@@ -129,14 +129,28 @@ export const FloatingHudWindow: React.FC = () => {
     setIsRecording(true);
 
     const screenSrc = sources.find((s) => s.isScreen);
-    const sourceId =
+    const chosenSrc =
       mode === "window" && selectedSourceId
-        ? selectedSourceId
-        : screenSrc?.id || selectedSourceId;
+        ? sources.find((s) => s.id === selectedSourceId) || screenSrc
+        : screenSrc || sources.find((s) => s.id === selectedSourceId);
+    const sourceId = chosenSrc?.id || selectedSourceId;
 
     await window.studioAPI?.hudStartRecord({
       mode,
       sourceId,
+      displayId: chosenSrc?.displayId,
+      windowId: chosenSrc?.windowId,
+      windowName: !chosenSrc?.isScreen ? chosenSrc?.name : undefined,
+      bounds:
+        chosenSrc && chosenSrc.screenWidth > 0 && chosenSrc.screenHeight > 0
+          ? {
+              x: chosenSrc.boundsX ?? 0,
+              y: chosenSrc.boundsY ?? 0,
+              width: chosenSrc.screenWidth,
+              height: chosenSrc.screenHeight,
+              scaleFactor: chosenSrc.scaleFactor ?? 2,
+            }
+          : null,
       areaCrop: mode === "area" || mode === "device" ? areaCrop : null,
       cameraEnabled,
       micEnabled,

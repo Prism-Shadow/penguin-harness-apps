@@ -16,6 +16,7 @@ import {
   HudRecordPayload,
   MousePoint,
   StudioConfig,
+  TrackerTargetOptions,
   VideoClipSegment,
   ZoomSegment,
 } from "./types";
@@ -26,6 +27,14 @@ import {
   SPRING_CONFIGS,
   stepSpring,
 } from "./utils/springPhysics";
+import {
+  buildTimelinePlan,
+  CaptureBoundsGeometry,
+  mapOutputTimeToSourceTime,
+  mapSourceTimeToOutputTime,
+  normalizeAndFilterMouseEvents,
+  stepProjectClock,
+} from "./utils/projectClock";
 import {
   CameraSpringState,
   createInitialSpringState,
@@ -55,6 +64,8 @@ const DEFAULT_CONFIG: StudioConfig = {
   showClickRipple: true,
   smoothCursorMove: true,
   motionBlur: true,
+  audioMuted: false,
+  preservePitch: true,
   webcamEnabled: false,
   webcamCorner: "bottom-right",
   webcamShape: "circle",
@@ -63,6 +74,7 @@ const DEFAULT_CONFIG: StudioConfig = {
 };
 
 export default function App() {
+  const isDesktopEnvironment = Boolean(window.studioAPI?.isDesktopApp);
   const [routeHash, setRouteHash] = React.useState<string>(
     () => window.location.hash || "#studio",
   );
@@ -73,14 +85,17 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  if (routeHash.startsWith("#hud")) {
-    return <FloatingHudWindow />;
-  }
-  if (routeHash.startsWith("#area")) {
-    return <AreaSelectorOverlay />;
-  }
-  if (routeHash.startsWith("#mask")) {
-    return <RecordingDimMask />;
+  // Only render standalone desktop Floating HUD / Area / Mask windows when actually inside the Electron desktop runtime
+  if (isDesktopEnvironment) {
+    if (routeHash.startsWith("#hud")) {
+      return <FloatingHudWindow />;
+    }
+    if (routeHash.startsWith("#area")) {
+      return <AreaSelectorOverlay />;
+    }
+    if (routeHash.startsWith("#mask")) {
+      return <RecordingDimMask />;
+    }
   }
 
   return <MainStudioWorkspace />;
@@ -138,14 +153,21 @@ function MainStudioWorkspace() {
   const [recordingSec, setRecordingSec] = React.useState<number>(0);
   const [liveClickCount, setLiveClickCount] = React.useState<number>(0);
 
-  // Export state
+  // Export & Runtime Capabilities state
   const [isExporting, setIsExporting] = React.useState<boolean>(false);
   const [exportProgress, setExportProgress] = React.useState<number>(0);
+  const [workbenchCaps, setWorkbenchCaps] = React.useState<{
+    hasNativeTracker: boolean;
+    desktopAppInstalled: boolean;
+  }>({
+    hasNativeTracker: Boolean(window.studioAPI?.isDesktopApp),
+    desktopAppInstalled: Boolean(window.studioAPI?.isDesktopApp),
+  });
   const [statusBanner, setStatusBanner] = React.useState<string | null>(
     "已加载交互演示工程 — 可直接播放体验弹簧缩放，或点击左上角「新录制」捕获真实屏幕与全局鼠标点击",
   );
 
-  // Refs for Canvas & Media Elements
+  // Refs for Canvas, Audio Graph & Media Elements
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const videoRef = React.useRef<HTMLVideoElement | null>(null);
   const webcamRef = React.useRef<HTMLVideoElement | null>(null);
@@ -154,11 +176,22 @@ function MainStudioWorkspace() {
   const recordedChunksRef = React.useRef<Blob[]>([]);
   const fallbackEventsRef = React.useRef<MousePoint[]>([]);
   const recordStartPerfRef = React.useRef<number>(0);
+  const recordStartEpochMsRef = React.useRef<number>(0);
+  const trackerStartEpochMsRef = React.useRef<number | undefined>(undefined);
+  const nativeTrackerActiveRef = React.useRef<boolean>(false);
+  const captureBoundsRef = React.useRef<CaptureBoundsGeometry | null>(null);
+  const exportAbortControllerRef = React.useRef<AbortController | null>(null);
+  const audioCtxRef = React.useRef<AudioContext | null>(null);
+  const mediaElementSourceRef =
+    React.useRef<MediaElementAudioSourceNode | null>(null);
 
   const springRef = React.useRef<CameraSpringState>(createInitialSpringState());
   const lastLayoutRef = React.useRef<FrameLayoutMetrics | null>(null);
   const currentTimeRef = React.useRef<number>(0);
   currentTimeRef.current = currentTime;
+  const outputClockRef = React.useRef<number>(0);
+  const exportStartPerfRef = React.useRef<number | null>(null);
+  const loopGenerationRef = React.useRef<number>(0);
 
   const updateConfig = React.useCallback((patch: Partial<StudioConfig>) => {
     setConfig((prev) => ({ ...prev, ...patch }));
@@ -189,15 +222,50 @@ function MainStudioWorkspace() {
     }
   }, [updateConfig]);
 
-  // Subscribe to live native mouse events during recording
+  // Subscribe to live native mouse events during recording + probe workbench capabilities + cleanup on unmount
   React.useEffect(() => {
-    if (!window.studioAPI?.onMouseEvent) return;
-    const unsub = window.studioAPI.onMouseEvent((evt) => {
-      if (evt.type === "down") {
-        setLiveClickCount((c) => c + 1);
+    if (!window.studioAPI?.isDesktopApp) {
+      fetch("../api/info")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((info) => {
+          if (info && typeof info === "object") {
+            setWorkbenchCaps({
+              hasNativeTracker: Boolean(info.hasNativeTracker),
+              desktopAppInstalled: Boolean(info.desktopAppInstalled),
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
+    const unsubMouse = window.studioAPI?.onMouseEvent
+      ? window.studioAPI.onMouseEvent((evt) => {
+          if (evt.type === "down") {
+            setLiveClickCount((c) => c + 1);
+          }
+        })
+      : undefined;
+
+    const cleanupTrackerOnUnload = () => {
+      if (nativeTrackerActiveRef.current) {
+        if (window.studioAPI?.stopMouseTracker) {
+          void window.studioAPI.stopMouseTracker().catch(() => {});
+        } else {
+          fetch("../api/tracker/stop", {
+            method: "POST",
+            keepalive: true,
+          }).catch(() => {});
+        }
       }
-    });
-    return unsub;
+    };
+
+    window.addEventListener("beforeunload", cleanupTrackerOnUnload);
+    return () => {
+      unsubMouse?.();
+      window.removeEventListener("beforeunload", cleanupTrackerOnUnload);
+      cleanupTrackerOnUnload();
+      exportAbortControllerRef.current?.abort();
+    };
   }, []);
 
   // Recording timer
@@ -304,52 +372,107 @@ function MainStudioWorkspace() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedSegmentId, handleSplitClipAtPlayhead]);
 
-  // Main 60fps Animation & Spring Physics Render Loop
+  // Main 60fps Animation & Spring Physics Render Loop (Single-chain scheduler + generation guard!)
   React.useEffect(() => {
     let rafId = 0;
+    let tickTimerId = 0;
+    let disposed = false;
     let lastPerf = performance.now();
+    let lastRafWallMs = lastPerf;
 
-    const tick = (now: number) => {
-      const rawDt = Math.min(0.05, (now - lastPerf) / 1000);
+    const gen = loopGenerationRef ? ++loopGenerationRef.current : 1;
+    const isStale = () =>
+      disposed ||
+      (loopGenerationRef ? loopGenerationRef.current !== gen : false);
+
+    const timelinePlan = buildTimelinePlan(
+      clipSegments,
+      trimStart,
+      trimEnd,
+      config.playbackSpeed,
+    );
+
+    // Pure update & render step: never schedules requestAnimationFrame itself!
+    const updateAndRenderFrame = (now: number) => {
+      if (isStale()) return;
+
+      const elapsedSec = (now - lastPerf) / 1000;
+      const rawDt = Math.min(
+        0.05,
+        Math.max(0.004, elapsedSec > 0 ? elapsedSec : 0.016),
+      );
       lastPerf = now;
 
       let nextTime = currentTimeRef.current;
 
-      if (isPlaying && !isRecording && !isExporting) {
-        // Find active split clip segment at current time to apply per-segment speed or skip deleted cuts
-        const currentClip = clipSegments.find(
-          (c) => nextTime >= c.startTime && nextTime < c.endTime,
-        );
+      // Advance unified project clock during both preview playback AND video export!
+      if ((isPlaying || isExporting) && !isRecording) {
+        const vEl = !isDemoMode && videoRef.current ? videoRef.current : null;
 
-        if (currentClip && currentClip.deleted) {
-          // Automatically skip over deleted/cut clip segments!
-          const nextValidClip = clipSegments.find(
-            (c) => c.startTime >= currentClip.endTime && !c.deleted,
-          );
-          nextTime = nextValidClip ? nextValidClip.startTime : trimStart;
-          if (!isDemoMode && videoRef.current) {
-            videoRef.current.currentTime = nextTime;
+        let nextOutTime: number;
+        let looped = false;
+        let ended = false;
+
+        if (
+          isExporting &&
+          exportStartPerfRef?.current !== null &&
+          exportStartPerfRef?.current !== undefined
+        ) {
+          // During export, bind output clock strictly to monotonic wall-clock elapsed time since recorder.start()
+          nextOutTime = Math.max(0, (now - exportStartPerfRef.current) / 1000);
+          if (nextOutTime >= timelinePlan.totalOutputDuration) {
+            nextOutTime = timelinePlan.totalOutputDuration;
+            ended = true;
           }
         } else {
-          const clipSpeed =
-            (currentClip ? currentClip.speed : 1) * config.playbackSpeed;
-          const clampedRate = Math.max(0.25, Math.min(8, clipSpeed));
+          const baseSourceTime =
+            vEl && Number.isFinite(vEl.currentTime) && clipSegments.length <= 1
+              ? vEl.currentTime
+              : nextTime;
+          const stepped = stepProjectClock(
+            timelinePlan,
+            baseSourceTime,
+            rawDt,
+            !isExporting,
+          );
+          nextOutTime = stepped.outputTime;
+          looped = stepped.discontinuity;
+          ended = stepped.ended;
+        }
 
-          if (!isDemoMode && videoRef.current) {
-            videoRef.current.playbackRate = clampedRate;
-            nextTime = videoRef.current.currentTime;
-            if (nextTime >= trimEnd || videoRef.current.ended) {
-              videoRef.current.currentTime = trimStart;
-              nextTime = trimStart;
-              videoRef.current.play().catch(() => {});
-            }
-          } else {
-            nextTime += rawDt * clampedRate;
-            if (nextTime >= trimEnd) {
-              nextTime = trimStart;
+        const prevMapped = mapOutputTimeToSourceTime(
+          timelinePlan,
+          outputClockRef ? outputClockRef.current : 0,
+        );
+        const nextMapped = mapOutputTimeToSourceTime(timelinePlan, nextOutTime);
+        if (outputClockRef) {
+          outputClockRef.current = nextOutTime;
+        }
+        nextTime = nextMapped.sourceTime;
+
+        const sliceChanged =
+          looped || prevMapped.sliceIndex !== nextMapped.sliceIndex;
+
+        if (vEl && !isStale()) {
+          const preservePitch = config.preservePitch ?? true;
+          if ("preservesPitch" in vEl) {
+            (vEl as any).preservesPitch = preservePitch;
+          }
+          if (Math.abs(vEl.playbackRate - nextMapped.effectiveSpeed) > 0.01) {
+            vEl.playbackRate = nextMapped.effectiveSpeed;
+          }
+          if (sliceChanged || Math.abs(vEl.currentTime - nextTime) > 0.12) {
+            try {
+              vEl.currentTime = nextTime;
+            } catch {
+              // ignore
             }
           }
+          if (vEl.paused && !ended) {
+            vEl.play().catch(() => {});
+          }
         }
+
         currentTimeRef.current = nextTime;
         setCurrentTime(nextTime);
       }
@@ -447,7 +570,7 @@ function MainStudioWorkspace() {
       };
 
       const canvas = canvasRef.current;
-      if (canvas) {
+      if (canvas && !isStale()) {
         const ctx = canvas.getContext("2d");
         if (ctx) {
           const vEl = videoRef.current;
@@ -477,12 +600,44 @@ function MainStudioWorkspace() {
           });
         }
       }
+    };
 
-      rafId = requestAnimationFrame(tick);
+    // Single RAF scheduler chain: only schedules the next RAF after the current RAF callback runs
+    const tick = (now: number) => {
+      rafId = 0;
+      if (isStale()) return;
+      lastRafWallMs = now;
+      updateAndRenderFrame(now);
+      if (!isStale()) {
+        rafId = requestAnimationFrame(tick);
+      }
     };
 
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+
+    // Mutually-exclusive background fallback: ONLY steps if RAF is throttled/paused (e.g. hidden window during export)
+    // and NEVER calls requestAnimationFrame(tick)!
+    tickTimerId = window.setInterval(() => {
+      if (isStale()) return;
+      const now = performance.now();
+      const docHidden = typeof document !== "undefined" && document.hidden;
+      if (docHidden || now - lastRafWallMs >= 48) {
+        lastRafWallMs = now;
+        updateAndRenderFrame(now);
+      }
+    }, 20);
+
+    return () => {
+      disposed = true;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (tickTimerId) {
+        clearInterval(tickTimerId);
+        tickTimerId = 0;
+      }
+    };
   }, [
     isPlaying,
     isRecording,
@@ -501,13 +656,28 @@ function MainStudioWorkspace() {
   const handleSeek = React.useCallback(
     (timeSec: number) => {
       const clamped = Math.max(0, Math.min(duration, timeSec));
+      const plan = buildTimelinePlan(
+        clipSegments,
+        trimStart,
+        trimEnd,
+        config.playbackSpeed,
+      );
+      const mapped = mapSourceTimeToOutputTime(plan, clamped);
+      outputClockRef.current = mapped.outputTime;
       currentTimeRef.current = clamped;
       setCurrentTime(clamped);
       if (!isDemoMode && videoRef.current) {
         videoRef.current.currentTime = clamped;
       }
     },
-    [duration, isDemoMode],
+    [
+      clipSegments,
+      config.playbackSpeed,
+      duration,
+      isDemoMode,
+      trimEnd,
+      trimStart,
+    ],
   );
 
   // Toggle Play/Pause
@@ -548,9 +718,32 @@ function MainStudioWorkspace() {
     }
   }, []);
 
+  const handleLaunchDesktopAppFromWorkbench = React.useCallback(async () => {
+    try {
+      const r = await fetch("../api/launch-desktop", { method: "POST" });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok && data.ok) {
+        setStatusBanner(
+          "已在 macOS 桌面唤起独立版 Screen Studio 应用与悬浮录制条！",
+        );
+      } else {
+        setStatusBanner(
+          data.error ||
+            "当前环境未安装独立桌面版，请直接使用左侧「在工作台内直接录制」按钮",
+        );
+      }
+    } catch {
+      setStatusBanner("无法连接工作台后端，请直接使用工作台内建录屏功能");
+    }
+  }, []);
+
   // Start Recording with a specific Electron desktopCapturer source or system fallback
   const startStreamRecording = React.useCallback(
-    async (stream: MediaStream, cropBounds?: AreaCropBounds | null) => {
+    async (
+      stream: MediaStream,
+      cropBounds?: AreaCropBounds | null,
+      targetOpts?: TrackerTargetOptions,
+    ) => {
       setPickerOpen(false);
       setIsPlaying(false);
       setLiveClickCount(0);
@@ -558,19 +751,81 @@ function MainStudioWorkspace() {
       areaCropRef.current = cropBounds || null;
       recordedChunksRef.current = [];
       fallbackEventsRef.current = [];
-      recordStartPerfRef.current = performance.now();
 
-      // Start Native macOS Global Mouse & Click Tracker (Electron IPC or Penguin Workbench Backend)
-      if (window.studioAPI?.startMouseTracker) {
-        await window.studioAPI.startMouseTracker();
-      } else {
-        fetch("../api/tracker/start", { method: "POST" }).catch(() => {});
+      // Start Native macOS Global Mouse & Click Tracker AND await ready handshake BEFORE starting MediaRecorder!
+      let nativeOk = false;
+      let nativeError = "";
+      trackerStartEpochMsRef.current = undefined;
+      captureBoundsRef.current = targetOpts?.bounds
+        ? {
+            mode: targetOpts.mode || "display",
+            x: targetOpts.bounds.x,
+            y: targetOpts.bounds.y,
+            width: targetOpts.bounds.width,
+            height: targetOpts.bounds.height,
+            scaleFactor: targetOpts.bounds.scaleFactor,
+          }
+        : null;
+
+      try {
+        if (window.studioAPI?.startMouseTracker) {
+          const res = await window.studioAPI.startMouseTracker(targetOpts);
+          if (res && res.ok) {
+            nativeOk = true;
+            trackerStartEpochMsRef.current = res.trackerStartEpochMs;
+            if (res.target && res.target.width > 10 && res.target.height > 10) {
+              captureBoundsRef.current = {
+                mode: (res.target.mode as any) || targetOpts?.mode || "display",
+                x: res.target.x,
+                y: res.target.y,
+                width: res.target.width,
+                height: res.target.height,
+                scaleFactor: res.target.scaleFactor,
+              };
+            }
+          } else {
+            nativeError = res?.error || "原生鼠标追踪器未能启动";
+          }
+        } else {
+          const resp = await fetch("../api/tracker/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(targetOpts || {}),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (resp.ok && data.ok) {
+            nativeOk = true;
+            trackerStartEpochMsRef.current = data.trackerStartEpochMs;
+            if (
+              data.target &&
+              data.target.width > 10 &&
+              data.target.height > 10
+            ) {
+              captureBoundsRef.current = {
+                mode: data.target.mode || targetOpts?.mode || "display",
+                x: data.target.x,
+                y: data.target.y,
+                width: data.target.width,
+                height: data.target.height,
+                scaleFactor: data.target.scaleFactor,
+              };
+            }
+          } else {
+            nativeError = data?.error || `HTTP ${resp.status}`;
+          }
+        }
+      } catch (err: any) {
+        nativeError = err?.message || "追踪器请求异常";
       }
 
-      // Also attach window listener as supplemental fallback
+      nativeTrackerActiveRef.current = nativeOk;
+
+      // Also attach window listener as supplemental fallback with epochMs timestamp
       const onWindowPointer = (e: MouseEvent) => {
+        const nowEpoch = Date.now();
         fallbackEventsRef.current.push({
-          t: performance.now() - recordStartPerfRef.current,
+          t: Math.max(0, performance.now() - recordStartPerfRef.current),
+          epochMs: nowEpoch,
           x: Math.max(
             0,
             Math.min(1, e.clientX / Math.max(1, window.innerWidth)),
@@ -579,6 +834,7 @@ function MainStudioWorkspace() {
             0,
             Math.min(1, e.clientY / Math.max(1, window.innerHeight)),
           ),
+          inBounds: true,
           type:
             e.type === "mousedown"
               ? "down"
@@ -591,14 +847,53 @@ function MainStudioWorkspace() {
       window.addEventListener("mousemove", onWindowPointer);
       window.addEventListener("mousedown", onWindowPointer);
 
-      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
-        ? "video/webm;codecs=vp9"
-        : "video/webm";
+      const mimeType = MediaRecorder.isTypeSupported(
+        "video/webm;codecs=vp9,opus",
+      )
+        ? "video/webm;codecs=vp9,opus"
+        : MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+          ? "video/webm;codecs=vp9"
+          : "video/webm";
 
-      const recorder = new MediaRecorder(stream, {
-        mimeType,
-        videoBitsPerSecond: 12_000_000,
-      });
+      let recorder: MediaRecorder;
+      try {
+        recorder = new MediaRecorder(stream, {
+          mimeType,
+          videoBitsPerSecond: 12_000_000,
+        });
+      } catch (err: any) {
+        // Clean up tracker and media tracks if MediaRecorder creation fails!
+        window.removeEventListener("mousemove", onWindowPointer);
+        window.removeEventListener("mousedown", onWindowPointer);
+        stream.getTracks().forEach((t) => t.stop());
+        if (nativeOk) {
+          nativeTrackerActiveRef.current = false;
+          if (window.studioAPI?.stopMouseTracker) {
+            await window.studioAPI.stopMouseTracker().catch(() => {});
+          } else {
+            await fetch("../api/tracker/stop", { method: "POST" }).catch(
+              () => {},
+            );
+          }
+        }
+        setStatusBanner(
+          `启动录制器失败: ${err?.message || "不支持的媒体流格式"}`,
+        );
+        return;
+      }
+
+      // If the user clicks macOS / browser native "Stop Sharing" bar, stop the recorder gracefully
+      const videoTrack = stream.getVideoTracks()[0];
+      const onTrackEnded = () => {
+        if (recorder.state !== "inactive") {
+          try {
+            recorder.stop();
+          } catch {
+            // ignore
+          }
+        }
+      };
+      videoTrack?.addEventListener("ended", onTrackEnded);
 
       recorder.ondataavailable = (evt) => {
         if (evt.data && evt.data.size > 0) {
@@ -607,6 +902,7 @@ function MainStudioWorkspace() {
       };
 
       recorder.onstop = async () => {
+        videoTrack?.removeEventListener("ended", onTrackEnded);
         window.removeEventListener("mousemove", onWindowPointer);
         window.removeEventListener("mousedown", onWindowPointer);
         stream.getTracks().forEach((t) => t.stop());
@@ -616,48 +912,60 @@ function MainStudioWorkspace() {
         }
 
         const totalSec = Math.max(
-          1.5,
+          1.0,
           (performance.now() - recordStartPerfRef.current) / 1000,
         );
-        let capturedEvents: MousePoint[] = fallbackEventsRef.current;
+        let rawTrackerEvents: MousePoint[] = [];
+        let stoppedTrackerEpochMs = trackerStartEpochMsRef.current;
 
-        if (window.studioAPI?.stopMouseTracker) {
-          const trackerRes = await window.studioAPI.stopMouseTracker();
-          if (
-            trackerRes.ok &&
-            trackerRes.events &&
-            trackerRes.events.length > 0
-          ) {
-            capturedEvents = trackerRes.events;
-          }
-        } else {
-          try {
-            const resp = await fetch("../api/tracker/stop", { method: "POST" });
-            if (resp.ok) {
-              const trackerRes = await resp.json();
-              if (
-                trackerRes.ok &&
-                trackerRes.events &&
-                trackerRes.events.length > 0
-              ) {
-                capturedEvents = trackerRes.events;
+        if (nativeTrackerActiveRef.current) {
+          nativeTrackerActiveRef.current = false;
+          if (window.studioAPI?.stopMouseTracker) {
+            const trackerRes = await window.studioAPI
+              .stopMouseTracker()
+              .catch(() => null);
+            if (trackerRes?.ok && Array.isArray(trackerRes.events)) {
+              rawTrackerEvents = trackerRes.events;
+              if (trackerRes.trackerStartEpochMs) {
+                stoppedTrackerEpochMs = trackerRes.trackerStartEpochMs;
               }
             }
-          } catch {
-            // ignore
+          } else {
+            try {
+              const resp = await fetch("../api/tracker/stop", {
+                method: "POST",
+              });
+              if (resp.ok) {
+                const trackerRes = await resp.json();
+                if (trackerRes?.ok && Array.isArray(trackerRes.events)) {
+                  rawTrackerEvents = trackerRes.events;
+                  if (trackerRes.trackerStartEpochMs) {
+                    stoppedTrackerEpochMs = trackerRes.trackerStartEpochMs;
+                  }
+                }
+              }
+            } catch {
+              // ignore
+            }
           }
         }
 
-        // If user recorded an Area or Device crop, remap normalized screen mouse coordinates
-        // into the cropped area's [0..1] coordinate space so Auto-Zoom & cursor match 100%!
-        const activeCrop = areaCropRef.current;
-        if (activeCrop && activeCrop.w > 0.05 && activeCrop.h > 0.05) {
-          capturedEvents = capturedEvents.map((ev) => ({
-            ...ev,
-            x: Math.max(0, Math.min(1, (ev.x - activeCrop.x) / activeCrop.w)),
-            y: Math.max(0, Math.min(1, (ev.y - activeCrop.y) / activeCrop.h)),
-          }));
-        }
+        const usedNativeEvents = nativeOk && rawTrackerEvents.length > 0;
+        const alignedEvents = usedNativeEvents
+          ? normalizeAndFilterMouseEvents({
+              events: rawTrackerEvents,
+              recordStartEpochMs: recordStartEpochMsRef.current,
+              trackerStartEpochMs: stoppedTrackerEpochMs,
+              captureBounds: captureBoundsRef.current,
+              areaCrop: areaCropRef.current,
+            })
+          : normalizeAndFilterMouseEvents({
+              events: fallbackEventsRef.current,
+              recordStartEpochMs: recordStartEpochMsRef.current,
+              trackerStartEpochMs: recordStartEpochMsRef.current,
+              captureBounds: null,
+              areaCrop: areaCropRef.current,
+            });
 
         const blob = new Blob(recordedChunksRef.current, { type: mimeType });
         const url = URL.createObjectURL(blob);
@@ -680,37 +988,50 @@ function MainStudioWorkspace() {
           },
         ]);
         setSelectedClipId(null);
-        setMouseEvents(capturedEvents);
+        setMouseEvents(alignedEvents);
 
-        const autoSegs = generateAutoZoomSegments(capturedEvents, totalSec);
+        const autoSegs = generateAutoZoomSegments(alignedEvents, totalSec);
         setZoomSegments(autoSegs);
         setSelectedSegmentId(autoSegs[0]?.id || null);
 
-        const clickTotal = capturedEvents.filter(
+        const clickTotal = alignedEvents.filter(
           (e) => e.type === "down",
         ).length;
-        const cropLabel = activeCrop
-          ? ` · 区域裁剪 ${activeCrop.pxW}×${activeCrop.pxH}`
+        const cropLabel = areaCropRef.current
+          ? ` · 区域裁剪 ${areaCropRef.current.pxW}×${areaCropRef.current.pxH}`
           : "";
-        setStatusBanner(
-          `录制完成 (${totalSec.toFixed(1)}s${cropLabel}) — 原生追踪到 ${clickTotal} 次鼠标点击，已自动生成 ${autoSegs.length} 个丝滑缩放镜头`,
-        );
 
-        setTimeout(() => {
-          if (videoRef.current) {
-            videoRef.current.src = url;
-            videoRef.current.currentTime = 0;
-            videoRef.current.play().catch(() => {});
-            setIsPlaying(true);
-          }
-        }, 120);
+        if (usedNativeEvents) {
+          setStatusBanner(
+            `录制完成 (${totalSec.toFixed(1)}s${cropLabel}) — 原生追踪到录区内 ${clickTotal} 次鼠标点击，已生成 ${autoSegs.length} 个自动缩放镜头`,
+          );
+        } else if (nativeOk) {
+          setStatusBanner(
+            `录制完成 (${totalSec.toFixed(1)}s${cropLabel}) — 录制期间录区内无点击事件，可点击预览画面手动添加缩放焦点`,
+          );
+        } else {
+          setStatusBanner(
+            `录制完成 (${totalSec.toFixed(1)}s${cropLabel}) — 原生全局追踪未启用 (${nativeError || "已降级为窗口内事件"})，可点击画面手动对焦`,
+          );
+        }
+
+        if (videoRef.current) {
+          videoRef.current.src = url;
+          videoRef.current.currentTime = 0;
+          videoRef.current.play().catch(() => {});
+          setIsPlaying(true);
+        }
       };
 
       mediaRecorderRef.current = recorder;
+      recordStartPerfRef.current = performance.now();
+      recordStartEpochMsRef.current = Date.now();
       recorder.start(200);
       setIsRecording(true);
       setStatusBanner(
-        "正在录制屏幕与全局鼠标轨迹... 在任意软件中点击鼠标都会自动生成缩放关键帧",
+        nativeOk
+          ? "正在录制屏幕与原生全局鼠标轨迹... 在目标录区点击鼠标将自动生成缩放关键帧"
+          : `正在录制屏幕 (原生追踪未就绪: ${nativeError || "已降级为窗口内光标跟踪"})`,
       );
     },
     [videoUrl],
@@ -746,7 +1067,24 @@ function MainStudioWorkspace() {
           }
         }
 
-        await startStreamRecording(videoStream);
+        const targetOpts: TrackerTargetOptions = {
+          mode: source.isScreen ? "display" : "window",
+          displayId: source.displayId,
+          windowId: source.windowId,
+          windowName: !source.isScreen ? source.name : undefined,
+          bounds:
+            source.screenWidth > 0 && source.screenHeight > 0
+              ? {
+                  x: source.boundsX ?? 0,
+                  y: source.boundsY ?? 0,
+                  width: source.screenWidth,
+                  height: source.screenHeight,
+                  scaleFactor: source.scaleFactor ?? 2,
+                }
+              : null,
+        };
+
+        await startStreamRecording(videoStream, null, targetOpts);
       } catch (err: any) {
         setSourceError(
           err?.message || "无法启动指定源录制，请尝试调用系统屏幕选择器",
@@ -762,7 +1100,7 @@ function MainStudioWorkspace() {
         video: { frameRate: 60 },
         audio: micEnabled,
       });
-      await startStreamRecording(displayStream);
+      await startStreamRecording(displayStream, null, { mode: "display" });
     } catch (err: any) {
       setSourceError(err?.message || "已取消屏幕录制选择");
     }
@@ -775,6 +1113,13 @@ function MainStudioWorkspace() {
       mediaRecorderRef.current.state !== "inactive"
     ) {
       mediaRecorderRef.current.stop();
+    } else if (nativeTrackerActiveRef.current) {
+      nativeTrackerActiveRef.current = false;
+      if (window.studioAPI?.stopMouseTracker) {
+        void window.studioAPI.stopMouseTracker().catch(() => {});
+      } else {
+        fetch("../api/tracker/stop", { method: "POST" }).catch(() => {});
+      }
     }
   }, []);
 
@@ -791,15 +1136,45 @@ function MainStudioWorkspace() {
             await handleToggleWebcamDevice();
           }
 
-          // Resolve sourceId if not provided
+          // Resolve sourceId and geometry if not provided
           let targetSourceId = payload.sourceId;
-          if (!targetSourceId && window.studioAPI?.getSources) {
+          let matchedSource: DesktopSource | undefined;
+          if (window.studioAPI?.getSources) {
             const list = await window.studioAPI.getSources();
             if (Array.isArray(list) && list.length > 0) {
-              const firstScreen = list.find((s) => s.isScreen) || list[0];
-              targetSourceId = firstScreen.id;
+              matchedSource =
+                list.find((s) => s.id === targetSourceId) ||
+                list.find((s) => s.isScreen) ||
+                list[0];
+              if (!targetSourceId && matchedSource) {
+                targetSourceId = matchedSource.id;
+              }
             }
           }
+
+          const targetOpts: TrackerTargetOptions = {
+            mode: payload.mode,
+            displayId: payload.displayId ?? matchedSource?.displayId,
+            windowId: payload.windowId ?? matchedSource?.windowId,
+            windowName:
+              payload.windowName ??
+              (matchedSource && !matchedSource.isScreen
+                ? matchedSource.name
+                : undefined),
+            bounds:
+              payload.bounds ||
+              (matchedSource &&
+              matchedSource.screenWidth > 0 &&
+              matchedSource.screenHeight > 0
+                ? {
+                    x: matchedSource.boundsX ?? 0,
+                    y: matchedSource.boundsY ?? 0,
+                    width: matchedSource.screenWidth,
+                    height: matchedSource.screenHeight,
+                    scaleFactor: matchedSource.scaleFactor ?? 2,
+                  }
+                : null),
+          };
 
           if (targetSourceId) {
             const videoStream = await navigator.mediaDevices.getUserMedia({
@@ -829,13 +1204,21 @@ function MainStudioWorkspace() {
               }
             }
 
-            await startStreamRecording(videoStream, payload.areaCrop || null);
+            await startStreamRecording(
+              videoStream,
+              payload.areaCrop || null,
+              targetOpts,
+            );
           } else {
             const displayStream = await navigator.mediaDevices.getDisplayMedia({
               video: { frameRate: 60 },
               audio: payload.micEnabled,
             });
-            await startStreamRecording(displayStream, payload.areaCrop || null);
+            await startStreamRecording(
+              displayStream,
+              payload.areaCrop || null,
+              targetOpts,
+            );
           }
         } catch (err: any) {
           setStatusBanner(
@@ -1062,76 +1445,315 @@ function MainStudioWorkspace() {
     setStatusBanner("已恢复内置交互演示工程");
   }, []);
 
-  // High-definition Composited Video Export
+  const handleCancelExport = React.useCallback(() => {
+    exportAbortControllerRef.current?.abort();
+  }, []);
+
+  // High-definition Composited Video + Audio Export (with full TimelinePlan, deleted segment skipping, per-segment speed & real seek waiting)
   const handleExportVideo = React.useCallback(async () => {
     const canvas = canvasRef.current;
     if (!canvas || isExporting) return;
+
+    const plan = buildTimelinePlan(
+      clipSegments,
+      trimStart,
+      trimEnd,
+      config.playbackSpeed,
+    );
+    if (plan.slices.length === 0 || plan.totalOutputDuration <= 0.05) {
+      setStatusBanner(
+        "导出失败：所有片段均已被标记跳过或有效时长为 0，请至少保留一段有效画面",
+      );
+      return;
+    }
+
+    const abortController = new AbortController();
+    exportAbortControllerRef.current = abortController;
 
     setIsExporting(true);
     setExportProgress(0);
     setIsPlaying(false);
 
-    const stream = canvas.captureStream(60);
-    const preferMp4 = MediaRecorder.isTypeSupported("video/mp4;codecs=avc1");
-    const mimeType = preferMp4
-      ? "video/mp4;codecs=avc1"
-      : MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
-        ? "video/webm;codecs=vp9"
-        : "video/webm";
-    const ext = preferMp4 ? "mp4" : "webm";
+    const canvasStream = canvas.captureStream(60);
+    const combinedTracks: MediaStreamTrack[] = [
+      ...canvasStream.getVideoTracks(),
+    ];
 
-    const chunks: Blob[] = [];
-    const recorder = new MediaRecorder(stream, {
-      mimeType,
-      videoBitsPerSecond: 16_000_000,
-    });
+    // Set up Web Audio API routing so exported video includes synchronized audio!
+    let exportDest: MediaStreamAudioDestinationNode | null = null;
+    let demoClickOscTimer: number | null = null;
 
-    recorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) chunks.push(e.data);
-    };
+    if (!config.audioMuted) {
+      try {
+        const AudioCtx =
+          window.AudioContext || (window as any).webkitAudioContext;
+        if (AudioCtx) {
+          if (!audioCtxRef.current || audioCtxRef.current.state === "closed") {
+            audioCtxRef.current = new AudioCtx();
+          }
+          const actx = audioCtxRef.current;
+          if (actx.state === "suspended") {
+            await actx.resume().catch(() => {});
+          }
+          exportDest = actx.createMediaStreamDestination();
 
-    const exportSpan = Math.max(0.5, trimEnd - trimStart);
-    handleSeek(trimStart);
-    springRef.current = createInitialSpringState();
+          if (!isDemoMode && videoRef.current) {
+            if (!mediaElementSourceRef.current) {
+              mediaElementSourceRef.current = actx.createMediaElementSource(
+                videoRef.current,
+              );
+              mediaElementSourceRef.current.connect(actx.destination);
+            }
+            mediaElementSourceRef.current.connect(exportDest);
+          } else if (isDemoMode) {
+            // Subtle click sound synthesis in Demo Mode so even built-in demo export has a real audible audio track
+            const osc = actx.createOscillator();
+            const gain = actx.createGain();
+            osc.type = "sine";
+            osc.frequency.value = 440;
+            gain.gain.value = 0.0001; // near-silent carrier to keep Opus/AAC encoder active
+            osc.connect(gain);
+            gain.connect(exportDest);
+            osc.start();
+            abortController.signal.addEventListener("abort", () => {
+              try {
+                osc.stop();
+                osc.disconnect();
+              } catch {
+                // ignore
+              }
+            });
+          }
 
-    await new Promise((r) => setTimeout(r, 120));
-    recorder.start(100);
-    setIsPlaying(true);
-    if (!isDemoMode && videoRef.current) {
-      videoRef.current.currentTime = trimStart;
-      videoRef.current.play().catch(() => {});
+          const audioTrack = exportDest.stream.getAudioTracks()[0];
+          if (audioTrack) {
+            combinedTracks.push(audioTrack);
+          }
+        }
+      } catch {
+        // Fallback: try videoEl.captureStream() audio tracks if Web Audio routing fails
+        if (
+          !isDemoMode &&
+          videoRef.current &&
+          (videoRef.current as any).captureStream
+        ) {
+          try {
+            const vStream: MediaStream = (
+              videoRef.current as any
+            ).captureStream();
+            vStream.getAudioTracks().forEach((t) => combinedTracks.push(t));
+          } catch {
+            // ignore
+          }
+        }
+      }
     }
 
-    const startWall = performance.now();
-    const expectedMs = (exportSpan / config.playbackSpeed) * 1000;
+    const combinedStream = new MediaStream(combinedTracks);
+    const preferMp4 =
+      MediaRecorder.isTypeSupported("video/mp4;codecs=avc1,mp4a.40.2") ||
+      MediaRecorder.isTypeSupported("video/mp4;codecs=avc1");
+    const mimeType = preferMp4
+      ? MediaRecorder.isTypeSupported("video/mp4;codecs=avc1,mp4a.40.2")
+        ? "video/mp4;codecs=avc1,mp4a.40.2"
+        : "video/mp4;codecs=avc1"
+      : MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
+        ? "video/webm;codecs=vp9,opus"
+        : MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+          ? "video/webm;codecs=vp9"
+          : "video/webm";
+    const ext = preferMp4 ? "mp4" : "webm";
 
-    const checkInterval = window.setInterval(async () => {
-      const elapsed = performance.now() - startWall;
-      const pct = Math.min(99, Math.round((elapsed / expectedMs) * 100));
-      setExportProgress(pct);
-
-      if (elapsed >= expectedMs) {
-        clearInterval(checkInterval);
-        recorder.stop();
+    // Helper to wait for accurate video seek & decoded frame readiness (with timeout & error handling)
+    const seekVideoAndWait = async (
+      vEl: HTMLVideoElement,
+      targetSec: number,
+    ) => {
+      if (
+        Math.abs(vEl.currentTime - targetSec) < 0.015 &&
+        vEl.readyState >= 2
+      ) {
+        return;
       }
-    }, 80);
+      await new Promise<void>((resolve, reject) => {
+        let settled = false;
+        const timer = window.setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve();
+        }, 1200);
 
-    recorder.onstop = async () => {
+        const onSeeked = () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve();
+        };
+        const onError = () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(new Error("视频解码或定位失败"));
+        };
+        const cleanup = () => {
+          clearTimeout(timer);
+          vEl.removeEventListener("seeked", onSeeked);
+          vEl.removeEventListener("error", onError);
+        };
+
+        vEl.addEventListener("seeked", onSeeked, { once: true });
+        vEl.addEventListener("error", onError, { once: true });
+        try {
+          vEl.currentTime = targetSec;
+        } catch (err) {
+          cleanup();
+          reject(err);
+        }
+      });
+    };
+
+    let checkInterval: number | null = null;
+    const cleanupExportResources = () => {
+      exportStartPerfRef.current = null;
+      if (checkInterval !== null) {
+        clearInterval(checkInterval);
+        checkInterval = null;
+      }
+      if (demoClickOscTimer !== null) {
+        clearInterval(demoClickOscTimer);
+        demoClickOscTimer = null;
+      }
+      if (exportDest && mediaElementSourceRef.current) {
+        try {
+          mediaElementSourceRef.current.disconnect(exportDest);
+        } catch {
+          // ignore
+        }
+      }
+      canvasStream.getTracks().forEach((t) => t.stop());
+      exportDest?.stream.getTracks().forEach((t) => t.stop());
+      if (!isDemoMode && videoRef.current) {
+        videoRef.current.pause();
+      }
+      setIsPlaying(false);
       setIsExporting(false);
+    };
+
+    try {
+      // Position to first retained slice's sourceStart and await decoded frame
+      const firstSlice = plan.slices[0];
+      outputClockRef.current = 0;
+      currentTimeRef.current = firstSlice.sourceStart;
+      setCurrentTime(firstSlice.sourceStart);
+      springRef.current = createInitialSpringState();
+
+      if (!isDemoMode && videoRef.current) {
+        videoRef.current.pause();
+        const preservePitch = config.preservePitch ?? true;
+        if ("preservesPitch" in videoRef.current) {
+          (videoRef.current as any).preservesPitch = preservePitch;
+        }
+        videoRef.current.playbackRate = firstSlice.effectiveSpeed;
+        await seekVideoAndWait(videoRef.current, firstSlice.sourceStart);
+      }
+
+      if (abortController.signal.aborted) {
+        cleanupExportResources();
+        setStatusBanner("已取消视频导出");
+        return;
+      }
+
+      const chunks: Blob[] = [];
+      const recorder = new MediaRecorder(combinedStream, {
+        mimeType,
+        videoBitsPerSecond: 16_000_000,
+        audioBitsPerSecond: 192_000,
+      });
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
+      };
+
+      const exportPromise = new Promise<Blob | null>((resolve, reject) => {
+        recorder.onerror = () =>
+          reject(new Error("MediaRecorder 编码导出异常"));
+        recorder.onstop = () => {
+          if (abortController.signal.aborted) {
+            resolve(null);
+          } else {
+            resolve(new Blob(chunks, { type: mimeType }));
+          }
+        };
+      });
+
+      abortController.signal.addEventListener("abort", () => {
+        if (recorder.state !== "inactive") {
+          try {
+            recorder.stop();
+          } catch {
+            // ignore
+          }
+        }
+      });
+
+      const startWall = performance.now();
+      exportStartPerfRef.current = startWall;
+      recorder.start(100);
+      setIsPlaying(true);
+
+      if (!isDemoMode && videoRef.current) {
+        await videoRef.current.play().catch(() => {});
+      }
+
+      const expectedOutputMs = plan.totalOutputDuration * 1000;
+
+      checkInterval = window.setInterval(() => {
+        if (abortController.signal.aborted) {
+          if (checkInterval !== null) clearInterval(checkInterval);
+          return;
+        }
+        const elapsedMs = performance.now() - startWall;
+        const pct = Math.min(
+          99,
+          Math.round((elapsedMs / Math.max(100, expectedOutputMs)) * 100),
+        );
+        setExportProgress(pct);
+
+        if (elapsedMs >= expectedOutputMs) {
+          if (checkInterval !== null) {
+            clearInterval(checkInterval);
+            checkInterval = null;
+          }
+          if (recorder.state !== "inactive") {
+            recorder.stop();
+          }
+        }
+      }, 40);
+
+      const finalBlob = await exportPromise;
+      cleanupExportResources();
+
+      if (!finalBlob || abortController.signal.aborted) {
+        setStatusBanner("已取消视频导出");
+        return;
+      }
+
       setExportProgress(100);
-      const blob = new Blob(chunks, { type: mimeType });
 
       if (window.studioAPI?.saveVideo) {
-        const ab = await blob.arrayBuffer();
+        const ab = await finalBlob.arrayBuffer();
         const res = await window.studioAPI.saveVideo(ab, ext);
         if (!res.canceled && res.filePath) {
-          setStatusBanner(`视频已成功导出至: ${res.filePath}`);
+          setStatusBanner(
+            `视频已成功导出 (${plan.totalOutputDuration.toFixed(1)}s) 至: ${res.filePath}`,
+          );
         } else {
           setStatusBanner("已取消导出保存");
         }
       } else {
         try {
-          const ab = await blob.arrayBuffer();
+          const ab = await finalBlob.arrayBuffer();
           const resp = await fetch(`../api/export?ext=${ext}`, {
             method: "POST",
             headers: { "Content-Type": "application/octet-stream" },
@@ -1146,27 +1768,97 @@ function MainStudioWorkspace() {
               document.body.appendChild(a);
               a.click();
               a.remove();
-              setStatusBanner(`视频已导出保存 (${data.fileName})`);
+              setStatusBanner(
+                `视频已导出保存 (${data.fileName} · 时长 ${plan.totalOutputDuration.toFixed(1)}s)`,
+              );
               return;
             }
           }
         } catch {
           // fallback to object URL
         }
+        const objUrl = URL.createObjectURL(finalBlob);
         const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
+        a.href = objUrl;
         a.download = `ScreenStudio-Export.${ext}`;
         a.click();
-        setStatusBanner("视频已合成并开始下载");
+        setTimeout(() => URL.revokeObjectURL(objUrl), 10_000);
+        setStatusBanner(
+          `视频已合成并开始下载 (时长 ${plan.totalOutputDuration.toFixed(1)}s)`,
+        );
       }
-    };
+    } catch (err: any) {
+      cleanupExportResources();
+      setStatusBanner(`导出中断: ${err?.message || "发生未知错误"}`);
+    }
   }, [
+    clipSegments,
+    config.audioMuted,
     config.playbackSpeed,
-    handleSeek,
+    config.preservePitch,
     isDemoMode,
     isExporting,
     trimEnd,
     trimStart,
+  ]);
+
+  // Expose programmatic test bridge for automated E2E verification of synthetic fixtures
+  React.useEffect(() => {
+    (window as any).__screenStudioTest = {
+      loadSyntheticProject: async (params: {
+        videoUrl?: string;
+        isDemoMode?: boolean;
+        duration: number;
+        clipSegments: VideoClipSegment[];
+        zoomSegments: ZoomSegment[];
+        mouseEvents: MousePoint[];
+        config?: Partial<StudioConfig>;
+      }) => {
+        setIsPlaying(false);
+        if (params.config) {
+          setConfig((prev) => ({ ...prev, ...params.config }));
+        }
+        setDuration(params.duration);
+        setTrimStart(0);
+        setTrimEnd(params.duration);
+        setCurrentTime(0);
+        currentTimeRef.current = 0;
+        outputClockRef.current = 0;
+        setClipSegments(params.clipSegments);
+        setZoomSegments(params.zoomSegments);
+        setMouseEvents(params.mouseEvents);
+        if (params.videoUrl && videoRef.current) {
+          setVideoUrl(params.videoUrl);
+          setIsDemoMode(false);
+          videoRef.current.src = params.videoUrl;
+          await new Promise<void>((resolve, reject) => {
+            if (!videoRef.current) return resolve();
+            videoRef.current.onloadeddata = () => resolve();
+            videoRef.current.onerror = () =>
+              reject(new Error("Failed to load synthetic video"));
+          });
+        } else {
+          setIsDemoMode(Boolean(params.isDemoMode ?? true));
+        }
+      },
+      triggerExport: () => handleExportVideo(),
+      cancelExport: () => handleCancelExport(),
+      getState: () => ({
+        isExporting,
+        exportProgress,
+        currentTime: currentTimeRef.current,
+        scale: springRef.current.scale,
+        focusX: springRef.current.focusX,
+        focusY: springRef.current.focusY,
+        statusBanner,
+      }),
+    };
+  }, [
+    exportProgress,
+    handleCancelExport,
+    handleExportVideo,
+    isExporting,
+    statusBanner,
   ]);
 
   return (
@@ -1190,7 +1882,11 @@ function MainStudioWorkspace() {
               <div className="text-xs font-bold tracking-tight text-white flex items-center gap-1.5">
                 Screen Studio
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-medium">
-                  macOS Native Tracker
+                  {window.studioAPI?.isDesktopApp
+                    ? "macOS Desktop + Floating HUD"
+                    : workbenchCaps.hasNativeTracker
+                      ? "Workbench + Native Tracker"
+                      : "Web Workbench Mode"}
                 </span>
               </div>
             </div>
@@ -1212,8 +1908,20 @@ function MainStudioWorkspace() {
                 <Video className="w-3.5 h-3.5" />
                 {window.studioAPI?.isDesktopApp
                   ? "桌面悬浮录制条 (Display / Window / Area / Device)"
-                  : "在当前标签页直接录制 (连动原生鼠标追踪)"}
+                  : workbenchCaps.hasNativeTracker
+                    ? "在工作台内直接录制 (连动 macOS 原生鼠标追踪)"
+                    : "在工作台内录制屏幕 (浏览器标准录制)"}
               </button>
+              {!window.studioAPI?.isDesktopApp &&
+                workbenchCaps.desktopAppInstalled && (
+                  <button
+                    onClick={handleLaunchDesktopAppFromWorkbench}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#1d2230] hover:bg-[#262d3f] border border-indigo-500/40 text-indigo-300 text-xs font-medium transition"
+                    title="唤起本机已安装的独立桌面版 Screen Studio 应用（支持桌面悬浮录制条与区域框选）"
+                  >
+                    打开独立桌面版 (含悬浮条)
+                  </button>
+                )}
             </div>
           ) : (
             <button
@@ -1257,23 +1965,32 @@ function MainStudioWorkspace() {
 
         {/* Right Export Action */}
         <div className="flex items-center gap-2.5 app-no-drag">
-          <button
-            onClick={handleExportVideo}
-            disabled={isExporting || isRecording}
-            className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold shadow transition"
-          >
-            {isExporting ? (
-              <>
+          {isExporting ? (
+            <div className="flex items-center gap-2">
+              <button
+                disabled
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600/70 text-white text-xs font-semibold shadow"
+              >
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 正在渲染导出 ({exportProgress}%)
-              </>
-            ) : (
-              <>
-                <Download className="w-3.5 h-3.5" />
-                导出高清视频
-              </>
-            )}
-          </button>
+              </button>
+              <button
+                onClick={handleCancelExport}
+                className="px-2.5 py-1.5 rounded-lg bg-rose-600/25 hover:bg-rose-600/40 border border-rose-500/40 text-rose-200 text-xs font-medium transition"
+              >
+                取消导出
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={handleExportVideo}
+              disabled={isRecording}
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold shadow transition"
+            >
+              <Download className="w-3.5 h-3.5" />
+              导出高清视频
+            </button>
+          )}
         </div>
       </header>
 
