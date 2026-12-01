@@ -132,21 +132,236 @@ const dataRoots = (host: WorkbenchHost): string[] => {
 };
 
 /**
- * True when the agent whose hooks dir holds the guard package has not
- * disabled hooks. The harness skips every hook package when
- * `hooks.enabled === false` in the agent's system config, so the guard would
- * silently never load — the launch must refuse instead.
+ * Launch-time verification that the guard would actually load. Must agree
+ * with the harness: the host parses `<agent_state>/system_config.yaml` with
+ * a real YAML parser and skips every hook package only when
+ * `hooks.enabled === false` (strict boolean), and a missing config makes
+ * the host's `loadAgentState` throw — no session can be created at all.
+ * So this precheck never guesses and never passes on failure: a config it
+ * cannot read is a refusal (fail closed), and the disabled check is the
+ * same strict `enabled === false` the host applies — a quoted "false" or
+ * any other type keeps hooks enabled, exactly like the host. The decision
+ * depends only on the top-level `hooks` section, so that section is
+ * extracted and parsed alone; the rest of the document (long prompts,
+ * multi-line quoted tool descriptions) is never touched. A hooks section
+ * that cannot be parsed is a refusal, never a pass — and a globally
+ * corrupted config fails the host's own config load, so a launch cannot
+ * produce a guard-less session through a hole here.
  */
-const guardEnabled = async (guardDir: string): Promise<boolean> => {
+const guardEnabled = async (guardDir: string | undefined): Promise<string | null> => {
+  if (!guardDir)
+    return "cannot locate the installed spawn guard package for the captain agent; refusing to launch without verifying the guard would load";
+  // <agent_state>/hooks/<package> -> <agent_state>/system_config.yaml
+  const configPath = path.join(guardDir, "..", "..", "system_config.yaml");
+  let raw: string;
   try {
-    // <agent_state>/hooks/<package> -> <agent_state>/system_config.yaml
-    const configPath = path.join(guardDir, "..", "..", "system_config.yaml");
-    const raw = await fs.readFile(configPath, "utf8");
-    return !/^hooks:\s*$(?:\n[ \t]+[^\n]*)*\n[ \t]+enabled:\s*false/m.test(raw);
+    raw = await fs.readFile(configPath, "utf8");
   } catch {
-    return true;
+    return "cannot read the captain agent's system_config.yaml; refusing to launch without verifying the guard would load";
   }
+  const section = hooksSectionOf(raw);
+  if (section === null) return null; // no top-level hooks key: hooks enabled, as the host decides
+  let doc: unknown;
+  try {
+    doc = miniYamlBlockAt(section.split(/\r?\n/), 0, -1).value;
+  } catch {
+    return "cannot parse the captain agent's system_config.yaml; refusing to launch without verifying the guard would load";
+  }
+  const hooks =
+    doc !== null &&
+    typeof doc === "object" &&
+    !Array.isArray(doc) &&
+    typeof (doc as Record<string, unknown>).hooks === "object" &&
+    (doc as Record<string, unknown>).hooks !== null &&
+    !Array.isArray((doc as Record<string, unknown>).hooks)
+      ? ((doc as Record<string, unknown>).hooks as Record<string, unknown>)
+      : null;
+  if (hooks && hooks.enabled === false)
+    return "the captain agent has hooks disabled (hooks.enabled=false); the spawn guard could never load, refusing to launch";
+  return null;
 };
+
+/**
+ * Extracts the top-level `hooks` section of an agent config, or null when
+ * the first document has no such key. Only lines at column 0 start or end
+ * a section — block scalar bodies are indented by YAML rules, so a
+ * column-0 `hooks:` can never be scalar content (the trapdoor the round-5
+ * regex precheck fell for). Everything after a second `---` document
+ * marker is ignored, matching a first-document YAML parse.
+ */
+const hooksSectionOf = (raw: string): string | null => {
+  const lines = raw.split(/\r?\n/);
+  const start = lines.findIndex((l) => /^hooks[ \t]*:(|$|[ {[])/.test(l));
+  if (start < 0) return null;
+  let docMarkers = 0;
+  const section: string[] = [];
+  for (let i = start; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^---([ \t]|$)/.test(line)) {
+      docMarkers += 1;
+      if (docMarkers >= 2) break;
+      if (i !== start) break; // first document ended before hooks
+      continue;
+    }
+    if (i > start && line.length > 0 && !line.startsWith(" ") && !line.startsWith("\t") && !line.startsWith("#"))
+      break; // next top-level key
+    section.push(line);
+  }
+  return section.join("\n");
+};
+
+/**
+ * Minimal YAML-subset reader for the one decision above: whether the
+ * agent's config disables hooks. It runs ONLY on the extracted top-level
+ * `hooks` section (see hooksSectionOf) — never on the whole document — so
+ * the rest of the config (long prompts, multi-line quoted tool
+ * descriptions) cannot trip it. The host reads the same file with the
+ * `yaml` package, so this reproduces the shapes that decision depends on:
+ * block mappings nested to any depth, flow collections
+ * (`hooks: {enabled: false}` on ONE line — the case a regex precheck
+ * misjudged), quoted and plain scalars, comments, and block scalars (their
+ * bodies are skipped, so an `enabled: false` inside a literal block never
+ * counts). Type rules match YAML: only a bare `false` is boolean false.
+ * Anything outside this subset throws — the caller refuses to launch,
+ * mirroring the harness where an unparseable config fails loadAgentState
+ * and no session can be created.
+ */
+const miniYamlScalar = (text: string): unknown => {
+  const v = text.trim();
+  if (v === "" || v === "~" || v === "null") return null;
+  if (v === "true") return true;
+  if (v === "false") return false;
+  if (/^-?\d+(\.\d+)?$/.test(v)) return Number(v);
+  if (
+    (v.startsWith('"') && v.endsWith('"') && v.length >= 2) ||
+    (v.startsWith("'") && v.endsWith("'") && v.length >= 2)
+  )
+    return v.slice(1, -1);
+  if (v.startsWith("{") && v.endsWith("}")) {
+    const body = v.slice(1, -1);
+    const out: Record<string, unknown> = {};
+    for (const part of splitFlow(body)) {
+      const i = part.indexOf(":");
+      if (i < 0) throw new Error(`unsupported flow mapping entry: ${part}`);
+      out[miniYamlScalar(part.slice(0, i)) as string] = miniYamlScalar(
+        part.slice(i + 1),
+      );
+    }
+    return out;
+  }
+  if (v.startsWith("[") && v.endsWith("]")) {
+    const body = v.slice(1, -1);
+    return body.trim() === "" ? [] : splitFlow(body).map(miniYamlScalar);
+  }
+  return v;
+};
+
+const splitFlow = (body: string): string[] => {
+  const parts: string[] = [];
+  let depth = 0;
+  let quote: string | null = null;
+  let cur = "";
+  for (const ch of body) {
+    if (quote) {
+      cur += ch;
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      cur += ch;
+      continue;
+    }
+    if (ch === "{" || ch === "[") depth += 1;
+    if (ch === "}" || ch === "]") depth -= 1;
+    if (ch === "," && depth === 0) {
+      parts.push(cur);
+      cur = "";
+      continue;
+    }
+    cur += ch;
+  }
+  if (cur.trim() !== "" || parts.length > 0) parts.push(cur);
+  return parts;
+};
+
+/** Strips a trailing `# comment` that is not inside quotes. */
+const miniYamlLine = (line: string): string => {
+  let quote: string | null = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "#" && (i === 0 || /[ \t]/.test(line[i - 1])))
+      return line.slice(0, i);
+  }
+  return line;
+};
+
+const miniYamlBlockAt = (
+  lines: string[],
+  start: number,
+  parentIndent: number,
+): { value: unknown; next: number } => {
+  let i = start;
+  while (i < lines.length && miniYamlLine(lines[i]).trim() === "") i += 1;
+  if (i >= lines.length) return { value: null, next: i };
+  const first = miniYamlLine(lines[i]);
+  const indent = first.match(/^[ \t]*/)![0].length;
+  if (/^\t/.test(first)) throw new Error("tabs are not valid YAML indentation");
+  if (indent <= parentIndent) return { value: null, next: i };
+  const map: Record<string, unknown> = {};
+  while (i < lines.length) {
+    const cur = miniYamlLine(lines[i]);
+    if (cur.trim() === "") {
+      i += 1;
+      continue;
+    }
+    const ci = cur.match(/^[ \t]*/)![0].length;
+    if (ci < indent) break;
+    if (ci > indent) throw new Error(`unsupported nesting: ${cur.trim()}`);
+    const m = cur.match(/^(?:"([^"]+)"|'([^']+)'|[^:#]+?)\s*:(.*)$/);
+    if (!m) throw new Error(`unsupported line: ${cur.trim()}`);
+    const key = (m[1] ?? m[2] ?? m[0].slice(0, m[0].indexOf(":"))).trim();
+    const rest = m[3].trim();
+    if (rest === "") {
+      const sub = miniYamlBlockAt(lines, i + 1, indent);
+      map[key] = sub.value;
+      i = sub.next;
+      continue;
+    }
+    if (/^[|>][-+\d]*$/.test(rest)) {
+      // Block scalar: its body never carries structure for this decision.
+      i += 1;
+      while (i < lines.length) {
+        const body = lines[i];
+        if (body.trim() === "") {
+          i += 1;
+          continue;
+        }
+        if (body.match(/^[ \t]*/)![0].length > indent) {
+          i += 1;
+          continue;
+        }
+        break;
+      }
+      map[key] = "<block scalar>";
+      continue;
+    }
+    map[key] = miniYamlScalar(rest);
+    i += 1;
+  }
+  return { value: map, next: i };
+};
+
+const miniYamlDocument = (raw: string): unknown =>
+  miniYamlBlockAt(raw.split(/\r?\n/), 0, -1).value;
 
 /**
  * builtin tool names of one agent, read from the project's agent state on
@@ -1281,14 +1496,8 @@ export default {
                   );
                   if (permissionError)
                     return json({ error: permissionError }, 400);
-                  if (!(await guardEnabled(installed[captainAgentId])))
-                    return json(
-                      {
-                        error:
-                          "the captain agent has hooks disabled (hooks.enabled=false); the spawn guard could never load, refusing to launch",
-                      },
-                      400,
-                    );
+                  const guardError = await guardEnabled(installed[captainAgentId]);
+                  if (guardError) return json({ error: guardError }, 400);
                   // Enlist the run: write the per-session state file the
                   // guard script reads. The captain session now exists and
                   // its first input (the launch brief) has not been sent, so

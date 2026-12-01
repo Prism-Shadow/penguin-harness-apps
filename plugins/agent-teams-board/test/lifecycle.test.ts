@@ -882,4 +882,203 @@ describe("the agent teams board lifecycle", () => {
     // The rejected write did not take the board down; later writes landed.
     expect(h.setStateCalls()).toBeGreaterThanOrEqual(2);
   });
+
+  it("guard precheck agrees with the host's yaml-based hooks.enabled decision", async () => {
+    // The host decides "hooks enabled?" with the `yaml` package and treats
+    // ONLY a strict boolean `false` as disabled. Every launch below asserts
+    // the plugin's precheck reaches the same verdict.
+    const cases: Array<{
+      /** yaml injected right after `version: 1` (block style) */
+      block: string;
+      /** allowed to launch (guard considered loadable) */
+      enabled: boolean;
+    }> = [
+      { block: "hooks:\n  enabled: false", enabled: false },
+      // single-line flow mapping: the round-5 regex misjudged this one
+      { block: "hooks: {enabled: false}", enabled: false },
+      { block: 'hooks: {"enabled": false}', enabled: false },
+      { block: "hooks:\n  enabled: true", enabled: true },
+      { block: "hooks:\n  enabled: 'false'", enabled: true }, // string, not boolean
+      { block: 'hooks:\n  enabled: "false"', enabled: true },
+      { block: "hooks:", enabled: true }, // key present, value null
+      { block: "hooks:\n  other: false", enabled: true },
+      // `enabled: false` inside a block scalar body is data, not config
+      {
+        block: "system_prompt: |\n  hooks:\n    enabled: false",
+        enabled: true,
+      },
+      { block: "", enabled: true },
+    ];
+    for (const c of cases) {
+      const h = openHost();
+      await h.useDiskAgents({
+        "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+        "review-bot": ["read_file"],
+      });
+      const agentState = path.join(
+        h.diskAgentsDir()!,
+        "default_project",
+        "agents",
+        "captain-agent",
+        "agent_state",
+      );
+      const cfg = path.join(agentState, "system_config.yaml");
+      await fs.writeFile(
+        cfg,
+        (await fs.readFile(cfg, "utf8")).replace(
+          /^version: 1$/m,
+          `version: 1\n${c.block}`,
+        ),
+      );
+      // Keep the materialized HOME mirror in sync (the resolver's fallback).
+      const mirror = path.join(
+        process.env.PENGUIN_HOME!,
+        ".penguin",
+        "data",
+        "default_project",
+        "agents",
+        "captain-agent",
+        "agent_state",
+        "system_config.yaml",
+      );
+      await fs.writeFile(mirror, await fs.readFile(cfg, "utf8"));
+
+      const call = open(h.host);
+      const res = await launch(call, "review-bot");
+      if (c.enabled) {
+        expect(res.status, c.block).toBe(202);
+      } else {
+        expect(res.status, c.block).toBe(400);
+        expect((res.body as any).error, c.block).toContain("hooks disabled");
+        expect(h.runs, c.block).toHaveLength(0);
+      }
+    }
+
+    // Fail closed on an unreadable config: the launch refuses.
+    const h = openHost();
+    await h.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file"],
+    });
+    const agentState = path.join(
+      h.diskAgentsDir()!,
+      "default_project",
+      "agents",
+      "captain-agent",
+      "agent_state",
+    );
+    await fs.rm(path.join(agentState, "system_config.yaml"));
+    const mirror = path.join(
+      process.env.PENGUIN_HOME!,
+      ".penguin",
+      "data",
+      "default_project",
+      "agents",
+      "captain-agent",
+      "agent_state",
+      "system_config.yaml",
+    );
+    await fs.rm(mirror).catch(() => undefined);
+    const call = open(h.host);
+    const res = await launch(call, "review-bot");
+    // Fail closed: with the config gone the launch cannot verify anything.
+    // The permission precheck (reading the same file) refuses first; the
+    // guard precheck's own "cannot read" branch is defense in depth behind
+    // it. Either way nothing is dispatched.
+    expect(res.status).toBe(400);
+    expect((res.body as any).error).toContain("refusing to launch");
+    expect(h.runs).toHaveLength(0);
+  });
+
+  it("denies a violating run_subagent through the host's real hook execution chain", async () => {
+    // Round-6 item 2: drive the guard through the harness's own hook
+    // machinery — listInstalledHooks (the exact loader assembleContext uses)
+    // -> scriptPreToolUseHook (spawns guard.cjs as a child process with the
+    // real stdin protocol) -> runPreToolUseHooks (first verdict wins) —
+    // mirroring run() at penguin-core 13651: a deny must surface as a hook
+    // verdict that denies the tool call (no child session would be created),
+    // and a correct spawn must yield NO verdict so the normal approval
+    // callback runs.
+    const { listInstalledHooks, runPreToolUseHooks, scriptPreToolUseHook } =
+      (await import(
+        /* @vite-ignore */ "/usr/local/lib/node_modules/@prismshadow/penguin-cli/node_modules/@prismshadow/penguin-core/dist/index.js"
+      )) as unknown as {
+        listInstalledHooks: (
+          root: string,
+          projectId: string,
+          agentId: string,
+        ) => Promise<Array<{ name: string; dir: string; pre_tool_use: Array<{ command: string; timeout?: number }> }>>;
+        runPreToolUseHooks: (
+          hooks: Array<{ name: string; run: (i: unknown) => Promise<unknown> }>,
+          input: Record<string, unknown>,
+        ) => Promise<{ decision: string | null; name?: string; reason?: string; events: unknown[] }>;
+        scriptPreToolUseHook: (
+          name: string,
+          dir: string,
+          command: string,
+          opts: { timeoutS: number },
+        ) => { name: string; run: (i: unknown) => Promise<unknown> };
+      };
+
+    const h = openHost();
+    await h.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file"],
+    });
+    h.setStatus(CAPTAIN, "running");
+    const call = open(h.host);
+    await launch(call, "review-bot");
+
+    const root = h.diskAgentsDir()!;
+    const captainSessionId = (
+      (await call("GET", "/teams")).body.teams.at(-1) as any
+    ).captainSessionId;
+    const hooked = await listInstalledHooks(root, "default_project", "captain-agent");
+    expect(hooked).toHaveLength(1);
+    expect(hooked[0].name).toBe("agent-teams-board-spawn-guard");
+
+    // The loader's own command objects drive scriptPreToolUseHook exactly as
+    // the host does (commands are path-safe relative names).
+    const chain = hooked[0].pre_tool_use.map((cmd) =>
+      scriptPreToolUseHook(hooked[0].name, hooked[0].dir, cmd.command, {
+        timeoutS: cmd.timeout ?? 5,
+      }),
+    );
+    const verdict = async (args: Record<string, unknown>) =>
+      runPreToolUseHooks(chain, {
+        sessionId: captainSessionId,
+        toolName: "run_subagent",
+        toolCallId: "call-real-chain",
+        argumentsJson: JSON.stringify(args),
+      });
+
+    // Violating (wrong agent): deny verdict with the hook's reason —
+    // penguin-core maps this to a rejected tool call; executeOne (and with
+    // it the child session creation) is never reached.
+    const denied = await verdict({ agent_id: "default_agent", prompt: "x" });
+    expect(denied.decision).toBe("deny");
+    expect(denied.reason).toContain("review-bot");
+
+    // Violating (omitted agent_id): deny as well.
+    const deniedOmitted = await verdict({ prompt: "x" });
+    expect(deniedOmitted.decision).toBe("deny");
+
+    // Correct spawn: no verdict — the host proceeds to its approve callback,
+    // i.e. the normal approval flow stays in charge.
+    const passed = await verdict({
+      agent_id: "review-bot",
+      prompt: "TASK-ID: t1\nROLE: analyst\nSUBJECT: ok",
+    });
+    // The host keeps its approve callback (decision null). runPreToolUseHooks
+    // skips a silent script result entirely — no hook event is recorded, so
+    // the trace shows a plain approval, not a hook override.
+    expect(passed.decision).toBe(null);
+    expect(passed.events).toHaveLength(0);
+
+    // The plugin board itself was never affected: the run is still live and
+    // no audit failure was recorded (the hook denied before execution).
+    const team = ((await call("GET", "/teams")).body.teams.at(-1) as any);
+    expect(team.phase).toBe("running");
+    expect(team.feed.some((f: any) => f.kind === "spawn_audit")).toBe(false);
+  });
 });

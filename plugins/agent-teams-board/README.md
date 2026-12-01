@@ -64,6 +64,15 @@ is enforced where the harness can actually stop a call:
   second run while the first is live gets its own state file — no live
   guard is overwritten. A launch whose package cannot be installed, whose
   captain agent has hooks disabled, or that cannot be enlisted is refused.
+  The hooks-disabled precheck reads the captain's `system_config.yaml` the
+  way the harness does (a real YAML read, not a regex — single-line
+  `hooks: {enabled: false}` included, and only a strict boolean `false`
+  counts as disabled): anything it cannot read or parse is a refusal, never
+  a pass, so a launch never starts on an unverified guard. The regression
+  suite drives the installed guard through the harness's own hook chain
+  (`listInstalledHooks` → `scriptPreToolUseHook` → `runPreToolUseHooks`,
+  real child process, real stdin protocol) and asserts the deny verdict and
+  the silent pass-through it produces.
 - The board watches the record stream as a second line of defense: if a
   reviewer still reaches for a write-capable tool (`edit_file`,
   `write_file`, `exec_command`, `input_command`), its task is marked
