@@ -968,7 +968,10 @@ describe("the agent teams board lifecycle", () => {
       "captain-agent",
       "agent_state",
     );
-    await fs.rm(path.join(agentState, "system_config.yaml"));
+    await fs.rm(path.join(agentState, "system_config.yaml"), {
+      recursive: true,
+      force: true,
+    });
     const mirror = path.join(
       process.env.PENGUIN_HOME!,
       ".penguin",
@@ -979,7 +982,9 @@ describe("the agent teams board lifecycle", () => {
       "agent_state",
       "system_config.yaml",
     );
-    await fs.rm(mirror).catch(() => undefined);
+    await fs
+      .rm(mirror, { recursive: true, force: true })
+      .catch(() => undefined);
     const call = open(h.host);
     const res = await launch(call, "review-bot");
     // Fail closed: with the config gone the launch cannot verify anything.
