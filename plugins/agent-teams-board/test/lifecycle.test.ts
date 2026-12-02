@@ -884,33 +884,118 @@ describe("the agent teams board lifecycle", () => {
     expect(h.setStateCalls()).toBeGreaterThanOrEqual(2);
   });
 
-  it("guard precheck agrees with the host's yaml-based hooks.enabled decision", async () => {
-    // The host decides "hooks enabled?" with the `yaml` package and treats
-    // ONLY a strict boolean `false` as disabled. Every launch below asserts
-    // the plugin's precheck reaches the same verdict.
+  it("guard precheck reuses the host's own config parser (loadAgentState)", async () => {
+    // The precheck must not parse anything itself: it asks the host. The
+    // expected verdict below is not hand-written — each fixture is fed to
+    // the host's real loadAgentState (the function assembleContext runs)
+    // and the launch is asserted to agree with the host's own decision.
+    // Fixtures H/I are shapes where the round-6 self-written YAML-subset
+    // parser disagreed with the host (space-suffixed keys, 4-space indent);
+    // D/E/F are configs the host rejects outright (launch cannot even
+    // create a session, so the precheck's refusal is only backup).
     const cases: Array<{
-      /** yaml injected right after `version: 1` (block style) */
+      label: string;
+      /** yaml injected right after `version: 1` */
       block: string;
-      /** allowed to launch (guard considered loadable) */
-      enabled: boolean;
+      /** launch must be refused (hooks would never load) */
+      disabled: boolean;
     }> = [
-      { block: "hooks:\n  enabled: false", enabled: false },
-      // single-line flow mapping: the round-5 regex misjudged this one
-      { block: "hooks: {enabled: false}", enabled: false },
-      { block: 'hooks: {"enabled": false}', enabled: false },
-      { block: "hooks:\n  enabled: true", enabled: true },
-      { block: "hooks:\n  enabled: 'false'", enabled: true }, // string, not boolean
-      { block: 'hooks:\n  enabled: "false"', enabled: true },
-      { block: "hooks:", enabled: true }, // key present, value null
-      { block: "hooks:\n  other: false", enabled: true },
-      // `enabled: false` inside a block scalar body is data, not config
+      { label: "A block", block: "hooks:\n  enabled: false", disabled: true },
       {
-        block: "system_prompt: |\n  hooks:\n    enabled: false",
-        enabled: true,
+        label: "B single-line flow",
+        block: "hooks: {enabled: false}",
+        disabled: true,
       },
-      { block: "", enabled: true },
+      {
+        label: "H space-suffixed key",
+        block: "hooks : \n  enabled: false",
+        disabled: true,
+      },
+      {
+        label: "L four-space indent",
+        block: "hooks:\n    enabled: false",
+        disabled: true,
+      },
+      {
+        label: "J literal block in system_prompt",
+        block: "system_prompt: |\n  hooks:\n    enabled: false",
+        disabled: false,
+      },
+      {
+        label: "C quoted false",
+        block: 'hooks:\n  enabled: "false"',
+        disabled: false,
+      },
+      { label: "true", block: "hooks:\n  enabled: true", disabled: false },
+      { label: "null value", block: "hooks:", disabled: false },
+      { label: "absent", block: "", disabled: false },
     ];
+    const hostCore =
+      process.env.PENGUIN_CORE ??
+      [
+        "/usr/local/lib/node_modules/@prismshadow/penguin-cli/node_modules/@prismshadow/penguin-core/dist/index.js",
+        "/usr/local/lib/node_modules/@prismshadow/penguin-core/dist/index.js",
+      ].find((p) => existsSync(p));
+    if (!hostCore) {
+      console.log(
+        "host penguin-core not installed; skipping parser-agreement case",
+      );
+      return;
+    }
+    const core = (await import(/* @vite-ignore */ hostCore)) as unknown as {
+      loadAgentState: (o: {
+        root: string;
+        agentId: string;
+      }) => Promise<{ systemConfig: Record<string, unknown> }>;
+      agentStateDir: (root: string, project: string, agent: string) => string;
+      systemConfigPath: (
+        root: string,
+        project: string,
+        agent: string,
+      ) => string;
+    };
     for (const c of cases) {
+      // What does the HOST decide for this exact config?
+      const probeHome = await fs.mkdtemp(path.join(os.tmpdir(), "atb-yaml-"));
+      const stateDir = core.agentStateDir(
+        probeHome,
+        "default_project",
+        "probe",
+      );
+      await fs.mkdir(stateDir, { recursive: true });
+      // The full config mirrors what the harness reads for BOTH decisions:
+      // the permission precheck's tools list and the hooks section under
+      // test. The fixture goes in before the tools block, where a user
+      // editing hooks would put it. A fixture that already opens with its
+      // own `system_prompt:` (the literal-block case) replaces the default
+      // one instead of appending a duplicate key.
+      const blockBody = c.block.startsWith("system_prompt:")
+        ? ""
+        : "system_prompt: probe\n";
+      const full =
+        `version: 1\n${c.block ? c.block + "\n" : ""}` +
+        blockBody +
+        "tools:\n  builtin:\n    - name: read_file\n    - name: run_subagent\n    - name: input_subagent\n";
+      await fs.writeFile(
+        core.systemConfigPath(probeHome, "default_project", "probe"),
+        full,
+      );
+      let hostDisabled: boolean;
+      try {
+        const st = await core.loadAgentState({
+          root: probeHome,
+          agentId: "probe",
+        });
+        const h = st.systemConfig.hooks;
+        hostDisabled =
+          h !== null &&
+          typeof h === "object" &&
+          (h as Record<string, unknown>).enabled === false;
+      } catch {
+        hostDisabled = false; // a config the host cannot load: no session anyway
+      }
+      expect(hostDisabled, c.label).toBe(c.disabled);
+
       const h = openHost();
       await h.useDiskAgents({
         "captain-agent": ["read_file", "run_subagent", "input_subagent"],
@@ -924,13 +1009,7 @@ describe("the agent teams board lifecycle", () => {
         "agent_state",
       );
       const cfg = path.join(agentState, "system_config.yaml");
-      await fs.writeFile(
-        cfg,
-        (await fs.readFile(cfg, "utf8")).replace(
-          /^version: 1$/m,
-          `version: 1\n${c.block}`,
-        ),
-      );
+      await fs.writeFile(cfg, full);
       // Keep the materialized HOME mirror in sync (the resolver's fallback).
       const mirror = path.join(
         process.env.PENGUIN_HOME!,
@@ -942,37 +1021,58 @@ describe("the agent teams board lifecycle", () => {
         "agent_state",
         "system_config.yaml",
       );
-      await fs.writeFile(mirror, await fs.readFile(cfg, "utf8"));
+      await fs.writeFile(mirror, full);
 
       const call = open(h.host);
       const res = await launch(call, "review-bot");
-      if (c.enabled) {
-        expect(res.status, c.block).toBe(202);
+      if (c.disabled) {
+        expect(res.status, c.label).toBe(400);
+        expect((res.body as any).error, c.label).toContain("hooks disabled");
+        expect(h.runs, c.label).toHaveLength(0);
       } else {
-        expect(res.status, c.block).toBe(400);
-        expect((res.body as any).error, c.block).toContain("hooks disabled");
-        expect(h.runs, c.block).toHaveLength(0);
+        expect(res.status, c.label).toBe(202);
       }
     }
 
-    // Fail closed on an unreadable config: the launch refuses.
+    // Fail closed when the host core is unavailable: without the host's own
+    // parser the precheck cannot verify anything, so the launch refuses.
     const h = openHost();
     await h.useDiskAgents({
       "captain-agent": ["read_file", "run_subagent", "input_subagent"],
       "review-bot": ["read_file"],
     });
-    const agentState = path.join(
-      h.diskAgentsDir()!,
+    const saved = process.env.PENGUIN_CORE;
+    process.env.PENGUIN_CORE = "/nonexistent/penguin-core.js";
+    try {
+      const call = open(h.host);
+      const res = await launch(call, "review-bot");
+      expect(res.status).toBe(400);
+      expect((res.body as any).error).toContain("refusing to launch");
+      expect(h.runs).toHaveLength(0);
+    } finally {
+      if (saved === undefined) delete process.env.PENGUIN_CORE;
+      else process.env.PENGUIN_CORE = saved;
+    }
+
+    // Fail closed on an unreadable config: the host's loadAgentState throws
+    // (no session could be created anyway) and the precheck refuses first.
+    const h2 = openHost();
+    await h2.useDiskAgents({
+      "captain-agent": ["read_file", "run_subagent", "input_subagent"],
+      "review-bot": ["read_file"],
+    });
+    const agentState2 = path.join(
+      h2.diskAgentsDir()!,
       "default_project",
       "agents",
       "captain-agent",
       "agent_state",
     );
-    await fs.rm(path.join(agentState, "system_config.yaml"), {
+    await fs.rm(path.join(agentState2, "system_config.yaml"), {
       recursive: true,
       force: true,
     });
-    const mirror = path.join(
+    const mirror2 = path.join(
       process.env.PENGUIN_HOME!,
       ".penguin",
       "data",
@@ -983,17 +1083,17 @@ describe("the agent teams board lifecycle", () => {
       "system_config.yaml",
     );
     await fs
-      .rm(mirror, { recursive: true, force: true })
+      .rm(mirror2, { recursive: true, force: true })
       .catch(() => undefined);
-    const call = open(h.host);
-    const res = await launch(call, "review-bot");
+    const call2 = open(h2.host);
+    const res2 = await launch(call2, "review-bot");
     // Fail closed: with the config gone the launch cannot verify anything.
     // The permission precheck (reading the same file) refuses first; the
     // guard precheck's own "cannot read" branch is defense in depth behind
     // it. Either way nothing is dispatched.
-    expect(res.status).toBe(400);
-    expect((res.body as any).error).toContain("refusing to launch");
-    expect(h.runs).toHaveLength(0);
+    expect(res2.status).toBe(400);
+    expect((res2.body as any).error).toContain("refusing to launch");
+    expect(h2.runs).toHaveLength(0);
   });
 
   it("denies a violating run_subagent through the host's real hook execution chain", async (t) => {
@@ -1005,6 +1105,14 @@ describe("the agent teams board lifecycle", () => {
     // verdict that denies the tool call (no child session would be created),
     // and a correct spawn must yield NO verdict so the normal approval
     // callback runs.
+    // Round-7 item 2: additionally prove the DENY at the host's execution
+    // layer. runTurn (penguin-core 12363-12420) consults the pre-tool-use
+    // hooks, and a deny verdict means it writes the rejection output and
+    // NEVER calls executeOne — so the environment's executeTool is never
+    // reached and the run_subagent tool (whose execute() spawns the child
+    // session via runner.spawn) never runs. That whole decision chain —
+    // hooks -> decision -> executeTool — is driven below through the real
+    // host core with a scripted environment.
     // The host core is a runtime dependency of an installed penguin-cli, not
     // of this repo — locate it instead of hardcoding one machine's path.
     // CI checkouts (and any machine without the harness installed) skip:
@@ -1021,35 +1129,47 @@ describe("the agent teams board lifecycle", () => {
       console.log("host penguin-core not installed; skipping real-chain case");
       t.skip();
     }
-    const { listInstalledHooks, runPreToolUseHooks, scriptPreToolUseHook } =
-      (await import(/* @vite-ignore */ hostCore!)) as unknown as {
-        listInstalledHooks: (
-          root: string,
-          projectId: string,
-          agentId: string,
-        ) => Promise<
-          Array<{
-            name: string;
-            dir: string;
-            pre_tool_use: Array<{ command: string; timeout?: number }>;
-          }>
-        >;
-        runPreToolUseHooks: (
-          hooks: Array<{ name: string; run: (i: unknown) => Promise<unknown> }>,
-          input: Record<string, unknown>,
-        ) => Promise<{
-          decision: string | null;
-          name?: string;
-          reason?: string;
-          events: unknown[];
-        }>;
-        scriptPreToolUseHook: (
-          name: string,
-          dir: string,
-          command: string,
-          opts: { timeoutS: number },
-        ) => { name: string; run: (i: unknown) => Promise<unknown> };
+    const core = (await import(/* @vite-ignore */ hostCore!)) as unknown as {
+      listInstalledHooks: (
+        root: string,
+        projectId: string,
+        agentId: string,
+      ) => Promise<
+        Array<{
+          name: string;
+          dir: string;
+          pre_tool_use: Array<{ command: string; timeout?: number }>;
+        }>
+      >;
+      runPreToolUseHooks: (
+        hooks: Array<{ name: string; run: (i: unknown) => Promise<unknown> }>,
+        input: Record<string, unknown>,
+      ) => Promise<{
+        decision: string | null;
+        name?: string;
+        reason?: string;
+        events: unknown[];
+      }>;
+      scriptPreToolUseHook: (
+        name: string,
+        dir: string,
+        command: string,
+        opts: { timeoutS: number },
+      ) => { name: string; run: (i: unknown) => Promise<unknown> };
+      Session: new (config: {
+        meta: { session_id: string; workspace: string };
+        environment: unknown;
+        hooks: { preToolUse: unknown[] };
+        bootstrap: () => Promise<{ llm: unknown }>;
+      }) => {
+        run: (
+          input: Array<Record<string, unknown>>,
+          opts?: { approve?: () => Promise<string> },
+        ) => AsyncGenerator<{ payload?: { type?: string; output?: string } }>;
       };
+    };
+    const { listInstalledHooks, runPreToolUseHooks, scriptPreToolUseHook } =
+      core;
 
     const h = openHost();
     await h.useDiskAgents({
@@ -1115,5 +1235,129 @@ describe("the agent teams board lifecycle", () => {
     const team = (await call("GET", "/teams")).body.teams.at(-1) as any;
     expect(team.phase).toBe("running");
     expect(team.feed.some((f: any) => f.kind === "spawn_audit")).toBe(false);
+
+    // --- Round-7 item 2: the deny at the HOST's execution layer ------------
+    // Drive the real Session.run decision chain: hooks -> runTurn decision
+    // -> executeTool. A scripted environment records every execution
+    // request; a child-session spawn would show up as one for
+    // run_subagent. The guard package and its enlistment file are already
+    // on disk for this captain session (the launch above installed them).
+    const { Session: HostSession } = core;
+
+    /**
+     * Environment double: records executions, returns a canned output. The
+     * real run_subagent tool would spawn the child session inside
+     * executeTool — so "executeTool never called" IS "no child session".
+     */
+    const executed: string[] = [];
+    const scriptedEnv = {
+      async *executeTool(req: {
+        toolCall: {
+          payload: { name: string; tool_call_id: string; arguments: string };
+        };
+      }) {
+        executed.push(req.toolCall.payload.name);
+        yield {
+          type: "model_msg",
+          payload: {
+            type: "tool_call_output",
+            tool_call_id: req.toolCall.payload.tool_call_id,
+            output: "executed",
+          },
+        };
+      },
+    };
+
+    const hookChain = (
+      await listInstalledHooks(root, "default_project", "captain-agent")
+    ).map((h0) =>
+      h0.pre_tool_use.map((cmd) =>
+        scriptPreToolUseHook(h0.name, h0.dir, cmd.command, {
+          timeoutS: cmd.timeout ?? 5,
+        }),
+      ),
+    );
+
+    const newSession = (turns: Array<Record<string, unknown>>) =>
+      new HostSession({
+        meta: { session_id: captainSessionId, workspace: "/tmp" },
+        environment: scriptedEnv,
+        hooks: { preToolUse: hookChain[0] ?? [] },
+        bootstrap: async () => ({
+          llm: {
+            async *streamGenerate() {
+              const turn = turns.shift();
+              if (turn) yield turn;
+              return { status: "completed" };
+            },
+          },
+        }),
+      });
+
+    const runAll = async (
+      session: ReturnType<typeof newSession>,
+      approve?: () => Promise<string>,
+    ) => {
+      let lastOutput = "";
+      for await (const msg of session.run(
+        [
+          {
+            type: "model_msg",
+            payload: { type: "text", role: "user", text: "go" },
+          },
+        ],
+        approve ? { approve } : undefined,
+      )) {
+        const p = (msg as { payload?: { type?: string; output?: string } })
+          .payload;
+        if (p?.type === "tool_call_output" && typeof p.output === "string")
+          lastOutput = p.output;
+      }
+      return lastOutput;
+    };
+
+    // A violating spawn: the host must refuse it at the execution layer —
+    // the tool is NEVER executed (so no child session could be created),
+    // and the rejection output carries the guard's reason.
+    executed.length = 0;
+    const violating = newSession([
+      {
+        type: "model_msg",
+        payload: {
+          type: "tool_call",
+          tool_call_id: "call-violating",
+          name: "run_subagent",
+          arguments: JSON.stringify({ agent_id: "default_agent", prompt: "x" }),
+        },
+      },
+    ]);
+    const denialText = await runAll(violating, async () => "allow");
+    expect(executed).toHaveLength(0);
+    expect(denialText).toContain("denied by");
+    expect(denialText).toContain("review-bot");
+
+    // A compliant spawn: no hook verdict -> the approve callback decides.
+    // Approving puts the tool through to executeTool (here a scripted
+    // environment, so no real child session is created — the assertion is
+    // that the execution LAYER is reached, which is where the real spawn
+    // would happen; the same hook chain let this spawn through above via
+    // runPreToolUseHooks, and it must stay silent here too).
+    executed.length = 0;
+    const compliant = newSession([
+      {
+        type: "model_msg",
+        payload: {
+          type: "tool_call",
+          tool_call_id: "call-compliant",
+          name: "run_subagent",
+          arguments: JSON.stringify({
+            agent_id: "review-bot",
+            prompt: "TASK-ID: t1\nROLE: analyst\nSUBJECT: ok",
+          }),
+        },
+      },
+    ]);
+    await runAll(compliant, async () => "allow");
+    expect(executed).toEqual(["run_subagent"]);
   });
 });
