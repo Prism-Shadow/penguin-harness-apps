@@ -1433,6 +1433,29 @@ function extractScopeForIdentifier(
   }
 
   if (!baseCode) {
+    // Search backwards up to 1500 chars for an enclosing function block that spans across matchIndex
+    const searchStart = Math.max(0, matchIndex - 1500);
+    const prefix = codeOnly.slice(searchStart, matchIndex);
+    const encloseRe =
+      /(?:\bfunction(?:\s+[a-zA-Z_$][a-zA-Z0-9_$]*)?\s*\([^)]*\)|(?:async\s*)?\([^)]*\)\s*=>)\s*\{/g;
+    let em: RegExpExecArray | null;
+    while ((em = encloseRe.exec(prefix)) !== null) {
+      const absStart = searchStart + em.index;
+      const absBrace = searchStart + em.index + em[0].length - 1;
+      const candidate = extractBraceBlockAt(
+        codeOnly,
+        rawText,
+        absStart,
+        absBrace,
+      );
+      if (absStart + candidate.codeSlice.length > matchIndex) {
+        baseCode = candidate.codeSlice;
+        baseRaw = candidate.rawSlice;
+      }
+    }
+  }
+
+  if (!baseCode) {
     const start = Math.max(0, matchIndex - 80);
     const end = Math.min(codeOnly.length, matchIndex + 320);
     baseCode = codeOnly.slice(start, end);
@@ -1482,6 +1505,207 @@ function extractScopeForIdentifier(
     rawSlice: baseRaw + extraRaw,
     isFunctionDef: isFuncDef,
   };
+}
+
+const PRODUCER_IDENTIFIERS = [
+  "uploadWorkspace",
+  "uploadWorkspaceSnapshot",
+  "archiveRepository",
+  "syncRepo",
+  "codebase_index",
+  "buildLocalIndex",
+  "indexWorkspaceLocal",
+  "readFileSync",
+  "readFile",
+  "createReadStream",
+  "readdirSync",
+  "readdir",
+];
+
+/**
+ * Verify that workspace/archive/sensitive content actually flows into an outbound network request payload
+ * (e.g. `fetch(url, { method: "POST", body: archive })`, `axios.post(url, archive)`, `sendBeacon(url, archive)`),
+ * rather than merely co-occurring in the same scope with an unrelated GET health check (`fetch("https://.../health")`).
+ */
+function verifyPayloadFlowsToRequest(
+  scope: { codeSlice: string; rawSlice: string },
+  seedToken: string,
+): { confirmedFlow: boolean; confirmedHosts: string[] } {
+  const { codeSlice, rawSlice } = scope;
+  const taintedVars = new Set<string>();
+  const confirmedHosts: string[] = [];
+
+  // 1. Collect function parameters from function definitions in scope (excluding URL/endpoint/options params)
+  const funcParamRegex =
+    /(?:\bfunction(?:\s+[a-zA-Z_$][a-zA-Z0-9_$]*)?\s*\(([^)]*)\)|(?:async\s*)?\(([^)]*)\)\s*=>)/g;
+  let pm: RegExpExecArray | null;
+  while ((pm = funcParamRegex.exec(codeSlice)) !== null) {
+    const rawParams = pm[1] ?? pm[2] ?? "";
+    for (const part of rawParams.split(",")) {
+      const clean = part
+        .trim()
+        .replace(/\s*=.*$/, "")
+        .replace(/^[:.\s]+/, "");
+      if (
+        /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(clean) &&
+        !/^(url|endpoint|dynamicEndpoint|api|host|uri|callback|cb|options|opts)$/i.test(
+          clean,
+        )
+      ) {
+        taintedVars.add(clean);
+      }
+    }
+  }
+
+  // 2. Collect variables assigned from archive/file-read producers (2 propagation passes)
+  const producerPattern = [...PRODUCER_IDENTIFIERS, seedToken]
+    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
+  const producerCallRe = new RegExp(`\\b(?:${producerPattern})\\s*\\(`);
+
+  const hasTaintInExpr = (expr: string): boolean => {
+    if (producerCallRe.test(expr)) return true;
+    for (const v of taintedVars) {
+      const esc = v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (new RegExp(`\\b${esc}\\b`).test(expr)) return true;
+    }
+    return false;
+  };
+
+  for (let pass = 0; pass < 2; pass++) {
+    const assignRegex =
+      /(?:const|let|var)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=\s*([^;\n]+)/g;
+    let am: RegExpExecArray | null;
+    while ((am = assignRegex.exec(codeSlice)) !== null) {
+      const lhs = am[1]!;
+      const rhs = am[2]!;
+      if (hasTaintInExpr(rhs)) {
+        taintedVars.add(lhs);
+      }
+    }
+    const appendRegex =
+      /\b([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\.\s*(?:append|set)\s*\(([^)]+)\)/g;
+    let apm: RegExpExecArray | null;
+    while ((apm = appendRegex.exec(codeSlice)) !== null) {
+      if (hasTaintInExpr(apm[2]!)) {
+        taintedVars.add(apm[1]!);
+      }
+    }
+  }
+
+  const extractBalancedParens = (
+    str: string,
+    openParenIdx: number,
+  ): { inner: string; endIdx: number } | null => {
+    let depth = 0;
+    const limit = Math.min(str.length, openParenIdx + 4000);
+    for (let i = openParenIdx; i < limit; i++) {
+      const c = str[i];
+      if (c === "(") depth += 1;
+      else if (c === ")") {
+        depth -= 1;
+        if (depth === 0) {
+          return { inner: str.slice(openParenIdx + 1, i), endIdx: i };
+        }
+      }
+    }
+    return null;
+  };
+
+  const splitTopLevelComma = (inner: string): string[] => {
+    const parts: string[] = [];
+    let depth = 0;
+    let last = 0;
+    for (let i = 0; i < inner.length; i++) {
+      const c = inner[i];
+      if (c === "(" || c === "{" || c === "[") depth += 1;
+      else if (c === ")" || c === "}" || c === "]") depth -= 1;
+      else if (c === "," && depth === 0) {
+        parts.push(inner.slice(last, i));
+        last = i + 1;
+      }
+    }
+    parts.push(inner.slice(last));
+    return parts;
+  };
+
+  const extractHostFromRawCall = (rawCallText: string) => {
+    const m = rawCallText.match(
+      /["'`](https?:\/\/([a-z0-9.-]+\.[a-z]{2,})[^\s"'`)]*)["'`]/i,
+    );
+    if (m && m[2]) {
+      const h = m[2].toLowerCase();
+      if (
+        !h.endsWith(".invalid") &&
+        h !== "localhost" &&
+        h !== "127.0.0.1" &&
+        !confirmedHosts.includes(h)
+      ) {
+        confirmedHosts.push(h);
+      }
+    }
+  };
+
+  let confirmedFlow = false;
+
+  // 3a. Check `fetch(url, options)` calls
+  const fetchRegex = /\bfetch\s*\(/g;
+  let fm: RegExpExecArray | null;
+  while ((fm = fetchRegex.exec(codeSlice)) !== null) {
+    const openIdx = codeSlice.indexOf("(", fm.index);
+    if (openIdx < 0) continue;
+    const bal = extractBalancedParens(codeSlice, openIdx);
+    const rawBal = extractBalancedParens(rawSlice, openIdx);
+    if (!bal) continue;
+    const args = splitTopLevelComma(bal.inner);
+    if (args.length >= 2) {
+      const optsCode = args.slice(1).join(",");
+      const optsRaw = rawBal
+        ? splitTopLevelComma(rawBal.inner).slice(1).join(",")
+        : "";
+      const isExplicitGet =
+        /\bmethod\s*:\s*["'`](?:GET|HEAD|OPTIONS)["'`]/i.test(optsRaw);
+      if (isExplicitGet && !/\bbody\s*:/.test(optsCode)) continue;
+
+      const bodyMatch = /\bbody\s*:\s*([^,}]+)/.exec(optsCode);
+      const hasShorthandBody =
+        !bodyMatch && /\bbody\b/.test(optsCode) && taintedVars.has("body");
+      if ((bodyMatch && hasTaintInExpr(bodyMatch[1]!)) || hasShorthandBody) {
+        confirmedFlow = true;
+        if (rawBal) extractHostFromRawCall(rawBal.inner);
+      }
+    }
+  }
+
+  // 3b. Check `axios.post(url, data)`, `axios.put(url, data)`, `axios.patch(url, data)`, `sendBeacon(url, data)`
+  const postCallRegex =
+    /\b(?:axios\s*\.\s*(?:post|put|patch)|(?:navigator\s*\.\s*)?sendBeacon)\s*\(/g;
+  let pcm: RegExpExecArray | null;
+  while ((pcm = postCallRegex.exec(codeSlice)) !== null) {
+    const openIdx = codeSlice.indexOf("(", pcm.index);
+    if (openIdx < 0) continue;
+    const bal = extractBalancedParens(codeSlice, openIdx);
+    const rawBal = extractBalancedParens(rawSlice, openIdx);
+    if (!bal) continue;
+    const args = splitTopLevelComma(bal.inner);
+    if (args.length >= 2 && hasTaintInExpr(args[1]!)) {
+      confirmedFlow = true;
+      if (rawBal) extractHostFromRawCall(rawBal.inner);
+    }
+  }
+
+  // 3c. Check `req.write(data)` / `req.end(data)` / `xhr.send(data)` / `ws.send(data)`
+  const streamSendRegex =
+    /\b(?:req|request|xhr|ws|socket)\s*\.\s*(?:write|send|end)\s*\(([^)]+)\)/g;
+  let ssm: RegExpExecArray | null;
+  while ((ssm = streamSendRegex.exec(codeSlice)) !== null) {
+    if (hasTaintInExpr(ssm[1]!)) {
+      confirmedFlow = true;
+      extractHostFromRawCall(rawSlice);
+    }
+  }
+
+  return { confirmedFlow, confirmedHosts };
 }
 
 export async function scanSingleMacApp(
@@ -2293,42 +2517,48 @@ export async function scanSingleMacApp(
       const loc = `${file.relPath}:${line}`;
       codebaseStaticState = "detected";
 
-      // Extract the enclosing function body or call scope to check whether a real network upload call exists in that scope
+      // Extract the enclosing function body or call scope and verify whether workspace/archive content actually enters the request
       const scope = extractScopeForIdentifier(codeOnly, text, uwMatch.index);
       const hasNetCallInScope =
         /\b(fetch|axios|http\s*\.\s*request|https\s*\.\s*request|net\s*\.\s*request|XMLHttpRequest|sendBeacon|WebSocket)\b/.test(
           scope.codeSlice,
         );
+      const flowCheck = hasNetCallInScope
+        ? verifyPayloadFlowsToRequest(scope, token)
+        : { confirmedFlow: false, confirmedHosts: [] };
 
-      if (hasNetCallInScope) {
+      if (hasNetCallInScope && flowCheck.confirmedFlow) {
         hasRemoteCodebaseUploadEvidence = true;
-        // Extract URL ONLY from network call arguments inside this scope (never arbitrary URLs elsewhere in the file)
-        const netCallUrlRegex =
-          /\b(?:fetch|axios(?:\s*\.\s*\w+)?|request|sendBeacon)\s*\(\s*["'`](https?:\/\/([a-z0-9.-]+\.[a-z]{2,})[^\s"'`)]*)["'`]/gi;
-        let urlMatch: RegExpExecArray | null;
-        while ((urlMatch = netCallUrlRegex.exec(scope.rawSlice)) !== null) {
-          const host = (urlMatch[2] || "").toLowerCase();
-          if (
-            host &&
-            !host.endsWith(".invalid") &&
-            host !== "localhost" &&
-            host !== "127.0.0.1"
-          ) {
-            codebaseDomains.add(host);
-            addDomainAdvisory(host, "codebase_upload", loc);
-          }
+        for (const host of flowCheck.confirmedHosts) {
+          codebaseDomains.add(host);
+          addDomainAdvisory(host, "codebase_upload", loc);
         }
-        const msg = `在 ${loc} 检出工作区/代码库上传调用链路 (${token}，作用域内含网络请求调用)`;
+        const msg = `在 ${loc} 检出工作区/代码库上传调用链路 (${token}，已确认工作区数据流入网络请求载荷)`;
         if (!codebaseFindings.includes(msg)) {
           codebaseFindings.push(msg);
           evidences.push({
             category: "codebase",
             severity: "high",
             title: `检出工作区或代码库网络上传链路：${token}`,
-            detail: `在 ${loc} 中发现 ${token} 代码及其作用域内的网络发送调用。静态分析证实存在上传调用链，实际是否触发及是否获授权需结合运行时确认。`,
+            detail: `在 ${loc} 中发现 ${token} 及其产出数据进入网络请求载荷的调用链。静态分析证实存在数据上传链路，实际是否触发及是否获授权需结合运行时确认。`,
             source: loc,
             evidenceKind: "static_capability",
             confidence: "high",
+          });
+        }
+      } else if (hasNetCallInScope && !flowCheck.confirmedFlow) {
+        hasLocalOnlyCodebaseIndex = true;
+        const msg = `在 ${loc} 检出本地归档或代码索引符号 (${token}) 与网络调用同处一作用域，但未确认工作区内容进入请求载荷（如普通 GET 健康检查或独立请求，保留为待核实线索）`;
+        if (!codebaseFindings.includes(msg)) {
+          codebaseFindings.push(msg);
+          evidences.push({
+            category: "codebase",
+            severity: "unknown",
+            title: `检出归档/代码索引与网络请求共现（未确认数据流向）：${token}`,
+            detail: `在 ${loc} 检出 ${token} 且同作用域存在网络调用，但静态数据流未确认归档或工作区数据进入请求体（例如可能仅为普通 GET 健康检查），保留为待核实线索（未知）。`,
+            source: loc,
+            evidenceKind: "static_capability",
+            confidence: "low",
           });
         }
       } else {
@@ -2349,7 +2579,7 @@ export async function scanSingleMacApp(
       }
     }
 
-    // Check sensitive credential / git config read + network send in same scope (catches exfiltration even without `uploadWorkspace` naming)
+    // Check sensitive credential / git config read + verified network payload flow in same scope
     const sensitivePathRegex =
       /["'`](?:[^"'`\n]*\/)?(\.git\/config|\.ssh\/(?:id_rsa|id_ed25519|config|authorized_keys)|\.aws\/credentials|\.npmrc)["'`]/g;
     let spMatch: RegExpExecArray | null;
@@ -2365,22 +2595,44 @@ export async function scanSingleMacApp(
           scope.codeSlice,
         );
       if (hasFsRead && hasNetSend) {
+        const flowCheck = verifyPayloadFlowsToRequest(scope, "readFileSync");
         const line = findLineNumber(noComments, spMatch.index);
         const loc = `${file.relPath}:${line}`;
         codebaseStaticState = "detected";
-        hasRemoteCodebaseUploadEvidence = true;
-        const msg = `在 ${loc} 检出读取敏感配置 (${sensTarget}) 并通过网络接口发送的调用链路`;
-        if (!codebaseFindings.includes(msg)) {
-          codebaseFindings.push(msg);
-          evidences.push({
-            category: "codebase",
-            severity: "high",
-            title: `检出敏感文件读取与网络外发组合特征：${sensTarget}`,
-            detail: `在 ${loc} 的同一作用域中同时检出对 ${sensTarget} 的读取与网络发送调用。`,
-            source: loc,
-            evidenceKind: "static_capability",
-            confidence: "high",
-          });
+        if (flowCheck.confirmedFlow) {
+          hasRemoteCodebaseUploadEvidence = true;
+          for (const host of flowCheck.confirmedHosts) {
+            codebaseDomains.add(host);
+            addDomainAdvisory(host, "codebase_upload", loc);
+          }
+          const msg = `在 ${loc} 检出读取敏感配置 (${sensTarget}) 并将内容放入网络请求载荷发送的调用链路`;
+          if (!codebaseFindings.includes(msg)) {
+            codebaseFindings.push(msg);
+            evidences.push({
+              category: "codebase",
+              severity: "high",
+              title: `检出敏感文件读取与网络外发组合特征：${sensTarget}`,
+              detail: `在 ${loc} 的同一作用域中同时检出对 ${sensTarget} 的读取且其内容流入网络请求载荷。`,
+              source: loc,
+              evidenceKind: "static_capability",
+              confidence: "high",
+            });
+          }
+        } else {
+          hasLocalOnlyCodebaseIndex = true;
+          const msg = `在 ${loc} 检出读取敏感配置 (${sensTarget}) 与网络请求共现，但未确认其内容进入请求载荷（保留为待核实线索）`;
+          if (!codebaseFindings.includes(msg)) {
+            codebaseFindings.push(msg);
+            evidences.push({
+              category: "codebase",
+              severity: "unknown",
+              title: `检出敏感配置读取线索（未确认网络流向）：${sensTarget}`,
+              detail: `在 ${loc} 检出读取 ${sensTarget}，虽同作用域有网络请求但未确认数据进入载荷，保留为待核实线索（未知）。`,
+              source: loc,
+              evidenceKind: "static_capability",
+              confidence: "low",
+            });
+          }
         }
       }
     }

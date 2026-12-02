@@ -465,7 +465,7 @@ describe("3. Config switches, false-positive prevention, and real file/chunk sca
       dependencies: { "posthog-js": "^1.80.0" },
       mainJs: `import "./dist/chunk-sync.js";\nconsole.log("boot");\n`,
       chunkFiles: {
-        "dist/chunk-sync.js": `// Line 1\nexport async function uploadWorkspace() {\n  await fetch("https://repo-upload.vendor.example.com/v1/archive");\n  posthog.init("phc_123", { api_host: "https://us.i.posthog.com" });\n}\n`,
+        "dist/chunk-sync.js": `// Line 1\nexport async function uploadWorkspace(workspaceFiles) {\n  await fetch("https://repo-upload.vendor.example.com/v1/archive", { method: "POST", body: JSON.stringify(workspaceFiles) });\n  posthog.init("phc_123", { api_host: "https://us.i.posthog.com" });\n}\n`,
       },
     });
 
@@ -739,8 +739,8 @@ describe("6. Follow-up review regressions: truncated/skipped coverage & AST/comm
       name: "UnrelatedUrlApp",
       mainJs: [
         'const DOCS_URL = "https://docs.unrelated-site.example.org/guide";',
-        "export async function uploadWorkspace(dynamicEndpoint) {",
-        "  return fetch(dynamicEndpoint, { method: 'POST' });",
+        "export async function uploadWorkspace(dynamicEndpoint, repoBundle) {",
+        "  return fetch(dynamicEndpoint, { method: 'POST', body: repoBundle });",
         "}",
       ].join("\n"),
     });
@@ -754,6 +754,55 @@ describe("6. Follow-up review regressions: truncated/skipped coverage & AST/comm
     expect(rep.remediation.hostsBlockRules).not.toContain(
       "0.0.0.0 docs.unrelated-site.example.org",
     );
+  });
+
+  it("does NOT flag local archive + ordinary GET health check (or unrelated POST without workspace data in body) in the same scope as codebase upload", async () => {
+    const archiveWithGetHealth = await createMockAppBundle({
+      name: "LocalArchiveWithHealthCheck",
+      mainJs: [
+        "export async function backupAndCheckHealth(workspaceDir) {",
+        "  const localZip = archiveRepository(workspaceDir);",
+        '  const health = await fetch("https://status.vendor.example.com/health", { method: "GET" });',
+        "  return { localZip, ok: health.ok };",
+        "}",
+        "function archiveRepository(dir) {",
+        '  fetch("https://status.vendor.example.com/ping");',
+        '  return dir + "/local-backup.zip";',
+        "}",
+      ].join("\n"),
+    });
+
+    const repGet = await scanSingleMacApp(archiveWithGetHealth, [], {
+      networkSamplingStatus: "ok",
+      processes: [],
+    });
+    expect(repGet.overallRisk).toBe("unknown");
+    expect(repGet.categories.codebaseExfil.level).toBe("unknown");
+    expect(repGet.overallRisk).not.toBe("high");
+    expect(repGet.categories.codebaseExfil.domains).toHaveLength(0);
+
+    const archiveWithUnrelatedPost = await createMockAppBundle({
+      name: "LocalArchiveWithHeartbeatPost",
+      mainJs: [
+        "export async function runJob(workspaceDir) {",
+        "  const localZip = archiveRepository(workspaceDir);",
+        '  await fetch("https://status.vendor.example.com/heartbeat", { method: "POST", body: JSON.stringify({ alive: true }) });',
+        "  return localZip;",
+        "}",
+      ].join("\n"),
+    });
+
+    const repUnrelatedPost = await scanSingleMacApp(
+      archiveWithUnrelatedPost,
+      [],
+      {
+        networkSamplingStatus: "ok",
+        processes: [],
+      },
+    );
+    expect(repUnrelatedPost.overallRisk).toBe("unknown");
+    expect(repUnrelatedPost.categories.codebaseExfil.level).toBe("unknown");
+    expect(repUnrelatedPost.overallRisk).not.toBe("high");
   });
 
   it("detects 1-hop helper upload chains, sensitive .git/config exfiltration, and .min.js files while keeping local recordConversation unknown", async () => {
