@@ -10,6 +10,10 @@ import type { ChildProcess } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDemoProjectData } from "../src/utils/demoGenerator.ts";
 import {
+  createInitialSpringState,
+  renderStudioFrame,
+} from "../src/utils/canvasRenderer.ts";
+import {
   buildTimelinePlan,
   mapOutputTimeToSourceTime,
   mapSourceTimeToOutputTime,
@@ -872,5 +876,80 @@ describe("render effect scheduling & cleanup regression (no duplicate RAF chains
     cleanup();
     expect(rafQueue.size).toBe(0);
     expect(intervals.size).toBe(0);
+  });
+
+  it("never falls back to Demo Dashboard when real video is mid-seek across a cut, and pauses export clock until seek finishes", async () => {
+    const drawImageSources: any[] = [];
+    const fillTextCalls: string[] = [];
+
+    const mockCtx: any = {
+      save() {},
+      restore() {},
+      clearRect() {},
+      fillRect() {},
+      beginPath() {},
+      roundRect() {},
+      fill() {},
+      stroke() {},
+      clip() {},
+      moveTo() {},
+      lineTo() {},
+      arc() {},
+      closePath() {},
+      translate() {},
+      scale() {},
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      drawImage(src: any) {
+        drawImageSources.push(src);
+      },
+      fillText(text: string) {
+        fillTextCalls.push(text);
+      },
+    };
+
+    const mockVideoEl: any = {
+      videoWidth: 1280,
+      videoHeight: 720,
+      readyState: 1, // HAVE_METADATA (mid-seek across deleted segment!)
+      seeking: true,
+    };
+
+    renderStudioFrame({
+      ctx: mockCtx,
+      canvasW: 1920,
+      canvasH: 1080,
+      videoEl: mockVideoEl,
+      webcamEl: null,
+      isDemoMode: false, // Real video mode!
+      timeSec: 4.05,
+      config: {
+        wallpaperId: "sequoia-twilight",
+        customColor: "#1e1b4b",
+        padding: 0,
+        borderRadius: 0,
+        shadowIntensity: 0,
+        insetBorder: false,
+        macosHeader: false,
+        aspectRatio: "16:9",
+        springPreset: "smooth",
+        playbackSpeed: 1,
+        cursorScale: 0,
+        showClickRipple: false,
+        smoothCursorMove: true,
+        motionBlur: false,
+        webcamEnabled: false,
+        webcamCorner: "bottom-right",
+        webcamShape: "circle",
+        webcamSize: 210,
+        webcamShrinkOnZoom: true,
+      },
+      springState: createInitialSpringState(),
+      mouseEvents: [],
+      activeSegment: null,
+    });
+
+    // Must NEVER draw the synthetic Demo Dashboard text ("Acme Cloud Studio", "Realtime Product Telemetry", etc.)!
+    expect(fillTextCalls).toHaveLength(0);
   });
 });

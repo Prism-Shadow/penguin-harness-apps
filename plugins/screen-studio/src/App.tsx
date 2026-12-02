@@ -379,6 +379,9 @@ function MainStudioWorkspace() {
     let disposed = false;
     let lastPerf = performance.now();
     let lastRafWallMs = lastPerf;
+    let exportPausedDurationMs = 0;
+    let seekPendingTargetSec: number | null = null;
+    let seekStartedWallMs = 0;
 
     const gen = loopGenerationRef ? ++loopGenerationRef.current : 1;
     const isStale = () =>
@@ -409,72 +412,111 @@ function MainStudioWorkspace() {
       if ((isPlaying || isExporting) && !isRecording) {
         const vEl = !isDemoMode && videoRef.current ? videoRef.current : null;
 
-        let nextOutTime: number;
-        let looped = false;
-        let ended = false;
-
-        if (
-          isExporting &&
-          exportStartPerfRef?.current !== null &&
-          exportStartPerfRef?.current !== undefined
-        ) {
-          // During export, bind output clock strictly to monotonic wall-clock elapsed time since recorder.start()
-          nextOutTime = Math.max(0, (now - exportStartPerfRef.current) / 1000);
-          if (nextOutTime >= timelinePlan.totalOutputDuration) {
-            nextOutTime = timelinePlan.totalOutputDuration;
-            ended = true;
-          }
-        } else {
-          const baseSourceTime =
-            vEl && Number.isFinite(vEl.currentTime) && clipSegments.length <= 1
-              ? vEl.currentTime
-              : nextTime;
-          const stepped = stepProjectClock(
-            timelinePlan,
-            baseSourceTime,
-            rawDt,
-            !isExporting,
-          );
-          nextOutTime = stepped.outputTime;
-          looped = stepped.discontinuity;
-          ended = stepped.ended;
-        }
-
-        const prevMapped = mapOutputTimeToSourceTime(
-          timelinePlan,
-          outputClockRef ? outputClockRef.current : 0,
-        );
-        const nextMapped = mapOutputTimeToSourceTime(timelinePlan, nextOutTime);
-        if (outputClockRef) {
-          outputClockRef.current = nextOutTime;
-        }
-        nextTime = nextMapped.sourceTime;
-
-        const sliceChanged =
-          looped || prevMapped.sliceIndex !== nextMapped.sliceIndex;
-
-        if (vEl && !isStale()) {
-          const preservePitch = config.preservePitch ?? true;
-          if ("preservesPitch" in vEl) {
-            (vEl as any).preservesPitch = preservePitch;
-          }
-          if (Math.abs(vEl.playbackRate - nextMapped.effectiveSpeed) > 0.01) {
-            vEl.playbackRate = nextMapped.effectiveSpeed;
-          }
-          if (sliceChanged || Math.abs(vEl.currentTime - nextTime) > 0.12) {
-            try {
-              vEl.currentTime = nextTime;
-            } catch {
-              // ignore
+        // If a real video element is currently performing an asynchronous seek across a cut boundary,
+        // wait for the seek to complete (or timeout after 400ms) instead of repeatedly setting `vEl.currentTime`
+        // on every frame, which would abort the in-flight seek and leave `readyState < 2`!
+        if (vEl && seekPendingTargetSec !== null) {
+          const seekElapsedMs = now - seekStartedWallMs;
+          const stillSeeking = Boolean(vEl.seeking) || vEl.readyState < 2;
+          if (stillSeeking && seekElapsedMs < 400) {
+            if (isExporting) {
+              exportPausedDurationMs += rawDt * 1000;
+            }
+          } else {
+            seekPendingTargetSec = null;
+            if (vEl.paused) {
+              vEl.play().catch(() => {});
             }
           }
-          if (vEl.paused && !ended) {
-            vEl.play().catch(() => {});
-          }
         }
 
-        currentTimeRef.current = nextTime;
-        setCurrentTime(nextTime);
+        if (!vEl || seekPendingTargetSec === null) {
+          let nextOutTime: number;
+          let looped = false;
+          let ended = false;
+
+          if (
+            isExporting &&
+            exportStartPerfRef?.current !== null &&
+            exportStartPerfRef?.current !== undefined
+          ) {
+            // During export, bind output clock to monotonic wall-clock elapsed time minus any seek-wait pause
+            nextOutTime = Math.max(
+              0,
+              (now - exportStartPerfRef.current - exportPausedDurationMs) /
+                1000,
+            );
+            if (nextOutTime >= timelinePlan.totalOutputDuration) {
+              nextOutTime = timelinePlan.totalOutputDuration;
+              ended = true;
+            }
+          } else {
+            const baseSourceTime =
+              vEl &&
+              Number.isFinite(vEl.currentTime) &&
+              clipSegments.length <= 1
+                ? vEl.currentTime
+                : nextTime;
+            const stepped = stepProjectClock(
+              timelinePlan,
+              baseSourceTime,
+              rawDt,
+              !isExporting,
+            );
+            nextOutTime = stepped.outputTime;
+            looped = stepped.discontinuity;
+            ended = stepped.ended;
+          }
+
+          const prevMapped = mapOutputTimeToSourceTime(
+            timelinePlan,
+            outputClockRef ? outputClockRef.current : 0,
+          );
+          const nextMapped = mapOutputTimeToSourceTime(
+            timelinePlan,
+            nextOutTime,
+          );
+          if (outputClockRef) {
+            outputClockRef.current = nextOutTime;
+          }
+          nextTime = nextMapped.sourceTime;
+
+          const sliceChanged =
+            looped || prevMapped.sliceIndex !== nextMapped.sliceIndex;
+
+          if (vEl && !isStale()) {
+            const preservePitch = config.preservePitch ?? true;
+            if ("preservesPitch" in vEl) {
+              (vEl as any).preservesPitch = preservePitch;
+            }
+            if (Math.abs(vEl.playbackRate - nextMapped.effectiveSpeed) > 0.01) {
+              vEl.playbackRate = nextMapped.effectiveSpeed;
+            }
+
+            // Only issue a new `currentTime` assignment on a true slice jump (e.g. skipping a deleted segment)
+            // or if the video has drifted significantly AND is not already mid-seek!
+            const driftThreshold = isExporting ? 0.28 : 0.15;
+            const needsSeek =
+              !vEl.seeking &&
+              (sliceChanged ||
+                Math.abs(vEl.currentTime - nextTime) > driftThreshold);
+
+            if (needsSeek) {
+              try {
+                seekPendingTargetSec = nextTime;
+                seekStartedWallMs = now;
+                vEl.currentTime = nextTime;
+              } catch {
+                seekPendingTargetSec = null;
+              }
+            } else if (vEl.paused && !ended && !vEl.seeking) {
+              vEl.play().catch(() => {});
+            }
+          }
+
+          currentTimeRef.current = nextTime;
+          setCurrentTime(nextTime);
+        }
       }
 
       // Determine active zoom segment at `nextTime`
@@ -1713,14 +1755,18 @@ function MainStudioWorkspace() {
           if (checkInterval !== null) clearInterval(checkInterval);
           return;
         }
-        const elapsedMs = performance.now() - startWall;
+        const effectiveOutMs = outputClockRef.current * 1000;
+        const wallElapsedMs = performance.now() - startWall;
         const pct = Math.min(
           99,
-          Math.round((elapsedMs / Math.max(100, expectedOutputMs)) * 100),
+          Math.round((effectiveOutMs / Math.max(100, expectedOutputMs)) * 100),
         );
         setExportProgress(pct);
 
-        if (elapsedMs >= expectedOutputMs) {
+        if (
+          effectiveOutMs >= expectedOutputMs - 15 ||
+          wallElapsedMs >= expectedOutputMs + 1500
+        ) {
           if (checkInterval !== null) {
             clearInterval(checkInterval);
             checkInterval = null;

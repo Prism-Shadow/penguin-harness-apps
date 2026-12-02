@@ -78,10 +78,79 @@ export function getCanvasResolution(
   }
 }
 
-/**
- * Renders one composited Screen Studio frame onto `ctx`.
- * Returns layout metrics so clicking the preview canvas can accurately map back to normalized [0..1] video coordinates.
- */
+// Persistent offscreen frame cache so that when a real video element is mid-seek (`seeking` or `readyState < 2`),
+// we draw the last decoded video frame instead of ever falling back to the synthetic Demo Dashboard!
+let lastGoodVideoCanvas: HTMLCanvasElement | null = null;
+let lastGoodVideoCtx: CanvasRenderingContext2D | null = null;
+
+function cacheAndDrawVideoFrame(
+  ctx: CanvasRenderingContext2D,
+  videoEl: HTMLVideoElement,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+): boolean {
+  const canDrawLive =
+    videoEl.readyState >= 2 &&
+    !videoEl.seeking &&
+    videoEl.videoWidth > 0 &&
+    videoEl.videoHeight > 0;
+
+  if (canDrawLive) {
+    try {
+      ctx.drawImage(videoEl, sx, sy, sw, sh, dx, dy, dw, dh);
+      if (typeof document !== "undefined") {
+        const cw = Math.max(1, Math.round(dw));
+        const ch = Math.max(1, Math.round(dh));
+        if (!lastGoodVideoCanvas) {
+          lastGoodVideoCanvas = document.createElement("canvas");
+          lastGoodVideoCtx = lastGoodVideoCanvas.getContext("2d");
+        }
+        if (lastGoodVideoCanvas && lastGoodVideoCtx) {
+          if (
+            lastGoodVideoCanvas.width !== cw ||
+            lastGoodVideoCanvas.height !== ch
+          ) {
+            lastGoodVideoCanvas.width = cw;
+            lastGoodVideoCanvas.height = ch;
+          }
+          lastGoodVideoCtx.clearRect(0, 0, cw, ch);
+          lastGoodVideoCtx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, cw, ch);
+        }
+      }
+      return true;
+    } catch {
+      // fall through to cached frame
+    }
+  }
+
+  // If videoEl is currently seeking across a cut or buffering, draw the last cached video frame!
+  if (
+    lastGoodVideoCanvas &&
+    lastGoodVideoCanvas.width > 0 &&
+    lastGoodVideoCanvas.height > 0
+  ) {
+    ctx.drawImage(lastGoodVideoCanvas, dx, dy, dw, dh);
+    return true;
+  }
+
+  // Last resort: try drawing videoEl directly even if readyState === 1
+  if (videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+    try {
+      ctx.drawImage(videoEl, sx, sy, sw, sh, dx, dy, dw, dh);
+      return true;
+    } catch {
+      // ignore
+    }
+  }
+
+  return false;
+}
 export function renderStudioFrame(params: {
   ctx: CanvasRenderingContext2D;
   canvasW: number;
@@ -265,14 +334,18 @@ export function renderStudioFrame(params: {
   }
 
   // 6. Draw Video Content (with Area Crop support) or Built-in Interactive Demo Scene
+  // CRITICAL: When `isDemoMode` is false (real recorded/imported video), NEVER fall back to `drawSyntheticDashboardFrame`
+  // even if `videoEl` is mid-seek (`readyState < 2` or `seeking === true`) across a cut boundary!
   const videoY = frameY + headerHeight;
-  if (!isDemoMode && videoEl && videoEl.readyState >= 2) {
-    if (areaCrop) {
-      const sx = areaCrop.x * rawVideoW;
-      const sy = areaCrop.y * rawVideoH;
-      const sw = areaCrop.w * rawVideoW;
-      const sh = areaCrop.h * rawVideoH;
-      ctx.drawImage(
+  if (!isDemoMode) {
+    let drewVideo = false;
+    if (videoEl) {
+      const sx = areaCrop ? areaCrop.x * rawVideoW : 0;
+      const sy = areaCrop ? areaCrop.y * rawVideoH : 0;
+      const sw = areaCrop ? areaCrop.w * rawVideoW : rawVideoW;
+      const sh = areaCrop ? areaCrop.h * rawVideoH : rawVideoH;
+      drewVideo = cacheAndDrawVideoFrame(
+        ctx,
         videoEl,
         sx,
         sy,
@@ -283,8 +356,10 @@ export function renderStudioFrame(params: {
         contentW,
         contentH,
       );
-    } else {
-      ctx.drawImage(videoEl, frameX, videoY, contentW, contentH);
+    }
+    if (!drewVideo) {
+      ctx.fillStyle = "#090a0f";
+      ctx.fillRect(frameX, videoY, contentW, contentH);
     }
   } else {
     ctx.save();
