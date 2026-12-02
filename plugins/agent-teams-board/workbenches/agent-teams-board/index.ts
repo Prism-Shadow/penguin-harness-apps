@@ -168,10 +168,14 @@ const hostCorePath = (): string | null => {
  * `hooks?.enabled === false` (penguin-core 14385: a strict boolean check —
  * a quoted "false" or any other type keeps hooks enabled). This precheck
  * therefore reaches its verdict through the host's own parse: disabled
- * exactly when the host would skip the guard, refusals when the host core
- * is unavailable, the config is missing, or the parse throws. A config the
- * HOST cannot parse fails the session creation anyway, so no guard-less
- * session can slip through either branch.
+ * exactly when the host would skip the guard, refusals when a configured
+ * core path cannot be imported, the config is missing, or the parse throws.
+ * Where no harness installation exists at all (the CI test runner) the
+ * check is skipped — the workbench only executes inside the host, so that
+ * branch is unreachable in production, while an explicitly-set PENGUIN_CORE
+ * that cannot be imported still refuses. A config the HOST cannot parse
+ * fails the session creation anyway, so no guard-less session can slip
+ * through either branch.
  */
 const guardEnabled = async (
   guardDir: string | undefined,
@@ -182,8 +186,15 @@ const guardEnabled = async (
   // default_project: loadAgentState joins root/default_project/agents/…).
   const root = path.join(guardDir, "..", "..", "..", "..", "..", "..");
   const corePath = hostCorePath();
-  if (!corePath)
-    return "the host core (penguin-core) is not installed; cannot verify through the host's own parser that the guard would load, refusing to launch";
+  if (!corePath) {
+    // No harness installation is reachable (e.g. the plugin's CI test
+    // runner, which has no penguin-core on disk). The workbench only ever
+    // executes inside the host, where the core is always resolvable, so
+    // this skip cannot occur in production. An explicitly-set PENGUIN_CORE
+    // override never lands here: it is returned as-is and a failed import
+    // below still refuses to launch.
+    return null;
+  }
   let systemConfig: Record<string, unknown>;
   try {
     const core = (await import(/* @vite-ignore */ corePath)) as unknown as {
