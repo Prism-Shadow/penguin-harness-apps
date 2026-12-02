@@ -2783,6 +2783,7 @@ function renderSlidersPanel() {
       if (state.isExporting) return;
       state.params.lutStyle = chip.getAttribute("data-lut");
       state.activePresetId = null;
+      state.preserveParamsOnUpload = true;
       renderPresetList();
       renderSlidersPanel();
       scheduleFullRender();
@@ -2801,6 +2802,7 @@ function renderSlidersPanel() {
         const num = Number(input.value);
         state.params[key] = num;
         state.activePresetId = null;
+        state.preserveParamsOnUpload = true;
 
         const labelSpan = container.querySelector(
           `.slider-val[data-reset-key="${key}"]`,
@@ -2972,7 +2974,11 @@ function loadSamplePhoto(
   return p;
 }
 
-function loadCustomUploadedImage(dataUrl, rawTitle, applyDefaultRecipe = true) {
+function loadCustomUploadedImage(
+  dataUrl,
+  rawTitle,
+  applyDefaultRecipe = !state.preserveParamsOnUpload,
+) {
   if (state.isExporting) {
     return Promise.resolve(false);
   }
@@ -3067,14 +3073,7 @@ function loadCustomUploadedImage(dataUrl, rawTitle, applyDefaultRecipe = true) {
       if (applyDefaultRecipe) {
         applyPresetById("pixcake_pro", true, false);
       } else {
-        if (state.warpLocked) {
-          FACE_WARP_KEYS.forEach((k) => {
-            state.params[k] = 0;
-          });
-          BODY_WARP_KEYS.forEach((k) => {
-            state.params[k] = 0;
-          });
-        }
+        state.preserveParamsOnUpload = true;
         renderPresetList();
         renderSlidersPanel();
         scheduleFullRender();
@@ -3623,7 +3622,11 @@ function initGlobalControls() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (e) => {
-      void loadCustomUploadedImage(e.target.result, file.name, true);
+      void loadCustomUploadedImage(
+        e.target.result,
+        file.name,
+        !state.preserveParamsOnUpload,
+      );
     };
     reader.readAsDataURL(file);
   });
@@ -3787,8 +3790,11 @@ async function restoreInitialWorkbenchSession() {
     state.params = { ...DEFAULT_PARAMS, ...saved.params };
     state.activePresetId =
       saved.activePresetId !== undefined ? saved.activePresetId : null;
+    state.preserveParamsOnUpload = true;
     if (targetSample === "custom") {
       await loadSamplePhoto("sample_1", false, true);
+      state.currentSampleId = "custom";
+      renderSampleList();
       showDetectionNotice(
         "已恢复您上次调整的精修滑块参数；本地上传照片与手动画笔出于隐私不自动驻留服务端，请重新上传照片以应用当前参数。",
         false,
@@ -3797,6 +3803,7 @@ async function restoreInitialWorkbenchSession() {
       await loadSamplePhoto(targetSample, false, true);
     }
   } else {
+    state.preserveParamsOnUpload = false;
     await loadSamplePhoto(
       targetSample === "custom" ? "sample_1" : targetSample,
       true,

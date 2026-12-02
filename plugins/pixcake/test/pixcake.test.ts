@@ -6,7 +6,7 @@
  * - Creates and activates custom retouching presets via POST /presets, rejects blank names, and deletes presets cleanly via DELETE /presets/:id.
  * - Saves exported JPEG images via POST /export, parses true JPEG SOF0 dimensions (e.g. 2400×1600 and 6000×4000), serves GET/HEAD /export/:fileName, and blocks path traversal.
  */
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import vm from "node:vm";
@@ -276,6 +276,42 @@ describe("PixCake Studio workbench handler", () => {
       headers: {},
     });
     expect(traversal.status).toBe(400);
+
+    // Export 20 more times (total 21 exports) and verify both exportHistory and exports/ directory retain only 20 files
+    const firstFileName = exportBody.fileName;
+    for (let i = 0; i < 20; i++) {
+      await main.handle({
+        method: "POST",
+        path: "/export",
+        query: { title: `批量导出_${i + 2}` },
+        body: { dataUrl },
+        headers: {},
+      });
+    }
+
+    const stateAfter21 = await main.handle({
+      method: "GET",
+      path: "/state",
+      query: {},
+      body: undefined,
+      headers: {},
+    });
+    const historyAfter21 = (
+      stateAfter21.body as {
+        state: { exportHistory: Array<{ fileName: string }> };
+      }
+    ).state.exportHistory;
+    expect(historyAfter21).toHaveLength(20);
+    expect(historyAfter21.some((h) => h.fileName === firstFileName)).toBe(
+      false,
+    );
+
+    const diskEntries = await readdir(path.join(tempDir, "data", "exports"), {
+      withFileTypes: true,
+    });
+    const diskFiles = diskEntries.filter((e) => e.isFile()).map((e) => e.name);
+    expect(diskFiles).toHaveLength(20);
+    expect(diskFiles.includes(firstFileName)).toBe(false);
   });
 
   it("captures an immutable export snapshot so mid-export exposure, preset, and A->B image changes do not tear output, and restores interactive lock on failure", async () => {

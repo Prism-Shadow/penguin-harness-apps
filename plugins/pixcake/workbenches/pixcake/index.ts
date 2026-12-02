@@ -1,5 +1,12 @@
 import { existsSync } from "node:fs";
-import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import type {
   WorkbenchPackage,
@@ -215,6 +222,7 @@ export default {
       create({ use }) {
         const host = use.host;
         let writeChain: Promise<void> = Promise.resolve();
+        let lastExportStamp = 0;
 
         const updateState = async (
           mutator: (draft: Required<PixCakeStateDoc>) => void,
@@ -395,7 +403,9 @@ export default {
                   const { dataDir } = host.dataPaths();
                   const exportDir = path.join(dataDir, "exports");
                   await mkdir(exportDir, { recursive: true });
-                  const fileName = `PixCake-${Date.now()}.jpg`;
+                  const stamp = Math.max(Date.now(), lastExportStamp + 1);
+                  lastExportStamp = stamp;
+                  const fileName = `PixCake-${stamp}.jpg`;
                   const filePath = path.join(exportDir, fileName);
                   await writeFile(filePath, imgBytes);
 
@@ -403,6 +413,8 @@ export default {
                     typeof req.query.title === "string" && req.query.title
                       ? req.query.title
                       : "精修成片";
+                  let evictedFileNames: string[] = [];
+                  let retainedSet = new Set<string>();
                   await updateState((draft) => {
                     draft.exportHistory.unshift({
                       fileName,
@@ -410,10 +422,46 @@ export default {
                       width: dims?.width,
                       height: dims?.height,
                       byteLength: imgBytes.byteLength,
-                      createdAt: Date.now(),
+                      createdAt: stamp,
                     });
-                    draft.exportHistory = draft.exportHistory.slice(0, 20);
+                    if (draft.exportHistory.length > 20) {
+                      const evicted = draft.exportHistory.splice(20);
+                      evictedFileNames = evicted.map((item) => item.fileName);
+                    }
+                    retainedSet = new Set(
+                      draft.exportHistory.map((item) => item.fileName),
+                    );
                   });
+
+                  // Remove evicted export files and any unreferenced PixCake-*.jpg files in exports/
+                  for (const oldName of evictedFileNames) {
+                    if (
+                      /^PixCake-\d+\.jpg$/.test(oldName) &&
+                      !retainedSet.has(oldName)
+                    ) {
+                      await unlink(path.join(exportDir, oldName)).catch(
+                        () => undefined,
+                      );
+                    }
+                  }
+                  try {
+                    const entries = await readdir(exportDir, {
+                      withFileTypes: true,
+                    });
+                    for (const entry of entries) {
+                      if (
+                        entry.isFile() &&
+                        /^PixCake-\d+\.jpg$/.test(entry.name) &&
+                        !retainedSet.has(entry.name)
+                      ) {
+                        await unlink(path.join(exportDir, entry.name)).catch(
+                          () => undefined,
+                        );
+                      }
+                    }
+                  } catch {
+                    // ignore directory cleanup error
+                  }
 
                   return {
                     body: {
