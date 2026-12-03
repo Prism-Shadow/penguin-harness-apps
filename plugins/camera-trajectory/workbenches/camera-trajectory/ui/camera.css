@@ -1,0 +1,610 @@
+:root {
+  --camera-accent: var(--wb-accent);
+  --camera-stage: #101a20;
+  --camera-stroke: #33464e;
+}
+.camera-workspace {
+  width: min(100%, 77rem);
+}
+.camera-workspace header h1 {
+  letter-spacing: -0.035em;
+}
+.camera-heading {
+  min-width: 0;
+  flex: 1;
+}
+.camera-heading .hint {
+  margin: 0.24rem 0 0;
+}
+.camera-workspace > header {
+  flex-wrap: wrap;
+}
+.camera-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.9rem;
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--wb-border);
+  border-radius: var(--wb-radius);
+  background: var(--wb-surface);
+}
+.camera-guide ol {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.6rem 1.5rem;
+  margin: 0;
+  padding-left: 1.15rem;
+}
+.camera-guide li {
+  color: var(--wb-muted);
+  font-size: 0.83rem;
+}
+.camera-guide strong {
+  display: block;
+  color: var(--wb-fg);
+  margin-bottom: 0.1rem;
+}
+.camera-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1.55fr) minmax(18rem, 1fr);
+  align-items: stretch;
+}
+.camera-left,
+.camera-right {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+.camera-left > .camera-card:last-child,
+.camera-right > .camera-card:first-child {
+  flex: 1;
+}
+.camera-right > .camera-card:first-child {
+  display: flex;
+  flex-direction: column;
+}
+.camera-right .camera-3d-view:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.camera-right .camera-3d {
+  flex: 1 0 auto;
+}
+.camera-card {
+  overflow: hidden;
+  border: 1px solid var(--wb-border, #94a8b0);
+  border-radius: var(--wb-radius);
+  background: var(--wb-surface);
+}
+.camera-card > h2 {
+  margin: 0;
+  padding: 1rem 1.1rem 0.35rem;
+}
+.camera-card > .hint,
+.camera-pad {
+  margin: 0;
+  padding: 0 1.1rem 1rem;
+}
+.camera-player {
+  display: grid;
+  min-height: 16rem;
+  align-items: center;
+  justify-items: center;
+  background: var(--camera-stage);
+  color: #b9cad2;
+}
+.camera-player video,
+.camera-player img {
+  width: 100%;
+  max-height: min(50vh, 33rem);
+  background: var(--camera-stage);
+}
+.camera-empty {
+  max-width: 26rem;
+  margin: 0;
+  padding: 1.5rem;
+  text-align: center;
+  line-height: 1.5;
+}
+.camera-caption {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  justify-content: space-between;
+  padding: 0.75rem 1rem;
+  overflow-wrap: anywhere;
+}
+.camera-caption small {
+  flex: none;
+  color: var(--wb-muted, #64747d);
+  font-variant-numeric: tabular-nums;
+}
+.camera-upload {
+  padding: 0 1rem 0.55rem;
+}
+.camera-upload label:first-child {
+  flex-basis: 100%;
+}
+.camera-upload input[type="file"] {
+  width: 100%;
+}
+.camera-upload .option {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.camera-upload .option span {
+  margin: 0;
+}
+.camera-upload [type="submit"] {
+  min-height: 2.35rem;
+}
+.camera-history {
+  margin: 0;
+  padding: 0.4rem 0.75rem 0.7rem;
+  list-style: none;
+}
+.camera-environment-checks {
+  margin: 0.3rem 1.1rem 0.7rem;
+  padding-left: 1rem;
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+.camera-environment-checks li + li {
+  margin-top: 0.24rem;
+}
+.camera-history button {
+  width: 100%;
+  text-align: start;
+  display: grid;
+  gap: 0.18rem;
+  padding: 0.6rem 0.75rem;
+  border-color: transparent;
+  overflow-wrap: anywhere;
+}
+.camera-history button[aria-pressed="true"] {
+  border-color: var(--wb-border, #83999c);
+  background: color-mix(in srgb, var(--camera-accent) 18%, transparent);
+}
+.camera-history button small {
+  color: var(--wb-muted, #64747d);
+  font-size: 0.78rem;
+}
+.camera-plot {
+  display: block;
+  width: 100%;
+  height: 14.5rem;
+  background: var(--camera-stage);
+}
+.camera-plot.short {
+  height: 7.4rem;
+  cursor: crosshair;
+}
+.camera-plot-key {
+  display: flex;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0.6rem 1rem;
+  font-size: 0.8rem;
+  color: var(--wb-muted, #64747d);
+}
+.camera-plot-key span::before {
+  content: "━";
+  color: var(--wb-muted);
+  padding-right: 0.35rem;
+}
+.camera-plot-key span:last-child::before {
+  content: "┄";
+}
+.camera-metrics {
+  display: grid;
+  gap: 0.65rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  padding: 0.6rem 1.1rem 0.85rem;
+}
+.camera-metrics div {
+  min-width: 0;
+}
+.camera-metrics dt {
+  color: var(--wb-muted, #64747d);
+  font-size: 0.8rem;
+}
+.camera-metrics dd {
+  margin: 0.23rem 0 0;
+  font-size: 1.13rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 620;
+}
+.camera-actions {
+  display: flex;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 1.1rem 1rem;
+}
+.camera-actions a {
+  text-underline-offset: 0.2em;
+  padding: 0.47rem 0.2rem;
+}
+.camera-status {
+  padding: 0 1.1rem 0.85rem;
+  min-height: 1.3rem;
+  color: var(--wb-muted, #64747d);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+.camera-status.error {
+  color: var(--wb-tone-danger-fg);
+}
+@media (max-width: 790px) {
+  .camera-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.camera-caption[hidden],
+.camera-player [hidden],
+.camera-upload [hidden] {
+  display: none;
+}
+.camera-player img {
+  object-fit: contain;
+}
+.camera-upload input[type="checkbox"] {
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  min-height: 0;
+  padding: 0;
+}
+.camera-evolution {
+  margin-top: 1rem;
+}
+.camera-evolution summary {
+  padding: 0.8rem 1.1rem;
+  cursor: pointer;
+  font-weight: 650;
+}
+.evolution-content {
+  padding: 0 1.1rem 1rem;
+}
+.evolution-plot {
+  display: block;
+  width: 100%;
+  height: 310px;
+  background: var(--camera-stage);
+}
+.evolution-table {
+  overflow-x: auto;
+}
+.evolution-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.83rem;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+.evolution-table :is(th, td) {
+  border-bottom: 1px solid var(--wb-border);
+  padding: 0.5rem;
+  text-align: start;
+}
+.evolution-table :is(th, td):not(:nth-child(2)) {
+  white-space: nowrap;
+}
+.evolution-table .evolution-rejected {
+  color: var(--wb-muted, #657880);
+}
+.evolution-table .evolution-frozen {
+  font-weight: 650;
+  background: color-mix(in srgb, var(--camera-accent) 18%, transparent);
+}
+.camera-view-switch {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.35rem 1rem 0.65rem;
+}
+.camera-view-switch button,
+.camera-3d-caption button {
+  min-height: 1.85rem;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.8rem;
+}
+.camera-view-switch button[aria-pressed="true"] {
+  border-color: var(--camera-accent);
+  background: color-mix(in srgb, var(--camera-accent) 17%, transparent);
+}
+.camera-plot[hidden] {
+  display: none;
+}
+.camera-3d {
+  height: clamp(16.5rem, 36vw, 23rem);
+  touch-action: none;
+  cursor: grab;
+}
+.camera-3d:active {
+  cursor: grabbing;
+}
+.camera-3d:focus-visible {
+  outline: 2px solid var(--camera-accent);
+  outline-offset: -3px;
+}
+.camera-3d-caption,
+.camera-3d-details {
+  font-variant-numeric: tabular-nums;
+  padding: 0.55rem 1rem;
+}
+.camera-3d-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+.camera-3d-details {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.45rem 0.85rem;
+  margin: 0;
+}
+.camera-3d-details dt,
+.camera-3d-help {
+  color: var(--wb-muted, #64747d);
+  font-size: 0.77rem;
+  line-height: 1.35;
+}
+.camera-3d-details dd {
+  margin: 0.25rem 0 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.camera-3d-help {
+  margin: 0;
+  padding: 0.2rem 1rem 0.7rem;
+}
+
+.camera-workspace [hidden] {
+  display: none !important;
+}
+.camera-upload > .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+.camera-drop {
+  flex-basis: 100%;
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.8rem;
+  border: 1px dashed var(--wb-border);
+  border-radius: var(--wb-radius);
+  background: var(--wb-canvas);
+}
+.camera-drop.dragging {
+  outline: 2px solid var(--wb-accent);
+  outline-offset: -2px;
+}
+.camera-drop p {
+  margin: 0;
+}
+.camera-file-info {
+  font-size: 0.82rem;
+  color: var(--wb-muted);
+  overflow-wrap: anywhere;
+}
+.camera-empty p {
+  margin: 0.4rem 0 0.8rem;
+}
+.camera-status + button,
+.camera-job-progress + button {
+  margin: 0 1.1rem 0.85rem;
+}
+.camera-job-progress {
+  color: var(--wb-muted);
+  padding: 0 1.1rem 0.8rem;
+  font-size: 0.82rem;
+}
+.camera-progress-row {
+  display: grid;
+  grid-template-columns: 6em minmax(4rem, 1fr) 3.5em;
+  align-items: center;
+  gap: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.camera-progress-row progress {
+  width: 100%;
+  accent-color: var(--wb-accent);
+}
+.camera-view-legend {
+  position: relative;
+  z-index: 1;
+  padding: 0 1rem 0.6rem;
+  font-size: 0.85rem;
+}
+.camera-view-legend summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.camera-view-legend ul {
+  position: absolute;
+  left: 1rem;
+  right: 1rem;
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.35rem 0 0;
+  list-style: none;
+  padding: 0.75rem;
+  border: 1px solid var(--wb-border);
+  border-radius: var(--wb-radius);
+  background: var(--wb-canvas);
+}
+.camera-view-legend li {
+  color: var(--wb-fg);
+}
+
+.evolution-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--wb-border);
+  border-radius: var(--wb-radius);
+  background: var(--wb-canvas);
+}
+.evolution-chart {
+  display: block;
+  min-width: 100%;
+  max-width: none;
+  height: auto;
+  color: var(--wb-muted);
+  font: 12px var(--wb-font);
+}
+.evolution-chart text {
+  fill: currentColor;
+}
+.evolution-chart-title {
+  font-weight: 650;
+}
+.evolution-band {
+  fill: var(--wb-hover);
+  opacity: 0.65;
+}
+.evolution-band:nth-of-type(odd) {
+  opacity: 0.25;
+}
+.evolution-grid,
+.evolution-divider {
+  stroke: var(--wb-border);
+}
+.evolution-divider {
+  stroke-dasharray: 3 4;
+}
+.evolution-curve {
+  fill: none;
+  stroke: var(--wb-accent);
+  stroke-width: 2;
+}
+.evolution-marker {
+  fill: var(--wb-accent);
+  stroke: var(--wb-canvas);
+  stroke-width: 2;
+}
+.evolution-point {
+  cursor: pointer;
+}
+.evolution-point:focus {
+  outline: none;
+}
+.evolution-point:focus .evolution-marker,
+.evolution-point:hover .evolution-marker {
+  stroke: var(--wb-fg);
+}
+.evolution-point.rejected .evolution-marker {
+  fill: var(--wb-canvas);
+  stroke: var(--wb-muted);
+}
+.evolution-point.holdout .evolution-marker {
+  fill: var(--wb-tone-info-fg);
+}
+.evolution-hit {
+  fill: transparent;
+}
+.evolution-method {
+  font-size: 11px;
+}
+.evolution-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  font-size: 0.82rem;
+  color: var(--wb-muted);
+}
+.evolution-key-kept {
+  color: var(--wb-accent);
+}
+.evolution-key-holdout {
+  color: var(--wb-tone-info-fg);
+}
+.evolution-detail {
+  min-height: 3.5rem;
+  white-space: pre-line;
+  color: var(--wb-fg);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  padding: 0.6rem 0.8rem;
+  background: var(--wb-canvas);
+  border-radius: var(--wb-radius);
+}
+
+.camera-view-switch > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.camera-coordinate-help {
+  margin-block: 0.35rem 0.7rem;
+}
+
+.camera-world-check {
+  border-block-start: 1px solid var(--wb-border);
+  margin-block-start: 1rem;
+  padding-block-start: 0.7rem;
+}
+
+.camera-world-check p,
+.camera-world-check ul {
+  margin-block: 0.35rem;
+}
+
+.camera-world-check dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem;
+  font-size: 0.84rem;
+}
+
+.camera-world-check dd {
+  margin: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.camera-world-check strong[data-confidence="low"] {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.camera-jumps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+}
+
+.camera-world-path-key[hidden] {
+  display: none;
+}
+
+.evolution-milestone {
+  color: var(--wb-muted);
+}
+.evolution-milestone line {
+  stroke: currentColor;
+  stroke-dasharray: 5 4;
+}
+.evolution-gain {
+  font-weight: 650;
+  color: var(--wb-fg);
+}
+.evolution-retreat {
+  color: var(--wb-muted);
+  font-size: 9px;
+}
+.evolution-split {
+  font-size: 10px;
+}
