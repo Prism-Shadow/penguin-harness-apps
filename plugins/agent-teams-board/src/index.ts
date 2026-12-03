@@ -14,10 +14,10 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         title: "Agent Teams Board",
         titleZh: "任务树与依赖看板",
         descriptionZh:
-          "发起一次 Agent 队长 + 四路并行子代理的仓库评审，左栏看子代理实时活动流，右栏看任务依赖 DAG：依赖未完成时汇总节点显示等待前置依赖，全部交付后自动解锁完成。看板数据全部来自真实运行记录并持久化，关闭重开与底层记录完全一致。",
+          "对现有本地仓库发起四路并行只读评审，查看评审会话活动和任务依赖 DAG。四份报告全部交付后，自动启动汇总会话。关闭重开可恢复报告与任务状态。",
         shortDescription:
-          "Watch subagent activity and the task dependency DAG live.",
-        shortDescriptionZh: "实时查看子代理活动流与任务依赖 DAG 看板。",
+          "Follow parallel reviews and their summary dependency graph.",
+        shortDescriptionZh: "查看四路并行评审与汇总任务依赖。",
         category: "software-development",
         icon: "icon.svg",
         preinstall: false,

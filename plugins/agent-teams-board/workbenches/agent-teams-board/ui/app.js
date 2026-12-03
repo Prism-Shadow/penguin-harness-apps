@@ -1,6 +1,6 @@
 // Agent Teams Board — UI.
-// Renders the persisted team.json records served by the workbench handler:
-// left column = subagent live activity feed + members, right column = task
+// Renders the stored review records served by the workbench handler:
+// left column = review session activity feed + members, right column = task
 // dependency DAG with upstream blocking highlight and a detail drawer.
 
 const t = (en, zh) =>
@@ -41,8 +41,8 @@ const launchInput = node("input", {
   type: "url",
   name: "repoUrl",
   placeholder: t(
-    "https://github.com/owner/repository to review",
-    "要评审的仓库地址，如 https://github.com/owner/repository",
+    "https://github.com/owner/repository",
+    "https://github.com/owner/repository",
   ),
   "aria-label": t("Repository URL", "仓库地址"),
 });
@@ -153,6 +153,7 @@ const upstreamOf = (team, taskId) => {
 const memberName = (team, id) => {
   const m = team.members.find((x) => x.id === id);
   if (m) return m.role === "captain" ? t("captain", "队长") : m.role;
+  if (id === "board") return t("board", "看板");
   return id === "captain" ? t("captain", "队长") : id;
 };
 
@@ -200,8 +201,8 @@ function renderFeed(team) {
       "p",
       { class: "atb-empty" },
       t(
-        "No activity captured yet. It appears here the moment the captain or a subagent acts.",
-        "还没有捕获到活动。队长或子代理一旦有动作，这里会立即出现。",
+        "Activity from the review sessions will appear here.",
+        "评审会话的活动将显示在此处。",
       ),
     );
   return node(
@@ -516,7 +517,7 @@ function draw() {
           node(
             "div",
             { class: "atb-panel" },
-            node("h2", {}, t("Subagent live activity", "子代理实时活动流")),
+            node("h2", {}, t("Reviewer activity", "评审实时活动流")),
             renderMembers(team),
             renderFeed(team),
           ),
@@ -532,8 +533,8 @@ function draw() {
           "p",
           { class: "atb-empty" },
           t(
-            "Start a review run to watch a captain coordinate four parallel subagents plus one dependency-gated summary task.",
-            "发起一次评审运行：队长协调四路并行子代理，外加一个依赖门控的汇总任务。",
+            "Place the checkout in the reviewer’s workspaces folder, then start a review. The summary runs after all four reports are delivered.",
+            "将代码副本放在评审 Agent 的 workspaces 目录后发起评审。四份报告齐备后生成汇总。",
           ),
         ),
   );
