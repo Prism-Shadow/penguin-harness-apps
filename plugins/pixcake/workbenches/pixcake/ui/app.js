@@ -658,6 +658,10 @@ const state = {
   brushSize: 58,
   brushStrength: 60,
   params: { ...DEFAULT_PARAMS },
+  stateRev: 0,
+  updatedAt: 0,
+  syncedRev: 0,
+  preserveParamsOnUpload: false,
   customPresets: [],
   landmarks: JSON.parse(JSON.stringify(SAMPLE_PHOTOS[0].landmarks)),
   autoBlemishes: JSON.parse(JSON.stringify(SAMPLE_PHOTOS[0].blemishes)),
@@ -750,7 +754,7 @@ function showDetectionNotice(msg, showUnlockBtn = false) {
 }
 
 // ==========================================
-// State Persistence (Debounced POST ../api/state + Local Mirror)
+// State Persistence (Versioned Debounced POST ../api/state + Local Mirror)
 // ==========================================
 let saveStateTimer = null;
 let lastSavePromise = Promise.resolve();
@@ -761,30 +765,66 @@ function buildPersistedPayload() {
     activePresetId: state.activePresetId,
     exportScale: state.exportScale,
     params: { ...state.params },
+    stateRev: state.stateRev || 0,
+    updatedAt: state.updatedAt || Date.now(),
+    syncedRev: state.syncedRev || 0,
   };
 }
 
-function persistStateNow() {
-  const payload = buildPersistedPayload();
+function writeLocalMirror(payload) {
   try {
     localStorage.setItem("pixcake_workbench_state_v2", JSON.stringify(payload));
   } catch {
     // ignore storage quota
   }
+}
+
+function bumpStateRevision() {
+  state.stateRev = (state.stateRev || 0) + 1;
+  state.updatedAt = Math.max(Date.now(), (state.updatedAt || 0) + 1);
+  writeLocalMirror(buildPersistedPayload());
+}
+
+function persistStateNow(keepalive = false) {
+  if (saveStateTimer) {
+    clearTimeout(saveStateTimer);
+    saveStateTimer = null;
+  }
+  if (!state.stateRev) {
+    bumpStateRevision();
+  }
+  const payload = buildPersistedPayload();
+  writeLocalMirror(payload);
+
+  const sentRev = payload.stateRev;
   lastSavePromise = fetch("../api/state", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    keepalive: Boolean(keepalive),
   })
     .then(async (res) => {
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
-        showToast(errBody.error || `状态保存失败 (${res.status})`);
+        showToast(
+          errBody.error || `状态保存失败 (${res.status})，已保留在本地缓存`,
+        );
+        return res;
       }
+      const data = await res.json().catch(() => null);
+      const serverRev =
+        data && data.state && typeof data.state.stateRev === "number"
+          ? data.state.stateRev
+          : sentRev;
+      state.syncedRev = Math.max(state.syncedRev || 0, sentRev, serverRev);
+      if (state.stateRev < state.syncedRev) {
+        state.stateRev = state.syncedRev;
+      }
+      writeLocalMirror(buildPersistedPayload());
       return res;
     })
     .catch(() => {
-      // Offline standalone mode keeps localStorage backup
+      // Offline or aborted during reload: localStorage retains the newer stateRev > syncedRev
       return null;
     });
   return lastSavePromise;
@@ -795,20 +835,13 @@ function scheduleSaveWorkbenchState(immediate = false) {
     clearTimeout(saveStateTimer);
     saveStateTimer = null;
   }
-  try {
-    localStorage.setItem(
-      "pixcake_workbench_state_v2",
-      JSON.stringify(buildPersistedPayload()),
-    );
-  } catch {
-    // ignore
-  }
+  bumpStateRevision();
   if (immediate) {
-    return persistStateNow();
+    return persistStateNow(false);
   }
   saveStateTimer = setTimeout(() => {
     saveStateTimer = null;
-    void persistStateNow();
+    void persistStateNow(false);
   }, 180);
   return lastSavePromise;
 }
@@ -3727,70 +3760,122 @@ function initGlobalControls() {
 }
 
 // ==========================================
-// Ordered Startup State Restore (Prevents Default Preset Overwrite!)
+// Ordered Startup State Restore (Reconciles Server vs. Local Revision!)
 // ==========================================
 async function restoreInitialWorkbenchSession() {
-  let saved = null;
+  let serverState = null;
+  let localState = null;
+
+  try {
+    const localRaw = localStorage.getItem("pixcake_workbench_state_v2");
+    if (localRaw) {
+      const parsed = JSON.parse(localRaw);
+      if (parsed && typeof parsed === "object") {
+        localState = parsed;
+      }
+    }
+  } catch {
+    // ignore malformed localStorage
+  }
+
   try {
     const res = await fetch("../api/state");
     if (res.ok) {
       const data = await res.json();
       if (data && data.state) {
-        saved = data.state;
+        serverState = data.state;
       }
     }
   } catch {
     // Fallback to localStorage mirror in standalone preview mode
   }
 
-  if (!saved || !saved.params || Object.keys(saved.params).length === 0) {
-    try {
-      const localRaw = localStorage.getItem("pixcake_workbench_state_v2");
-      if (localRaw) {
-        const parsed = JSON.parse(localRaw);
-        if (parsed && parsed.params && Object.keys(parsed.params).length > 0) {
-          saved = {
-            ...(saved || {}),
-            currentSampleId:
-              parsed.currentSampleId ||
-              (saved && saved.currentSampleId) ||
-              "sample_1",
-            activePresetId:
-              parsed.activePresetId !== undefined
-                ? parsed.activePresetId
-                : saved
-                  ? saved.activePresetId
-                  : "pixcake_pro",
-            exportScale:
-              parsed.exportScale || (saved && saved.exportScale) || "original",
-            params: parsed.params,
-          };
-        }
-      }
-    } catch {
-      // ignore
+  if (serverState && Array.isArray(serverState.customPresets)) {
+    state.customPresets = serverState.customPresets;
+  }
+
+  const serverHasParams = Boolean(
+    serverState &&
+    serverState.params &&
+    Object.keys(serverState.params).length > 0,
+  );
+  const localHasParams = Boolean(
+    localState &&
+    localState.params &&
+    Object.keys(localState.params).length > 0,
+  );
+
+  const serverRev =
+    serverState && typeof serverState.stateRev === "number"
+      ? serverState.stateRev
+      : 0;
+  const localRev =
+    localState && typeof localState.stateRev === "number"
+      ? localState.stateRev
+      : 0;
+  const serverTime =
+    serverState && typeof serverState.updatedAt === "number"
+      ? serverState.updatedAt
+      : 0;
+  const localTime =
+    localState && typeof localState.updatedAt === "number"
+      ? localState.updatedAt
+      : 0;
+  const localSyncedRev =
+    localState && typeof localState.syncedRev === "number"
+      ? localState.syncedRev
+      : 0;
+  const localHasUnsyncedChanges = localHasParams && localRev > localSyncedRev;
+
+  let chosen = null;
+  let chosenSource = "none";
+
+  if (localHasParams && !serverHasParams) {
+    chosen = localState;
+    chosenSource = "local";
+  } else if (serverHasParams && !localHasParams) {
+    chosen = serverState;
+    chosenSource = "server";
+  } else if (localHasParams && serverHasParams) {
+    // Prefer localState whenever its revision or timestamp is newer, or when it holds unsynced changes from an immediate refresh
+    const localIsNewer =
+      localRev > serverRev ||
+      (localRev === serverRev && localTime > serverTime) ||
+      (localHasUnsyncedChanges && localTime >= serverTime);
+    if (localIsNewer) {
+      chosen = localState;
+      chosenSource = "local";
+    } else {
+      chosen = serverState;
+      chosenSource = "server";
     }
+  } else {
+    chosen = serverState || localState;
   }
 
-  if (saved && Array.isArray(saved.customPresets)) {
-    state.customPresets = saved.customPresets;
-  }
+  const maxRev = Math.max(serverRev, localRev);
+  const maxTime = Math.max(serverTime, localTime);
+  state.stateRev = maxRev;
+  state.updatedAt = maxTime;
+  state.syncedRev = serverRev;
 
-  if (saved && saved.exportScale) {
-    state.exportScale = saved.exportScale;
+  if (chosen && chosen.exportScale) {
+    state.exportScale = chosen.exportScale;
     const expScaleSel = document.getElementById("exportScaleSelect");
     if (expScaleSel) expScaleSel.value = state.exportScale;
   }
 
-  const hasSavedParams =
-    saved && saved.params && Object.keys(saved.params).length > 0;
-  const targetSample = (saved && saved.currentSampleId) || "sample_1";
+  const hasSavedParams = Boolean(
+    chosen && chosen.params && Object.keys(chosen.params).length > 0,
+  );
+  const targetSample = (chosen && chosen.currentSampleId) || "sample_1";
 
   if (hasSavedParams) {
-    state.params = { ...DEFAULT_PARAMS, ...saved.params };
+    state.params = { ...DEFAULT_PARAMS, ...chosen.params };
     state.activePresetId =
-      saved.activePresetId !== undefined ? saved.activePresetId : null;
+      chosen.activePresetId !== undefined ? chosen.activePresetId : null;
     state.preserveParamsOnUpload = true;
+
     if (targetSample === "custom") {
       await loadSamplePhoto("sample_1", false, true);
       state.currentSampleId = "custom";
@@ -3802,6 +3887,17 @@ async function restoreInitialWorkbenchSession() {
     } else {
       await loadSamplePhoto(targetSample, false, true);
     }
+
+    // If localStorage had newer unsynced edits than the server (e.g. immediate refresh before debounce finished), sync them to server now
+    if (
+      chosenSource === "local" &&
+      (localRev > serverRev || !serverHasParams)
+    ) {
+      state.stateRev = Math.max(serverRev + 1, localRev);
+      void persistStateNow(false);
+    } else {
+      writeLocalMirror(buildPersistedPayload());
+    }
   } else {
     state.preserveParamsOnUpload = false;
     await loadSamplePhoto(
@@ -3809,6 +3905,15 @@ async function restoreInitialWorkbenchSession() {
       true,
       true,
     );
+  }
+}
+
+function flushPendingStateOnUnload() {
+  if (
+    saveStateTimer !== null ||
+    (state.stateRev || 0) > (state.syncedRev || 0)
+  ) {
+    void persistStateNow(true);
   }
 }
 
@@ -3821,10 +3926,13 @@ window.pixcakeApp = {
   captureImmutableExportSnapshot,
   renderExportCanvasAtResolution,
   performFullExport,
-  flushStateSave: () => persistStateNow(),
+  flushStateSave: () => persistStateNow(false),
   detectFacesAndLandmarks,
   detectSkinBlemishes,
 };
+
+window.addEventListener("pagehide", flushPendingStateOnUnload);
+window.addEventListener("beforeunload", flushPendingStateOnUnload);
 
 window.addEventListener("DOMContentLoaded", () => {
   initTheme();

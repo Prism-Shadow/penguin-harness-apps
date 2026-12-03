@@ -61,7 +61,9 @@ describe("PixCake Studio workbench handler", () => {
     await rm(tempDir, { recursive: true, force: true });
   });
 
-  function createMain() {
+  function createMain(
+    onAfterExportWrite?: (fileName: string) => Promise<void> | void,
+  ) {
     const host = {
       getState: () => storedState,
       setState: async (next: unknown) => {
@@ -72,6 +74,7 @@ describe("PixCake Studio workbench handler", () => {
         cacheDir: path.join(tempDir, "cache"),
         stateDir: path.join(tempDir, "state"),
       }),
+      __onAfterExportWrite: onAfterExportWrite,
     };
     return workbench.modules.Workbench.create({
       use: { host: host as never },
@@ -79,7 +82,7 @@ describe("PixCake Studio workbench handler", () => {
     }).api.main;
   }
 
-  it("normalizes initial state, persists slider params & exportScale, and validates malformed inputs", async () => {
+  it("normalizes initial state, persists slider params & exportScale, rejects stale stateRev, and validates malformed inputs", async () => {
     const main = createMain();
     const initial = await main.handle({
       method: "GET",
@@ -95,6 +98,8 @@ describe("PixCake Studio workbench handler", () => {
         activePresetId: "pixcake_pro",
         exportScale: "original",
         params: {},
+        stateRev: 0,
+        updatedAt: 0,
         customPresets: [],
         exportHistory: [],
       },
@@ -108,11 +113,13 @@ describe("PixCake Studio workbench handler", () => {
         currentSampleId: "sample_3",
         activePresetId: null,
         exportScale: "2400",
+        stateRev: 5,
+        updatedAt: 1700000005000,
         params: {
           legLength: 68,
           waistSlim: 40,
           skinSmooth: 145, // clamped to 100
-          exposure: -90, // clamped to -60
+          exposure: -20,
           lutStyle: "kamakura",
         },
       },
@@ -120,16 +127,46 @@ describe("PixCake Studio workbench handler", () => {
     });
     expect(updated.body).toMatchObject({
       ok: true,
+      staleIgnored: false,
       state: {
         currentSampleId: "sample_3",
         activePresetId: null,
         exportScale: "2400",
+        stateRev: 5,
+        updatedAt: 1700000005000,
         params: {
           legLength: 68,
           waistSlim: 40,
           skinSmooth: 100,
-          exposure: -60,
+          exposure: -20,
           lutStyle: "kamakura",
+        },
+      },
+    });
+
+    // Out-of-order stale POST (stateRev=3 with older exposure=-47) must not overwrite newer stateRev=5 (exposure=-20)
+    const stalePost = await main.handle({
+      method: "POST",
+      path: "/state",
+      query: {},
+      body: {
+        currentSampleId: "sample_3",
+        activePresetId: null,
+        stateRev: 3,
+        updatedAt: 1700000003000,
+        params: {
+          exposure: -47,
+        },
+      },
+      headers: {},
+    });
+    expect(stalePost.body).toMatchObject({
+      ok: true,
+      staleIgnored: true,
+      state: {
+        stateRev: 5,
+        params: {
+          exposure: -20,
         },
       },
     });
@@ -312,6 +349,102 @@ describe("PixCake Studio workbench handler", () => {
     const diskFiles = diskEntries.filter((e) => e.isFile()).map((e) => e.name);
     expect(diskFiles).toHaveLength(20);
     expect(diskFiles.includes(firstFileName)).toBe(false);
+  });
+
+  it("protects concurrent exports with a post-write pre-register barrier so neither export's cleanup deletes the other's file", async () => {
+    let releaseFirstExport!: () => void;
+    let signalFirstWritten!: () => void;
+    const firstWrittenPromise = new Promise<void>((resolve) => {
+      signalFirstWritten = resolve;
+    });
+    const barrierPromise = new Promise<void>((resolve) => {
+      releaseFirstExport = resolve;
+    });
+
+    let hookCalls = 0;
+    const main = createMain(async () => {
+      hookCalls++;
+      if (hookCalls === 1) {
+        signalFirstWritten();
+        await barrierPromise;
+      }
+    });
+
+    const bytesA = buildMinimalJpegWithDimensions(2400, 1600);
+    const bytesB = buildMinimalJpegWithDimensions(1600, 1067);
+    const dataUrlA = `data:image/jpeg;base64,${Buffer.from(bytesA).toString("base64")}`;
+    const dataUrlB = `data:image/jpeg;base64,${Buffer.from(bytesB).toString("base64")}`;
+
+    const exportAPromise = main.handle({
+      method: "POST",
+      path: "/export",
+      query: { title: "并发导出_A" },
+      body: { dataUrl: dataUrlA },
+      headers: {},
+    });
+
+    await firstWrittenPromise;
+
+    const exportBRes = await main.handle({
+      method: "POST",
+      path: "/export",
+      query: { title: "并发导出_B" },
+      body: { dataUrl: dataUrlB },
+      headers: {},
+    });
+
+    releaseFirstExport();
+    const exportARes = await exportAPromise;
+
+    const bodyA = exportARes.body as {
+      ok: boolean;
+      fileName: string;
+      width: number;
+      height: number;
+    };
+    const bodyB = exportBRes.body as {
+      ok: boolean;
+      fileName: string;
+      width: number;
+      height: number;
+    };
+    expect(bodyA.ok).toBe(true);
+    expect(bodyB.ok).toBe(true);
+    expect(bodyA.fileName).not.toBe(bodyB.fileName);
+
+    const stateRes = await main.handle({
+      method: "GET",
+      path: "/state",
+      query: {},
+      body: undefined,
+      headers: {},
+    });
+    const historyNames = (
+      stateRes.body as {
+        state: { exportHistory: Array<{ fileName: string }> };
+      }
+    ).state.exportHistory.map((h) => h.fileName);
+    expect(historyNames).toContain(bodyA.fileName);
+    expect(historyNames).toContain(bodyB.fileName);
+
+    const getA = await main.handle({
+      method: "GET",
+      path: `/export/${bodyA.fileName}`,
+      query: {},
+      body: undefined,
+      headers: {},
+    });
+    const getB = await main.handle({
+      method: "GET",
+      path: `/export/${bodyB.fileName}`,
+      query: {},
+      body: undefined,
+      headers: {},
+    });
+    expect(getA.status ?? 200).toBe(200);
+    expect(getB.status ?? 200).toBe(200);
+    expect(Array.from(getA.bytes ?? [])).toEqual(Array.from(bytesA));
+    expect(Array.from(getB.bytes ?? [])).toEqual(Array.from(bytesB));
   });
 
   it("captures an immutable export snapshot so mid-export exposure, preset, and A->B image changes do not tear output, and restores interactive lock on failure", async () => {

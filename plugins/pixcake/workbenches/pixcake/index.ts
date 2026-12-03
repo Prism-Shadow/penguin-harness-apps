@@ -38,6 +38,8 @@ export interface PixCakeStateDoc {
   activePresetId?: string | null;
   exportScale?: ExportScaleOption;
   params?: Record<string, number | string>;
+  stateRev?: number;
+  updatedAt?: number;
   customPresets?: CustomPreset[];
   exportHistory?: ExportHistoryEntry[];
 }
@@ -194,6 +196,19 @@ function normalizeState(raw: unknown): Required<PixCakeStateDoc> {
     if (res.ok) cleanedParams = res.value;
   }
 
+  const stateRev =
+    typeof obj.stateRev === "number" &&
+    Number.isFinite(obj.stateRev) &&
+    obj.stateRev >= 0
+      ? Math.floor(obj.stateRev)
+      : 0;
+  const updatedAt =
+    typeof obj.updatedAt === "number" &&
+    Number.isFinite(obj.updatedAt) &&
+    obj.updatedAt >= 0
+      ? Math.floor(obj.updatedAt)
+      : 0;
+
   return {
     currentSampleId:
       typeof obj.currentSampleId === "string" && obj.currentSampleId.trim()
@@ -207,6 +222,8 @@ function normalizeState(raw: unknown): Required<PixCakeStateDoc> {
           : "pixcake_pro",
     exportScale,
     params: cleanedParams,
+    stateRev,
+    updatedAt,
     customPresets: Array.isArray(obj.customPresets)
       ? (obj.customPresets as CustomPreset[])
       : [],
@@ -223,26 +240,33 @@ export default {
         const host = use.host;
         let writeChain: Promise<void> = Promise.resolve();
         let lastExportStamp = 0;
+        const inFlightExports = new Set<string>();
 
-        const updateState = async (
-          mutator: (draft: Required<PixCakeStateDoc>) => void,
-        ): Promise<Required<PixCakeStateDoc>> => {
-          let nextDoc!: Required<PixCakeStateDoc>;
+        const runSerialized = async <T>(fn: () => Promise<T>): Promise<T> => {
+          let result!: T;
           const run = writeChain.then(async () => {
-            const current = normalizeState(host.getState());
-            const clone = JSON.parse(
-              JSON.stringify(current),
-            ) as Required<PixCakeStateDoc>;
-            mutator(clone);
-            await host.setState(clone);
-            nextDoc = clone;
+            result = await fn();
           });
           writeChain = run.then(
             () => undefined,
             () => undefined,
           );
           await run;
-          return nextDoc;
+          return result;
+        };
+
+        const updateState = async (
+          mutator: (draft: Required<PixCakeStateDoc>) => void,
+        ): Promise<Required<PixCakeStateDoc>> => {
+          return runSerialized(async () => {
+            const current = normalizeState(host.getState());
+            const clone = JSON.parse(
+              JSON.stringify(current),
+            ) as Required<PixCakeStateDoc>;
+            mutator(clone);
+            await host.setState(clone);
+            return clone;
+          });
         };
 
         return {
@@ -293,7 +317,25 @@ export default {
                     };
                   }
 
+                  let staleIgnored = false;
+                  const reqRev =
+                    typeof body.stateRev === "number" &&
+                    Number.isFinite(body.stateRev) &&
+                    body.stateRev >= 0
+                      ? Math.floor(body.stateRev)
+                      : null;
+                  const reqUpdatedAt =
+                    typeof body.updatedAt === "number" &&
+                    Number.isFinite(body.updatedAt) &&
+                    body.updatedAt >= 0
+                      ? Math.floor(body.updatedAt)
+                      : Date.now();
+
                   const updated = await updateState((draft) => {
+                    if (reqRev !== null && reqRev < draft.stateRev) {
+                      staleIgnored = true;
+                      return;
+                    }
                     if (
                       typeof body.currentSampleId === "string" &&
                       body.currentSampleId.trim()
@@ -312,8 +354,15 @@ export default {
                     if (validatedParams !== undefined) {
                       draft.params = validatedParams;
                     }
+                    draft.stateRev =
+                      reqRev !== null
+                        ? Math.max(draft.stateRev, reqRev)
+                        : draft.stateRev + 1;
+                    draft.updatedAt = Math.max(draft.updatedAt, reqUpdatedAt);
                   });
-                  return { body: { ok: true, state: updated } };
+                  return {
+                    body: { ok: true, staleIgnored, state: updated },
+                  };
                 }
 
                 if (req.path === "/presets" && req.method === "POST") {
@@ -407,60 +456,86 @@ export default {
                   lastExportStamp = stamp;
                   const fileName = `PixCake-${stamp}.jpg`;
                   const filePath = path.join(exportDir, fileName);
-                  await writeFile(filePath, imgBytes);
 
-                  const title =
-                    typeof req.query.title === "string" && req.query.title
-                      ? req.query.title
-                      : "精修成片";
-                  let evictedFileNames: string[] = [];
-                  let retainedSet = new Set<string>();
-                  await updateState((draft) => {
-                    draft.exportHistory.unshift({
-                      fileName,
-                      title,
-                      width: dims?.width,
-                      height: dims?.height,
-                      byteLength: imgBytes.byteLength,
-                      createdAt: stamp,
-                    });
-                    if (draft.exportHistory.length > 20) {
-                      const evicted = draft.exportHistory.splice(20);
-                      evictedFileNames = evicted.map((item) => item.fileName);
-                    }
-                    retainedSet = new Set(
-                      draft.exportHistory.map((item) => item.fileName),
-                    );
-                  });
-
-                  // Remove evicted export files and any unreferenced PixCake-*.jpg files in exports/
-                  for (const oldName of evictedFileNames) {
-                    if (
-                      /^PixCake-\d+\.jpg$/.test(oldName) &&
-                      !retainedSet.has(oldName)
-                    ) {
-                      await unlink(path.join(exportDir, oldName)).catch(
-                        () => undefined,
-                      );
-                    }
-                  }
+                  // Claim ownership of fileName BEFORE writing to disk so no concurrent cleanup can treat it as an orphan
+                  inFlightExports.add(fileName);
                   try {
-                    const entries = await readdir(exportDir, {
-                      withFileTypes: true,
-                    });
-                    for (const entry of entries) {
-                      if (
-                        entry.isFile() &&
-                        /^PixCake-\d+\.jpg$/.test(entry.name) &&
-                        !retainedSet.has(entry.name)
-                      ) {
-                        await unlink(path.join(exportDir, entry.name)).catch(
-                          () => undefined,
-                        );
+                    await writeFile(filePath, imgBytes);
+
+                    const barrierHook = (
+                      host as unknown as {
+                        __onAfterExportWrite?: (
+                          name: string,
+                        ) => Promise<void> | void;
                       }
+                    ).__onAfterExportWrite;
+                    if (typeof barrierHook === "function") {
+                      await barrierHook(fileName);
                     }
-                  } catch {
-                    // ignore directory cleanup error
+
+                    const title =
+                      typeof req.query.title === "string" && req.query.title
+                        ? req.query.title
+                        : "精修成片";
+                    const payloadByteLength = imgBytes.byteLength;
+
+                    // Atomically register history entry AND prune evicted/unowned files inside the serialized lock
+                    await runSerialized(async () => {
+                      const current = normalizeState(host.getState());
+                      const draft = JSON.parse(
+                        JSON.stringify(current),
+                      ) as Required<PixCakeStateDoc>;
+                      draft.exportHistory.unshift({
+                        fileName,
+                        title,
+                        width: dims?.width,
+                        height: dims?.height,
+                        byteLength: payloadByteLength,
+                        createdAt: stamp,
+                      });
+                      let evictedFileNames: string[] = [];
+                      if (draft.exportHistory.length > 20) {
+                        const evicted = draft.exportHistory.splice(20);
+                        evictedFileNames = evicted.map((item) => item.fileName);
+                      }
+                      const retainedSet = new Set(
+                        draft.exportHistory.map((item) => item.fileName),
+                      );
+                      await host.setState(draft);
+
+                      for (const oldName of evictedFileNames) {
+                        if (
+                          /^PixCake-\d+\.jpg$/.test(oldName) &&
+                          !retainedSet.has(oldName) &&
+                          !inFlightExports.has(oldName)
+                        ) {
+                          await unlink(path.join(exportDir, oldName)).catch(
+                            () => undefined,
+                          );
+                        }
+                      }
+                      try {
+                        const entries = await readdir(exportDir, {
+                          withFileTypes: true,
+                        });
+                        for (const entry of entries) {
+                          if (
+                            entry.isFile() &&
+                            /^PixCake-\d+\.jpg$/.test(entry.name) &&
+                            !retainedSet.has(entry.name) &&
+                            !inFlightExports.has(entry.name)
+                          ) {
+                            await unlink(
+                              path.join(exportDir, entry.name),
+                            ).catch(() => undefined);
+                          }
+                        }
+                      } catch {
+                        // ignore directory cleanup error
+                      }
+                    });
+                  } finally {
+                    inFlightExports.delete(fileName);
                   }
 
                   return {
