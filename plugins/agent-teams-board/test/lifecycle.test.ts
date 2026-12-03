@@ -25,7 +25,7 @@
  * - /launch requires a reviewer agent, verifies both sides' tool permissions
  *   from disk, and fails closed when they cannot be confirmed.
  */
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as fs from "node:fs/promises";
 import { existsSync } from "node:fs";
 import * as os from "node:os";
@@ -373,6 +373,37 @@ const taskOf = (team: any, id: string) =>
 const settle = () => new Promise((r) => setTimeout(r, 550));
 
 describe("the agent teams board lifecycle", () => {
+  // CI checkouts have no harness installation, and /launch now refuses when
+  // it cannot resolve the host's config parser. Without a parser every
+  // launch in this suite would 400 before reaching the behavior under test.
+  // So the suite pins one up front: the real host core where one exists
+  // (nothing changes for it), otherwise the repo's stub fixture, which
+  // implements the same loadAgentState surface over the repo's yaml
+  // package. Production never sees the stub: /launch resolves the real
+  // core first and only the tests set PENGUIN_CORE explicitly.
+  const suiteCoreSaved: string | undefined = process.env.PENGUIN_CORE;
+  beforeAll(async () => {
+    const real = [
+      "/usr/local/lib/node_modules/@prismshadow/penguin-cli/node_modules/@prismshadow/penguin-core/dist/index.js",
+      "/usr/local/lib/node_modules/@prismshadow/penguin-core/dist/index.js",
+    ].find((p) => existsSync(p));
+    if (!real && !process.env.PENGUIN_CORE) {
+      await writeHostSupport();
+      process.env.PENGUIN_CORE = path.join(
+        hostSupportDir(),
+        "node_modules",
+        "@prismshadow",
+        "penguin-core",
+        "dist",
+        "index.js",
+      );
+    }
+  });
+  afterAll(() => {
+    if (suiteCoreSaved === undefined) delete process.env.PENGUIN_CORE;
+    else process.env.PENGUIN_CORE = suiteCoreSaved;
+  });
+
   it("marks a failed member's task failed when the harness receipt arrives", async () => {
     const h = openHost();
     await h.useDiskAgents({
@@ -1482,13 +1513,11 @@ describe("the agent teams board lifecycle", () => {
     // where a real core IS installed there the state cannot be simulated
     // without unmounting the host's own files, so the case runs on checkouts
     // without a harness installation (CI) only.
-    const real =
-      process.env.PENGUIN_CORE ??
-      [
-        "/usr/local/lib/node_modules/@prismshadow/penguin-cli/node_modules/@prismshadow/penguin-core/dist/index.js",
-        "/usr/local/lib/node_modules/@prismshadow/penguin-core/dist/index.js",
-      ].find((p) => existsSync(p));
-    if (real) {
+    const realCoreInstalled = [
+      "/usr/local/lib/node_modules/@prismshadow/penguin-cli/node_modules/@prismshadow/penguin-core/dist/index.js",
+      "/usr/local/lib/node_modules/@prismshadow/penguin-core/dist/index.js",
+    ].some((p) => existsSync(p));
+    if (realCoreInstalled) {
       console.log(
         "host penguin-core installed; cannot simulate an unresolvable parser; skipping refuse-to-locate case",
       );
