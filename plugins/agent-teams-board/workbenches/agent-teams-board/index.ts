@@ -141,17 +141,54 @@ const dataRoots = (host: WorkbenchHost): string[] => {
  * that reuse the host's parser must then refuse (fail closed).
  */
 const hostCorePath = (): string | null => {
-  const env = (
+  const proc = (
     globalThis as unknown as {
-      process?: { env?: Record<string, string | undefined> };
+      process?: {
+        env?: Record<string, string | undefined>;
+        execPath?: string;
+        argv?: string[];
+      };
     }
-  ).process?.env;
-  const override = env?.PENGUIN_CORE;
+  ).process;
+  // 1. Explicit override (tests pin the parser; ops can pin an install).
+  const override = proc?.env?.PENGUIN_CORE;
   if (typeof override === "string" && override.length > 0) return override;
-  for (const p of [
+  // 2. Anchor on the running process: the penguin-cli executable lives in
+  //    <install>/dist/, so walking up from either argv[1] or execPath hits
+  //    the node_modules tree that actually backs THIS host, whatever
+  //    install layout put it there (global, pnpm-style realpaths, or a
+  //    symlinked bin).
+  const candidates: string[] = [];
+  for (const anchor of [proc?.argv?.[1], proc?.execPath]) {
+    if (typeof anchor !== "string" || anchor.length === 0) continue;
+    try {
+      let dir = path.dirname(fsSync.realpathSync(anchor));
+      for (let i = 0; i < 12; i++) {
+        candidates.push(
+          path.join(
+            dir,
+            "node_modules",
+            "@prismshadow",
+            "penguin-core",
+            "dist",
+            "index.js",
+          ),
+        );
+        const parent = path.dirname(dir);
+        if (parent === dir) break;
+        dir = parent;
+      }
+    } catch {
+      // unresolvable anchor: fall through to the fixed candidates
+    }
+  }
+  // 3. Fixed fallbacks for exotic layouts where the process anchors are
+  //    unhelpful (e.g. a bundled single-file server).
+  candidates.push(
     "/usr/local/lib/node_modules/@prismshadow/penguin-cli/node_modules/@prismshadow/penguin-core/dist/index.js",
     "/usr/local/lib/node_modules/@prismshadow/penguin-core/dist/index.js",
-  ]) {
+  );
+  for (const p of candidates) {
     if (fsSync.existsSync(p)) return p;
   }
   return null;
@@ -168,14 +205,11 @@ const hostCorePath = (): string | null => {
  * `hooks?.enabled === false` (penguin-core 14385: a strict boolean check —
  * a quoted "false" or any other type keeps hooks enabled). This precheck
  * therefore reaches its verdict through the host's own parse: disabled
- * exactly when the host would skip the guard, refusals when a configured
- * core path cannot be imported, the config is missing, or the parse throws.
- * Where no harness installation exists at all (the CI test runner) the
- * check is skipped — the workbench only executes inside the host, so that
- * branch is unreachable in production, while an explicitly-set PENGUIN_CORE
- * that cannot be imported still refuses. A config the HOST cannot parse
- * fails the session creation anyway, so no guard-less session can slip
- * through either branch.
+ * exactly when the host would skip the guard; refusals when the host's
+ * parser cannot be located or imported, the config is missing, or the
+ * parse throws — never a silent pass. A config the HOST cannot parse fails
+ * the session creation anyway, so no guard-less session can slip through
+ * either branch.
  */
 const guardEnabled = async (
   guardDir: string | undefined,
@@ -186,15 +220,8 @@ const guardEnabled = async (
   // default_project: loadAgentState joins root/default_project/agents/…).
   const root = path.join(guardDir, "..", "..", "..", "..", "..", "..");
   const corePath = hostCorePath();
-  if (!corePath) {
-    // No harness installation is reachable (e.g. the plugin's CI test
-    // runner, which has no penguin-core on disk). The workbench only ever
-    // executes inside the host, where the core is always resolvable, so
-    // this skip cannot occur in production. An explicitly-set PENGUIN_CORE
-    // override never lands here: it is returned as-is and a failed import
-    // below still refuses to launch.
-    return null;
-  }
+  if (!corePath)
+    return "cannot locate the host's config parser (@prismshadow/penguin-core); refusing to launch without verifying through it that the guard would load";
   let systemConfig: Record<string, unknown>;
   try {
     const core = (await import(/* @vite-ignore */ corePath)) as unknown as {
