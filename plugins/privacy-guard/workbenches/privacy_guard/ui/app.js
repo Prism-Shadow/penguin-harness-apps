@@ -777,7 +777,8 @@ function wireEvents() {
   });
 
   document.getElementById("btn-ask-ai")?.addEventListener("click", async () => {
-    if (!state.selectedAppId) return;
+    const requestedAppId = state.selectedAppId;
+    if (!requestedAppId) return;
     const askBtn = document.getElementById("btn-ask-ai");
     const question = (aiQuestionInput?.value || "").trim();
     if (askBtn) askBtn.disabled = true;
@@ -786,22 +787,25 @@ function wireEvents() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          appId: state.selectedAppId,
+          appId: requestedAppId,
           ...(question ? { question } : {}),
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
         showToast(data.error || "生成解读失败");
-        if (askBtn) askBtn.disabled = false;
+        if (askBtn && state.selectedAppId === requestedAppId)
+          askBtn.disabled = false;
         return;
       }
       const existingIdx = state.auditJobs.findIndex(
-        (j) => j.appId === state.selectedAppId,
+        (j) => j.appId === requestedAppId,
       );
       if (existingIdx >= 0) state.auditJobs.splice(existingIdx, 1);
       state.auditJobs.unshift(data.job);
-      renderAiJobForApp(state.selectedAppId);
+      if (state.selectedAppId === requestedAppId) {
+        renderAiJobForApp(requestedAppId);
+      }
       if (data.job.status === "running") {
         startAuditPolling();
       }
@@ -809,7 +813,8 @@ function wireEvents() {
       showToast(
         `调用失败：${err instanceof Error ? err.message : String(err)}`,
       );
-      if (askBtn) askBtn.disabled = false;
+      if (askBtn && state.selectedAppId === requestedAppId)
+        askBtn.disabled = false;
     }
   });
 }

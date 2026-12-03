@@ -55,89 +55,156 @@ export default {
           ReturnType<typeof scanAllInstalledApps>
         > | null = null;
         const customReportsByPath = new Map<string, AppScanReport>();
+        let stateLock: Promise<unknown> = Promise.resolve();
+        let jobSeq = 0;
+
+        function withStateLock<T>(
+          fn: (state: PersistedWorkbenchState) => Promise<T> | T,
+        ): Promise<T> {
+          const next = stateLock.then(async () => {
+            const current = readPersistedState(host.getState());
+            const result = await fn(current);
+            await host.setState(current);
+            return result;
+          });
+          stateLock = next.then(
+            () => undefined,
+            () => undefined,
+          );
+          return next;
+        }
+
+        function recomputeSummaryCounts(
+          scan: NonNullable<typeof cachedScan>,
+        ): void {
+          const real = scan.apps.filter((a) => !a.isReferenceCase);
+          scan.summary.totalApps = real.length;
+          scan.summary.safeCount = real.filter(
+            (r) => r.overallRisk === "safe",
+          ).length;
+          scan.summary.cautionCount = real.filter(
+            (r) => r.overallRisk === "caution",
+          ).length;
+          scan.summary.highCount = real.filter(
+            (r) => r.overallRisk === "high",
+          ).length;
+          scan.summary.unknownCount = real.filter(
+            (r) => r.overallRisk === "unknown",
+          ).length;
+          scan.summary.errorCount = real.filter(
+            (r) => r.overallRisk === "error",
+          ).length;
+          scan.summary.runningCount = real.filter((r) => r.isRunning).length;
+          scan.summary.scannedAt = new Date().toISOString();
+        }
 
         async function runFullScan(): Promise<NonNullable<typeof cachedScan>> {
           const base = await scanAllInstalledApps(true);
-          const state = readPersistedState(host.getState());
-          let stateMigrated = false;
+          const snapshotState = readPersistedState(host.getState());
 
-          for (const customPath of state.customAppPaths) {
-            if (
-              !base.apps.some(
+          // Always re-scan all registered customAppPaths on full scan / refresh
+          for (const customPath of snapshotState.customAppPaths) {
+            try {
+              const prev = customReportsByPath.get(customPath);
+              const customReport = await scanSingleMacApp(
+                customPath,
+                base.liveConnections,
+                {
+                  networkSamplingStatus: base.networkSampling.status,
+                  networkSamplingNote: base.networkSampling.note,
+                  sampledAt: base.networkSampling.sampledAt,
+                  previousId: prev?.id,
+                  previousBundleId: prev?.bundleId,
+                },
+              );
+              customReportsByPath.set(customPath, customReport);
+              const existingIdx = base.apps.findIndex(
                 (a) => !a.isReferenceCase && a.appPath === customPath,
-              )
-            ) {
-              try {
-                const customReport =
-                  customReportsByPath.get(customPath) ??
-                  (await scanSingleMacApp(customPath, base.liveConnections, {
-                    networkSamplingStatus: base.networkSampling.status,
-                    networkSamplingNote: base.networkSampling.note,
-                    sampledAt: base.networkSampling.sampledAt,
-                  }));
-                customReportsByPath.set(customPath, customReport);
+              );
+              if (existingIdx >= 0) {
+                base.apps[existingIdx] = customReport;
+              } else {
                 base.apps.unshift(customReport);
-                base.summary.totalApps += 1;
-                if (customReport.overallRisk === "safe")
-                  base.summary.safeCount += 1;
-                else if (customReport.overallRisk === "caution")
-                  base.summary.cautionCount += 1;
-                else if (customReport.overallRisk === "high")
-                  base.summary.highCount += 1;
-                else if (customReport.overallRisk === "unknown")
-                  base.summary.unknownCount += 1;
-                else if (customReport.overallRisk === "error")
-                  base.summary.errorCount += 1;
-              } catch {
-                // ignore unexpected error
+              }
+            } catch {
+              // ignore unexpected error
+            }
+          }
+
+          recomputeSummaryCounts(base);
+
+          // Migrate legacy auditJob appIds atomically under lock if unambiguous
+          await withStateLock((state) => {
+            for (const job of state.auditJobs) {
+              const matched = resolveAppById(base.apps, job.appId);
+              if (matched && matched.id !== job.appId) {
+                job.appId = matched.id;
               }
             }
-          }
-
-          // Migrate legacy auditJob appIds if unambiguous
-          for (const job of state.auditJobs) {
-            const matched = resolveAppById(base.apps, job.appId);
-            if (matched && matched.id !== job.appId) {
-              job.appId = matched.id;
-              stateMigrated = true;
-            }
-          }
-          if (stateMigrated) {
-            await host.setState(state);
-          }
+          });
 
           cachedScan = base;
           return base;
         }
 
         async function reconcileAuditJobs(): Promise<AiAuditJob[]> {
-          const state = readPersistedState(host.getState());
-          let changed = false;
-          for (const job of state.auditJobs) {
-            if (job.status === "running" && job.sessionId) {
-              try {
-                const snap = await host.sessionResult(job.sessionId);
-                if (snap.status === "completed") {
-                  job.status = "completed";
-                  job.answer = snap.text;
-                  changed = true;
-                } else if (snap.status === "failed") {
-                  job.status = "failed";
-                  job.error = snap.error || "分析会话执行失败";
-                  changed = true;
-                }
-              } catch (err) {
-                job.status = "failed";
-                job.error =
-                  err instanceof Error ? err.message : "无法读取会话状态";
-                changed = true;
+          const initial = readPersistedState(host.getState());
+          const runningSnapshots = initial.auditJobs.filter(
+            (j) => j.status === "running" && j.sessionId,
+          );
+          if (runningSnapshots.length === 0) {
+            return initial.auditJobs;
+          }
+
+          const updates = new Map<
+            string,
+            {
+              status: "completed" | "failed";
+              answer: string;
+              error: string | null;
+            }
+          >();
+
+          for (const job of runningSnapshots) {
+            try {
+              const snap = await host.sessionResult(job.sessionId);
+              if (snap.status === "completed") {
+                updates.set(job.id, {
+                  status: "completed",
+                  answer: snap.text,
+                  error: null,
+                });
+              } else if (snap.status === "failed") {
+                updates.set(job.id, {
+                  status: "failed",
+                  answer: "",
+                  error: snap.error || "分析会话执行失败",
+                });
               }
+            } catch (err) {
+              updates.set(job.id, {
+                status: "failed",
+                answer: "",
+                error: err instanceof Error ? err.message : "无法读取会话状态",
+              });
             }
           }
-          if (changed) {
-            await host.setState(state);
+
+          if (updates.size === 0) {
+            return readPersistedState(host.getState()).auditJobs;
           }
-          return state.auditJobs;
+
+          return withStateLock((state) => {
+            for (const job of state.auditJobs) {
+              const u = updates.get(job.id);
+              if (u) {
+                job.status = u.status;
+                if (u.status === "completed") job.answer = u.answer;
+                else job.error = u.error;
+              }
+            }
+            return state.auditJobs;
+          });
         }
 
         return {
@@ -226,6 +293,7 @@ export default {
                       body: { ok: false, error: `找不到路径：${rawPath}` },
                     };
                   }
+                  const prev = customReportsByPath.get(rawPath);
                   const netSample = await collectLiveNetworkAndTraffic();
                   const report = await scanSingleMacApp(
                     rawPath,
@@ -235,13 +303,15 @@ export default {
                       networkSamplingStatus: netSample.samplingStatus,
                       networkSamplingNote: netSample.samplingNote,
                       sampledAt: netSample.sampledAt,
+                      previousId: prev?.id,
+                      previousBundleId: prev?.bundleId,
                     },
                   );
-                  const state = readPersistedState(host.getState());
-                  if (!state.customAppPaths.includes(rawPath)) {
-                    state.customAppPaths.unshift(rawPath);
-                    await host.setState(state);
-                  }
+                  await withStateLock((state) => {
+                    if (!state.customAppPaths.includes(rawPath)) {
+                      state.customAppPaths.unshift(rawPath);
+                    }
+                  });
                   customReportsByPath.set(rawPath, report);
                   if (cachedScan) {
                     const existingIdx = cachedScan.apps.findIndex(
@@ -251,18 +321,8 @@ export default {
                       cachedScan.apps[existingIdx] = report;
                     } else {
                       cachedScan.apps.unshift(report);
-                      cachedScan.summary.totalApps += 1;
-                      if (report.overallRisk === "safe")
-                        cachedScan.summary.safeCount += 1;
-                      else if (report.overallRisk === "caution")
-                        cachedScan.summary.cautionCount += 1;
-                      else if (report.overallRisk === "high")
-                        cachedScan.summary.highCount += 1;
-                      else if (report.overallRisk === "unknown")
-                        cachedScan.summary.unknownCount += 1;
-                      else if (report.overallRisk === "error")
-                        cachedScan.summary.errorCount += 1;
                     }
+                    recomputeSummaryCounts(cachedScan);
                   }
                   return {
                     body: {
@@ -305,10 +365,10 @@ export default {
                     };
                   }
 
-                  const state = readPersistedState(host.getState());
-                  const jobId = `audit-${Date.now()}`;
+                  const targetApp = app;
+                  const jobId = `audit-${Date.now()}-${++jobSeq}`;
                   const prompt = buildMinimizedAiAuditPrompt(
-                    app,
+                    targetApp,
                     body.question,
                   );
 
@@ -318,8 +378,8 @@ export default {
                     });
                     const job: AiAuditJob = {
                       id: jobId,
-                      appId: app.id,
-                      appName: app.name,
+                      appId: targetApp.id,
+                      appName: targetApp.name,
                       sessionId,
                       status: "running",
                       answer: "",
@@ -327,9 +387,34 @@ export default {
                       createdAt: new Date().toISOString(),
                       mode: "penguin_agent",
                     };
-                    state.auditJobs.unshift(job);
-                    await host.setState(state);
-                    await host.run(sessionId, [{ text: prompt }]);
+                    await withStateLock((state) => {
+                      const prevIdx = state.auditJobs.findIndex(
+                        (j) => j.appId === targetApp.id,
+                      );
+                      if (prevIdx >= 0) {
+                        state.auditJobs.splice(prevIdx, 1);
+                      }
+                      state.auditJobs.unshift(job);
+                    });
+                    try {
+                      await host.run(sessionId, [{ text: prompt }]);
+                    } catch (runErr) {
+                      const errMsg =
+                        runErr instanceof Error
+                          ? runErr.message
+                          : "执行分析会话失败";
+                      await withStateLock((state) => {
+                        const target = state.auditJobs.find(
+                          (j) => j.id === job.id,
+                        );
+                        if (target) {
+                          target.status = "failed";
+                          target.error = errMsg;
+                        }
+                      });
+                      job.status = "failed";
+                      job.error = errMsg;
+                    }
                     return { body: { ok: true, job } };
                   } catch (err) {
                     return {

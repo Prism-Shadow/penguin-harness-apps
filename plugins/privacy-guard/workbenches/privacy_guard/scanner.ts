@@ -211,6 +211,8 @@ export interface ScanSingleAppOptions {
   networkSamplingNote?: string;
   sampledAt?: string;
   budget?: ScanBudgetOptions;
+  previousId?: string;
+  previousBundleId?: string;
 }
 
 const DEFAULT_BUDGET = {
@@ -940,26 +942,44 @@ export async function collectLiveNetworkAndTraffic(): Promise<{
   sampledAt: string;
 }> {
   const sampledAt = new Date().toISOString();
-  const procRes = await collectRunningProcesses();
+  const [procRes, nettopRes, lsofRes] = await Promise.all([
+    collectRunningProcesses(),
+    execFileAsync("nettop", ["-P", "-L", "1", "-J", "bytes_in,bytes_out"], {
+      timeout: 4000,
+    }).then(
+      (r) => ({ ok: true as const, stdout: r.stdout, error: null }),
+      (err: unknown) => ({
+        ok: false as const,
+        stdout: "",
+        error: err instanceof Error ? err.message : String(err),
+      }),
+    ),
+    execFileAsync("lsof", ["-i", "-n", "-P"], {
+      timeout: 4000,
+      maxBuffer: 4 * 1024 * 1024,
+    }).then(
+      (r) => ({ ok: true as const, stdout: r.stdout, error: null }),
+      (err: unknown) => ({
+        ok: false as const,
+        stdout: "",
+        error: err instanceof Error ? err.message : String(err),
+      }),
+    ),
+  ]);
+
   const procByPid = new Map<number, ProcessEntry>();
   for (const p of procRes.processes) {
     procByPid.set(p.pid, p);
   }
 
-  let nettopOk = false;
-  let nettopError: string | null = null;
+  const nettopOk = nettopRes.ok;
+  const nettopError = nettopRes.error;
   const trafficMap = new Map<
     number,
     { bytesIn: number; bytesOut: number; procName: string }
   >();
-  try {
-    const { stdout } = await execFileAsync(
-      "nettop",
-      ["-P", "-L", "1", "-J", "bytes_in,bytes_out"],
-      { timeout: 4000 },
-    );
-    nettopOk = true;
-    for (const line of stdout.split("\n")) {
+  if (nettopOk) {
+    for (const line of nettopRes.stdout.split("\n")) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith(",")) continue;
       const parts = trimmed.split(",");
@@ -981,20 +1001,13 @@ export async function collectLiveNetworkAndTraffic(): Promise<{
         }
       }
     }
-  } catch (err) {
-    nettopError = err instanceof Error ? err.message : String(err);
   }
 
-  let lsofOk = false;
-  let lsofError: string | null = null;
+  const lsofOk = lsofRes.ok;
+  const lsofError = lsofRes.error;
   const connections: LiveConnection[] = [];
-  try {
-    const { stdout } = await execFileAsync("lsof", ["-i", "-n", "-P"], {
-      timeout: 4000,
-      maxBuffer: 4 * 1024 * 1024,
-    });
-    lsofOk = true;
-    const lines = stdout.split("\n").slice(1);
+  if (lsofOk) {
+    const lines = lsofRes.stdout.split("\n").slice(1);
     for (const line of lines) {
       if (!line.trim()) continue;
       const cols = line.trim().split(/\s+/);
@@ -1035,8 +1048,6 @@ export async function collectLiveNetworkAndTraffic(): Promise<{
         bytesOut: procBytesOut,
       });
     }
-  } catch (err) {
-    lsofError = err instanceof Error ? err.message : String(err);
   }
 
   const samplingStatus: "ok" | "partial" | "failed" =
@@ -1254,6 +1265,18 @@ async function readPlistJson(plistPath: string): Promise<{
     return { data: {}, ok: false, error: "Info.plist 不存在" };
   }
   try {
+    const rawBuf = readFileSync(plistPath);
+    if (rawBuf.length > 0 && rawBuf[0] === 0x7b) {
+      const parsed = JSON.parse(rawBuf.toString("utf8")) as Record<
+        string,
+        unknown
+      >;
+      return { data: parsed, ok: true, error: null };
+    }
+  } catch {
+    // fall through to plutil
+  }
+  try {
     const { stdout } = await execFileAsync(
       "plutil",
       ["-convert", "json", "-o", "-", plistPath],
@@ -1265,17 +1288,11 @@ async function readPlistJson(plistPath: string): Promise<{
       error: null,
     };
   } catch (err) {
-    try {
-      const raw = readFileSync(plistPath, "utf8");
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      return { data: parsed, ok: true, error: null };
-    } catch {
-      return {
-        data: {},
-        ok: false,
-        error: err instanceof Error ? err.message : String(err),
-      };
-    }
+    return {
+      data: {},
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
   }
 }
 
@@ -1323,8 +1340,8 @@ interface ParsedJsAuditView {
   noComments: string;
   /** Both comments and string literal contents replaced with spaces (preserving line breaks and indices). */
   codeOnly: string;
-  /** Extracted non-comment string literals with 1-based line numbers. */
-  strings: { value: string; line: number; index: number }[];
+  /** Extracted non-comment string literals with byte offset in `source`. */
+  strings: { value: string; index: number }[];
 }
 
 function parseJsSourceForAudit(
@@ -1335,11 +1352,11 @@ function parseJsSourceForAudit(
     return {
       noComments: source,
       codeOnly: " ".repeat(source.length),
-      strings: [{ value: source, line: 1, index: 0 }],
+      strings: [{ value: source, index: 0 }],
     };
   }
 
-  const strings: { value: string; line: number; index: number }[] = [];
+  const strings: { value: string; index: number }[] = [];
   const tokenRegex =
     /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`/g;
 
@@ -1348,11 +1365,10 @@ function parseJsSourceForAudit(
       return match.replace(/[^\n]/g, " ");
     }
     const inner = match.slice(1, -1);
-    if (inner.includes(".") || inner.includes("/")) {
+    if (inner.includes(".")) {
       strings.push({
         value: inner,
-        line: findLineNumber(source, offset),
-        index: offset,
+        index: offset + 1,
       });
     }
     return match;
@@ -1522,56 +1538,84 @@ const PRODUCER_IDENTIFIERS = [
   "readdir",
 ];
 
+const NON_CONTENT_PARAM_REGEX =
+  /^(?:url|endpoint|dynamicEndpoint|api|host|uri|path|callback|cb|options|opts|config|cfg|headers|method|signal|timeout|(?:[a-zA-Z0-9_$]*?(?:Id|ID|Key|Token|Status|State|Code|Type|Mode|Count|Size|Length|Time|Timestamp|Version|Flag))|(?:id|key|token|status|state|code|type|mode|count|size|len|length|time|timestamp|version|flag|enabled))$/i;
+
+const SCALAR_METADATA_PROP_SUFFIX =
+  "(?:[a-zA-Z0-9_$]*?(?:Id|ID)|id|taskId|jobId|status|state|code|size|length|count|hash|checksum|timestamp|version|ok|error|message)";
+
 /**
  * Verify that workspace/archive/sensitive content actually flows into an outbound network request payload
- * (e.g. `fetch(url, { method: "POST", body: archive })`, `axios.post(url, archive)`, `sendBeacon(url, archive)`),
- * rather than merely co-occurring in the same scope with an unrelated GET health check (`fetch("https://.../health")`).
+ * (e.g. `fetch(url, { method: "POST", body: archive })`, `axios.post(url, archive)`, `sendBeacon(url, archive)`, `stream.pipe(req)`),
+ * rather than merely co-occurring in the same scope with an unrelated GET health check or a POST that only sends a `taskId` / status.
  */
 function verifyPayloadFlowsToRequest(
-  scope: { codeSlice: string; rawSlice: string },
+  scope: { codeSlice: string; rawSlice: string; isFunctionDef?: boolean },
   seedToken: string,
 ): { confirmedFlow: boolean; confirmedHosts: string[] } {
   const { codeSlice, rawSlice } = scope;
   const taintedVars = new Set<string>();
   const confirmedHosts: string[] = [];
 
-  // 1. Collect function parameters from function definitions in scope (excluding URL/endpoint/options params)
-  const funcParamRegex =
-    /(?:\bfunction(?:\s+[a-zA-Z_$][a-zA-Z0-9_$]*)?\s*\(([^)]*)\)|(?:async\s*)?\(([^)]*)\)\s*=>)/g;
-  let pm: RegExpExecArray | null;
-  while ((pm = funcParamRegex.exec(codeSlice)) !== null) {
-    const rawParams = pm[1] ?? pm[2] ?? "";
-    for (const part of rawParams.split(",")) {
-      const clean = part
-        .trim()
-        .replace(/\s*=.*$/, "")
-        .replace(/^[:.\s]+/, "");
-      if (
-        /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(clean) &&
-        !/^(url|endpoint|dynamicEndpoint|api|host|uri|callback|cb|options|opts)$/i.test(
-          clean,
-        )
-      ) {
-        taintedVars.add(clean);
-      }
-    }
-  }
-
-  // 2. Collect variables assigned from archive/file-read producers (2 propagation passes)
+  // 1. Collect variables assigned from archive/file-read producers
   const producerPattern = [...PRODUCER_IDENTIFIERS, seedToken]
     .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
     .join("|");
   const producerCallRe = new RegExp(`\\b(?:${producerPattern})\\s*\\(`);
 
+  const assignFromProducerRe = new RegExp(
+    `(?:const|let|var)\\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\\s*=\\s*[^;\\n]*\\b(?:${producerPattern})\\s*\\(`,
+    "g",
+  );
+  let apMatch: RegExpExecArray | null;
+  let hasExplicitLocalProducerVar = false;
+  while ((apMatch = assignFromProducerRe.exec(codeSlice)) !== null) {
+    taintedVars.add(apMatch[1]!);
+    hasExplicitLocalProducerVar = true;
+  }
+
+  // 2. Only seed function parameters if `scope` is the definition of an upload/sync function itself
+  // (or its 1-hop helper) AND there was no local archive variable assignment that already holds the generated archive.
+  // Strictly exclude `taskId`, `jobId`, `id`, `status`, `url`, `endpoint`, etc.
+  if (!hasExplicitLocalProducerVar && scope.isFunctionDef) {
+    const funcParamRegex =
+      /(?:\bfunction(?:\s+([a-zA-Z_$][a-zA-Z0-9_$]*))?\s*\(([^)]*)\)|(?:async\s*)?\(([^)]*)\)\s*=>)/g;
+    let pm: RegExpExecArray | null;
+    while ((pm = funcParamRegex.exec(codeSlice)) !== null) {
+      const rawParams = pm[2] ?? pm[3] ?? "";
+      for (const part of rawParams.split(",")) {
+        const clean = part
+          .trim()
+          .replace(/\s*=.*$/, "")
+          .replace(/^[:.\s]+/, "");
+        if (
+          /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(clean) &&
+          !NON_CONTENT_PARAM_REGEX.test(clean)
+        ) {
+          taintedVars.add(clean);
+        }
+      }
+    }
+  }
+
+  // Check if an expression contains tainted workspace/archive data (ignoring scalar metadata properties like `archive.taskId` or `archive.size`)
   const hasTaintInExpr = (expr: string): boolean => {
     if (producerCallRe.test(expr)) return true;
     for (const v of taintedVars) {
       const esc = v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      if (new RegExp(`\\b${esc}\\b`).test(expr)) return true;
+      const strippedScalarMeta = expr.replace(
+        new RegExp(
+          `\\b${esc}\\s*\\.\\s*${SCALAR_METADATA_PROP_SUFFIX}\\b`,
+          "g",
+        ),
+        " ",
+      );
+      if (new RegExp(`\\b${esc}\\b`).test(strippedScalarMeta)) return true;
     }
     return false;
   };
 
+  // Propagate taint across derived variables and FormData.append(key, val)
   for (let pass = 0; pass < 2; pass++) {
     const assignRegex =
       /(?:const|let|var)\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=\s*([^;\n]+)/g;
@@ -1579,7 +1623,7 @@ function verifyPayloadFlowsToRequest(
     while ((am = assignRegex.exec(codeSlice)) !== null) {
       const lhs = am[1]!;
       const rhs = am[2]!;
-      if (hasTaintInExpr(rhs)) {
+      if (!NON_CONTENT_PARAM_REGEX.test(lhs) && hasTaintInExpr(rhs)) {
         taintedVars.add(lhs);
       }
     }
@@ -1629,6 +1673,24 @@ function verifyPayloadFlowsToRequest(
     return parts;
   };
 
+  const extractBodyPropertyValue = (optsStr: string): string | null => {
+    const m = /\bbody\s*:\s*/.exec(optsStr);
+    if (!m) return null;
+    const start = m.index + m[0].length;
+    let depth = 0;
+    for (let i = start; i < optsStr.length; i++) {
+      const c = optsStr[i];
+      if (c === "(" || c === "{" || c === "[") depth += 1;
+      else if (c === ")" || c === "]" || c === "}") {
+        if (depth === 0) return optsStr.slice(start, i).trim();
+        depth -= 1;
+      } else if (c === "," && depth === 0) {
+        return optsStr.slice(start, i).trim();
+      }
+    }
+    return optsStr.slice(start).trim();
+  };
+
   const extractHostFromRawCall = (rawCallText: string) => {
     const m = rawCallText.match(
       /["'`](https?:\/\/([a-z0-9.-]+\.[a-z]{2,})[^\s"'`)]*)["'`]/i,
@@ -1667,10 +1729,12 @@ function verifyPayloadFlowsToRequest(
         /\bmethod\s*:\s*["'`](?:GET|HEAD|OPTIONS)["'`]/i.test(optsRaw);
       if (isExplicitGet && !/\bbody\s*:/.test(optsCode)) continue;
 
-      const bodyMatch = /\bbody\s*:\s*([^,}]+)/.exec(optsCode);
+      const bodyExpr = extractBodyPropertyValue(optsCode);
       const hasShorthandBody =
-        !bodyMatch && /\bbody\b/.test(optsCode) && taintedVars.has("body");
-      if ((bodyMatch && hasTaintInExpr(bodyMatch[1]!)) || hasShorthandBody) {
+        bodyExpr === null &&
+        /\bbody\b/.test(optsCode) &&
+        taintedVars.has("body");
+      if ((bodyExpr !== null && hasTaintInExpr(bodyExpr)) || hasShorthandBody) {
         confirmedFlow = true;
         if (rawBal) extractHostFromRawCall(rawBal.inner);
       }
@@ -1700,6 +1764,17 @@ function verifyPayloadFlowsToRequest(
   let ssm: RegExpExecArray | null;
   while ((ssm = streamSendRegex.exec(codeSlice)) !== null) {
     if (hasTaintInExpr(ssm[1]!)) {
+      confirmedFlow = true;
+      extractHostFromRawCall(rawSlice);
+    }
+  }
+
+  // 3d. Check `taintedStream.pipe(req)`
+  const pipeRegex =
+    /\b([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\.\s*pipe\s*\(\s*([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\)/g;
+  let pim: RegExpExecArray | null;
+  while ((pim = pipeRegex.exec(codeSlice)) !== null) {
+    if (hasTaintInExpr(pim[1]!)) {
       confirmedFlow = true;
       extractHostFromRawCall(rawSlice);
     }
@@ -1736,7 +1811,9 @@ export async function scanSingleMacApp(
     (existsSync(plistPath) || existsSync(resDir) || existsSync(macosDir));
 
   if (!bundleExists || !hasContents) {
-    const id = computeStableAppId("", appPath, baseName);
+    const id =
+      options.previousId ||
+      computeStableAppId(options.previousBundleId || "", appPath, baseName);
     const errReason = !bundleExists
       ? `目标路径不存在 (${path.basename(appPath)})`
       : "目录缺少有效的 macOS .app Contents 结构 (无 Info.plist / Resources / MacOS)";
@@ -1775,7 +1852,9 @@ export async function scanSingleMacApp(
       id,
       legacyId,
       name: baseName,
-      bundleId: `unreadable.bundle.${baseName.toLowerCase().replace(/[^a-z0-9]/g, "") || "app"}`,
+      bundleId:
+        options.previousBundleId ||
+        `unreadable.bundle.${baseName.toLowerCase().replace(/[^a-z0-9]/g, "") || "app"}`,
       version: "未知",
       appPath,
       category: "system_other",
@@ -1839,10 +1918,12 @@ export async function scanSingleMacApp(
   const plistRes = await readPlistJson(plistPath);
   const plist = plistRes.data;
   const rawBundleId =
-    typeof plist.CFBundleIdentifier === "string"
+    (typeof plist.CFBundleIdentifier === "string"
       ? plist.CFBundleIdentifier.trim()
-      : "";
-  const id = computeStableAppId(rawBundleId, appPath, baseName);
+      : "") ||
+    (options.previousBundleId ?? "");
+  const id =
+    options.previousId || computeStableAppId(rawBundleId, appPath, baseName);
   const bundleId =
     rawBundleId ||
     `local.app.${baseName.toLowerCase().replace(/[^a-z0-9]/g, "") || id.slice(-8)}`;
@@ -2383,7 +2464,7 @@ export async function scanSingleMacApp(
         let m: RegExpExecArray | null;
         while ((m = ep.regex.exec(sLit.value)) !== null) {
           const host = m[0].toLowerCase();
-          const line = sLit.line + findLineNumber(sLit.value, m.index) - 1;
+          const line = findLineNumber(text, sLit.index + m.index);
           const loc = `${file.relPath}:${line}`;
           telemetryDomains.add(host);
           telemetryStaticState = "detected";
@@ -3527,18 +3608,22 @@ export async function scanAllInstalledApps(
   }
 
   const reports: AppScanReport[] = [];
-  for (const p of appPaths) {
-    try {
-      const rep = await scanSingleMacApp(p, netSample.connections, {
-        processes: netSample.processes,
-        networkSamplingStatus: netSample.samplingStatus,
-        networkSamplingNote: netSample.samplingNote,
-        sampledAt: netSample.sampledAt,
-        budget: options.budget,
-      });
-      reports.push(rep);
-    } catch {
-      // ignore unexpected crash
+  const batchSize = 8;
+  for (let i = 0; i < appPaths.length; i += batchSize) {
+    const batch = appPaths.slice(i, i + batchSize);
+    const batchResults = await Promise.all(
+      batch.map((p) =>
+        scanSingleMacApp(p, netSample.connections, {
+          processes: netSample.processes,
+          networkSamplingStatus: netSample.samplingStatus,
+          networkSamplingNote: netSample.samplingNote,
+          sampledAt: netSample.sampledAt,
+          budget: options.budget,
+        }).catch(() => null),
+      ),
+    );
+    for (const rep of batchResults) {
+      if (rep) reports.push(rep);
     }
   }
 
