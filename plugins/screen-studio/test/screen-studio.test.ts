@@ -7,7 +7,7 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import type { ChildProcess } from "node:child_process";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDemoProjectData } from "../src/utils/demoGenerator.ts";
 import {
   createInitialSpringState,
@@ -672,7 +672,9 @@ describe("workbench handler routes & serialized tracker process lifecycle", () =
       downloadUrl: string;
     };
     expect(body.ok).toBe(true);
-    expect(body.fileName).toMatch(/^ScreenStudio-\d+\.mp4$/);
+    expect(body.fileName).toMatch(
+      /^ScreenStudio-\d+(?:-[0-9a-f]{8,32})?\.mp4$/i,
+    );
 
     const fetched = await handle({
       method: "GET",
@@ -684,6 +686,73 @@ describe("workbench handler routes & serialized tracker process lifecycle", () =
     expect(fetched.headers?.["content-type"]).toBe("video/mp4");
     expect(fetched.headers?.["content-disposition"]).toContain(body.fileName);
     expect(Array.from(fetched.bytes ?? [])).toEqual(Array.from(payload));
+  });
+
+  it("assigns unique filenames and preserves distinct bytes when two exports run concurrently on the exact same Date.now() millisecond", async () => {
+    const { handle } = await openWorkbench();
+    const fixedNowSpy = vi.spyOn(Date, "now").mockReturnValue(1796280000123);
+
+    try {
+      const payloadA = new Uint8Array([0x11, 0x22, 0x33, 0x44, 0xaa]);
+      const payloadB = new Uint8Array([0x99, 0x88, 0x77, 0x66, 0xbb, 0xcc]);
+
+      const [savedA, savedB] = await Promise.all([
+        handle({
+          method: "POST",
+          path: "/export",
+          query: { ext: "mp4" },
+          headers: { "content-type": "application/octet-stream" },
+          body: null,
+          bytes: payloadA,
+        }),
+        handle({
+          method: "POST",
+          path: "/export",
+          query: { ext: "mp4" },
+          headers: { "content-type": "application/octet-stream" },
+          body: null,
+          bytes: payloadB,
+        }),
+      ]);
+
+      const bodyA = savedA.body as {
+        ok: boolean;
+        fileName: string;
+        downloadUrl: string;
+      };
+      const bodyB = savedB.body as {
+        ok: boolean;
+        fileName: string;
+        downloadUrl: string;
+      };
+
+      expect(bodyA.ok).toBe(true);
+      expect(bodyB.ok).toBe(true);
+      expect(bodyA.fileName).not.toBe(bodyB.fileName);
+      expect(bodyA.downloadUrl).not.toBe(bodyB.downloadUrl);
+
+      const [getA, getB] = await Promise.all([
+        handle({
+          method: "GET",
+          path: `/export/${bodyA.fileName}`,
+          query: {},
+          headers: {},
+          body: null,
+        }),
+        handle({
+          method: "GET",
+          path: `/export/${bodyB.fileName}`,
+          query: {},
+          headers: {},
+          body: null,
+        }),
+      ]);
+
+      expect(Array.from(getA.bytes ?? [])).toEqual(Array.from(payloadA));
+      expect(Array.from(getB.bytes ?? [])).toEqual(Array.from(payloadB));
+    } finally {
+      fixedNowSpy.mockRestore();
+    }
   });
 
   it("rejects empty export payloads and invalid export filenames", async () => {
@@ -951,5 +1020,316 @@ describe("render effect scheduling & cleanup regression (no duplicate RAF chains
 
     // Must NEVER draw the synthetic Demo Dashboard text ("Acme Cloud Studio", "Realtime Product Telemetry", etc.)!
     expect(fillTextCalls).toHaveLength(0);
+  });
+
+  it("clears onloadedmetadata after local video import and prevents loadSyntheticProject from resetting multi-segment clipSegments", async () => {
+    const testDir = path.dirname(fileURLToPath(import.meta.url));
+    const appPath = path.resolve(testDir, "../src/App.tsx");
+    const appSource = new TextDecoder().decode(await readFile(appPath));
+
+    const importStart = appSource.indexOf(
+      "  const handleImportVideoFile = React.useCallback(",
+    );
+    const importEnd = appSource.indexOf(
+      "\n  // Clicking on the preview canvas",
+      importStart,
+    );
+    expect(importStart).toBeGreaterThan(0);
+    expect(importEnd).toBeGreaterThan(importStart);
+
+    const bridgeStart = appSource.indexOf(
+      "    (window as any).__screenStudioTest = {",
+    );
+    const bridgeEnd = appSource.indexOf(
+      "\n  }, [\n    clipSegments,",
+      bridgeStart,
+    );
+    expect(bridgeStart).toBeGreaterThan(0);
+    expect(bridgeEnd).toBeGreaterThan(bridgeStart);
+
+    const strippedImport = stripTypeScriptTypes(
+      appSource.slice(importStart, importEnd),
+    );
+    const strippedBridge = stripTypeScriptTypes(
+      appSource.slice(bridgeStart, bridgeEnd),
+    );
+
+    let isPlaying = true;
+    let videoUrl: string | null = null;
+    let isDemoMode = true;
+    let duration = 12;
+    let trimStart = 0;
+    let trimEnd = 12;
+    let currentTime = 3.5;
+    let clipSegments: Array<{
+      id: string;
+      startTime: number;
+      endTime: number;
+      speed: number;
+      deleted?: boolean;
+    }> = [{ id: "init", startTime: 0, endTime: 12, speed: 1 }];
+    let zoomSegments: any[] = [];
+    let mouseEvents: any[] = [];
+    let selectedSegmentId: string | null = null;
+    let selectedClipId: string | null = null;
+    let statusBanner: string | null = null;
+    let config: any = { playbackSpeed: 1, springPreset: "smooth" };
+
+    let pauseCalls = 0;
+    let playCalls = 0;
+    const mockVideo: any = {
+      src: "",
+      duration: 10,
+      currentTime: 3.5,
+      onloadedmetadata: null,
+      onloadeddata: null,
+      onerror: null,
+      pause() {
+        pauseCalls++;
+      },
+      play() {
+        playCalls++;
+        return Promise.resolve();
+      },
+    };
+
+    const windowObj: any = {};
+    const ctxObj: Record<string, any> = {
+      React: {
+        useCallback: (fn: any) => fn,
+      },
+      URL: {
+        createObjectURL: () => "blob:imported-video",
+        revokeObjectURL: () => {},
+      },
+      Date,
+      Math,
+      Number,
+      Boolean,
+      Promise,
+      Error,
+      window: windowObj,
+      videoUrl,
+      isExporting: false,
+      exportProgress: 0,
+      isPlaying,
+      clipSegments,
+      statusBanner,
+      isPlayingRef: { current: true },
+      currentTimeRef: { current: 3.5 },
+      outputClockRef: { current: 3.5 },
+      springRef: { current: { scale: 1, focusX: 0.5, focusY: 0.5 } },
+      videoRef: { current: mockVideo },
+      setIsPlaying: (v: any) => {
+        isPlaying = typeof v === "function" ? v(isPlaying) : v;
+        ctxObj.isPlaying = isPlaying;
+      },
+      setVideoUrl: (v: string) => {
+        videoUrl = v;
+        ctxObj.videoUrl = v;
+      },
+      setIsDemoMode: (v: boolean) => {
+        isDemoMode = v;
+      },
+      setDuration: (v: number) => {
+        duration = v;
+      },
+      setTrimStart: (v: number) => {
+        trimStart = v;
+      },
+      setTrimEnd: (v: number) => {
+        trimEnd = v;
+      },
+      setCurrentTime: (v: number) => {
+        currentTime = v;
+      },
+      setClipSegments: (v: any) => {
+        clipSegments = typeof v === "function" ? v(clipSegments) : v;
+        ctxObj.clipSegments = clipSegments;
+      },
+      setSelectedClipId: (v: string | null) => {
+        selectedClipId = v;
+      },
+      setZoomSegments: (v: any) => {
+        zoomSegments = typeof v === "function" ? v(zoomSegments) : v;
+      },
+      setSelectedSegmentId: (v: string | null) => {
+        selectedSegmentId = v;
+      },
+      setMouseEvents: (v: any) => {
+        mouseEvents = v;
+      },
+      setStatusBanner: (v: string | null) => {
+        statusBanner = v;
+        ctxObj.statusBanner = v;
+      },
+      setConfig: (v: any) => {
+        config = typeof v === "function" ? v(config) : v;
+      },
+      handleExportVideo: () => {},
+      handleCancelExport: () => {},
+    };
+
+    vm.createContext(ctxObj);
+    vm.runInContext(
+      `${strippedImport}\nthis.handleImportVideoFile = handleImportVideoFile;\n${strippedBridge}`,
+      ctxObj,
+    );
+
+    // 1. Import local video file -> immediately pauses & sets onloadedmetadata
+    ctxObj.handleImportVideoFile({
+      target: { files: [{ name: "fixture-10s.webm" }] },
+    });
+    expect(isPlaying).toBe(false);
+    expect(ctxObj.isPlayingRef.current).toBe(false);
+    expect(pauseCalls).toBeGreaterThanOrEqual(1);
+    expect(typeof mockVideo.onloadedmetadata).toBe("function");
+
+    // 2. When onloadedmetadata fires once, it initializes [0, 10], keeps playback paused, and clears onloadedmetadata
+    mockVideo.onloadedmetadata();
+    expect(mockVideo.onloadedmetadata).toBeNull();
+    expect(isPlaying).toBe(false);
+    expect(ctxObj.isPlayingRef.current).toBe(false);
+    expect(playCalls).toBe(0);
+    expect(clipSegments).toHaveLength(1);
+    expect(clipSegments[0]).toMatchObject({ startTime: 0, endTime: 10 });
+
+    // 3. Even if a stray handler were attached before loadSyntheticProject, loadSyntheticProject clears it and preserves multi-segment clipSegments
+    mockVideo.onloadedmetadata = () => {
+      throw new Error("Stale onloadedmetadata should have been cleared!");
+    };
+    const multiSegments = [
+      { id: "s1", startTime: 0, endTime: 2, speed: 1, deleted: false },
+      { id: "s2", startTime: 2, endTime: 4, speed: 1, deleted: true },
+      { id: "s3", startTime: 4, endTime: 6, speed: 2, deleted: false },
+      { id: "s4", startTime: 6, endTime: 10, speed: 1, deleted: false },
+    ];
+    const loadPromise = windowObj.__screenStudioTest.loadSyntheticProject({
+      videoUrl: "blob:synthetic-fixture",
+      duration: 10,
+      clipSegments: multiSegments,
+      zoomSegments: [],
+      mouseEvents: [],
+    });
+    expect(mockVideo.onloadedmetadata).toBeNull();
+    mockVideo.onloadeddata?.();
+    await loadPromise;
+
+    expect(clipSegments).toEqual(multiSegments);
+    expect(isPlaying).toBe(false);
+    expect(isDemoMode).toBe(false);
+    expect(duration).toBe(10);
+    expect(trimStart).toBe(0);
+    expect(trimEnd).toBe(10);
+    expect(currentTime).toBe(0);
+    expect(selectedClipId).toBeNull();
+    expect(selectedSegmentId).not.toBeNull();
+    expect(zoomSegments).toEqual([]);
+    expect(mouseEvents).toEqual([]);
+  });
+
+  it("pauses playback on handleSeek when not exporting and splits at exact 2.0s / 4.0s / 6.0s without playhead drift", async () => {
+    const testDir = path.dirname(fileURLToPath(import.meta.url));
+    const appPath = path.resolve(testDir, "../src/App.tsx");
+    const appSource = new TextDecoder().decode(await readFile(appPath));
+
+    const splitStart = appSource.indexOf(
+      "  const handleSplitClipAtPlayhead = React.useCallback(",
+    );
+    const splitEnd = appSource.indexOf(
+      "\n  const handleUpdateClip =",
+      splitStart,
+    );
+    const seekStart = appSource.indexOf(
+      "  const handleSeek = React.useCallback(",
+    );
+    const seekEnd = appSource.indexOf("\n  // Toggle Play/Pause", seekStart);
+    expect(splitStart).toBeGreaterThan(0);
+    expect(seekStart).toBeGreaterThan(0);
+
+    let isPlaying = true;
+    let duration = 10;
+    let trimStart = 0;
+    let trimEnd = 10;
+    let currentTime = 0;
+    let clipSegments = [
+      { id: "clip-initial", startTime: 0, endTime: 10, speed: 1 },
+    ];
+    let pauseCount = 0;
+
+    const mockVideo = {
+      currentTime: 0,
+      pause() {
+        pauseCount++;
+      },
+    };
+
+    const ctxObj: Record<string, any> = {
+      React: {
+        useCallback: (fn: any) => fn,
+      },
+      Date,
+      Math,
+      Number,
+      duration,
+      trimStart,
+      trimEnd,
+      config: { playbackSpeed: 1 },
+      isDemoMode: false,
+      isExporting: false,
+      clipSegments,
+      buildTimelinePlan,
+      mapSourceTimeToOutputTime,
+      isPlayingRef: { current: true },
+      currentTimeRef: { current: 0 },
+      outputClockRef: { current: 0 },
+      videoRef: { current: mockVideo },
+      setIsPlaying: (v: boolean) => {
+        isPlaying = v;
+      },
+      setCurrentTime: (v: number) => {
+        currentTime = v;
+      },
+      setClipSegments: (updater: any) => {
+        clipSegments =
+          typeof updater === "function" ? updater(clipSegments) : updater;
+        ctxObj.clipSegments = clipSegments;
+      },
+      setSelectedSegmentId: () => {},
+      setSelectedClipId: () => {},
+      setStatusBanner: () => {},
+    };
+
+    vm.createContext(ctxObj);
+    const reloadCallbacks = () => {
+      const code = stripTypeScriptTypes(
+        `(function(){\n${appSource.slice(splitStart, splitEnd)}\n${appSource.slice(seekStart, seekEnd)}\nreturn { handleSplitClipAtPlayhead, handleSeek };\n})()`,
+      );
+      const res = vm.runInContext(code, ctxObj);
+      ctxObj.handleSplitClipAtPlayhead = res.handleSplitClipAtPlayhead;
+      ctxObj.handleSeek = res.handleSeek;
+    };
+    reloadCallbacks();
+
+    for (const targetSec of [2.0, 4.0, 6.0]) {
+      ctxObj.handleSeek(targetSec);
+      expect(isPlaying).toBe(false);
+      expect(ctxObj.isPlayingRef.current).toBe(false);
+      expect(ctxObj.currentTimeRef.current).toBe(targetSec);
+      expect(currentTime).toBe(targetSec);
+      expect(mockVideo.currentTime).toBe(targetSec);
+
+      reloadCallbacks();
+      ctxObj.handleSplitClipAtPlayhead();
+      reloadCallbacks();
+    }
+
+    expect(pauseCount).toBe(3);
+    expect(clipSegments.map((c) => [c.startTime, c.endTime])).toEqual([
+      [0, 2],
+      [2, 4],
+      [4, 6],
+      [6, 10],
+    ]);
   });
 });

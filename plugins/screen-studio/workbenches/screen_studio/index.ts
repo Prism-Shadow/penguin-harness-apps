@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -494,7 +495,8 @@ export function createWorkbenchModule(
                 }
               }
 
-              // Save exported video bytes to workbench cacheDir and return a same-origin download link
+              // Save exported video bytes to workbench cacheDir with unique name & exclusive creation (`wx`),
+              // so concurrent same-millisecond exports never collide or overwrite each other!
               if (req.path === "/export" && req.method === "POST") {
                 const ext = req.query.ext === "mp4" ? "mp4" : "webm";
                 const bytes = req.bytes;
@@ -506,9 +508,31 @@ export function createWorkbenchModule(
                 }
                 const exportDir = path.join(cacheDir, "exports");
                 await mkdir(exportDir, { recursive: true });
-                const fileName = `ScreenStudio-${Date.now()}.${ext}`;
-                const filePath = path.join(exportDir, fileName);
-                await writeFile(filePath, bytes);
+
+                let fileName = "";
+                for (let attempt = 0; attempt < 8; attempt++) {
+                  const uniqueSuffix = randomUUID()
+                    .replace(/-/g, "")
+                    .slice(0, 12);
+                  const candidateName = `ScreenStudio-${Date.now()}-${uniqueSuffix}.${ext}`;
+                  const candidatePath = path.join(exportDir, candidateName);
+                  try {
+                    await writeFile(candidatePath, bytes, { flag: "wx" });
+                    fileName = candidateName;
+                    break;
+                  } catch (err: any) {
+                    if (err?.code === "EEXIST") continue;
+                    throw err;
+                  }
+                }
+
+                if (!fileName) {
+                  return {
+                    status: 500,
+                    body: { error: "Failed to allocate unique export file" },
+                  };
+                }
+
                 return {
                   body: {
                     ok: true,
@@ -522,7 +546,11 @@ export function createWorkbenchModule(
                 const rawName = decodeURIComponent(
                   req.path.slice("/export/".length),
                 );
-                if (!/^ScreenStudio-\d+\.(mp4|webm)$/.test(rawName)) {
+                if (
+                  !/^ScreenStudio-\d+(?:-[0-9a-f]{8,32})?\.(mp4|webm)$/i.test(
+                    rawName,
+                  )
+                ) {
                   return {
                     status: 400,
                     body: { error: "Invalid export file name" },

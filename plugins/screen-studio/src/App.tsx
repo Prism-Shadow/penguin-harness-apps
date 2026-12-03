@@ -189,6 +189,8 @@ function MainStudioWorkspace() {
   const lastLayoutRef = React.useRef<FrameLayoutMetrics | null>(null);
   const currentTimeRef = React.useRef<number>(0);
   currentTimeRef.current = currentTime;
+  const isPlayingRef = React.useRef<boolean>(isPlaying);
+  isPlayingRef.current = isPlaying;
   const outputClockRef = React.useRef<number>(0);
   const exportStartPerfRef = React.useRef<number | null>(null);
   const loopGenerationRef = React.useRef<number>(0);
@@ -298,7 +300,7 @@ function MainStudioWorkspace() {
       endTime: t,
     };
     const secondHalf: VideoClipSegment = {
-      id: `clip-${Date.now()}`,
+      id: `clip-${Date.now()}-${Math.round(t * 100)}`,
       startTime: t,
       endTime: targetClip.endTime,
       speed: targetClip.speed,
@@ -354,7 +356,15 @@ function MainStudioWorkspace() {
         return;
       if (e.code === "Space") {
         e.preventDefault();
-        setIsPlaying((p) => !p);
+        setIsPlaying((prev) => {
+          const next = !prev;
+          isPlayingRef.current = next;
+          if (!isDemoMode && videoRef.current) {
+            if (next) videoRef.current.play().catch(() => {});
+            else videoRef.current.pause();
+          }
+          return next;
+        });
       } else if (e.code === "KeyS" && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
         handleSplitClipAtPlayhead();
@@ -370,7 +380,7 @@ function MainStudioWorkspace() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedSegmentId, handleSplitClipAtPlayhead]);
+  }, [selectedSegmentId, handleSplitClipAtPlayhead, isDemoMode]);
 
   // Main 60fps Animation & Spring Physics Render Loop (Single-chain scheduler + generation guard!)
   React.useEffect(() => {
@@ -382,6 +392,8 @@ function MainStudioWorkspace() {
     let exportPausedDurationMs = 0;
     let seekPendingTargetSec: number | null = null;
     let seekStartedWallMs = 0;
+    let seekPresentedReady = false;
+    let seekCleanFn: (() => void) | null = null;
 
     const gen = loopGenerationRef ? ++loopGenerationRef.current : 1;
     const isStale = () =>
@@ -395,6 +407,92 @@ function MainStudioWorkspace() {
       config.playbackSpeed,
     );
 
+    const beginDeterministicSeek = (
+      vEl: HTMLVideoElement,
+      targetSec: number,
+      targetRate: number,
+      nowWallMs: number,
+    ) => {
+      if (seekCleanFn) {
+        seekCleanFn();
+        seekCleanFn = null;
+      }
+
+      // Immediately pause the video element BEFORE changing currentTime so it cannot decode or play
+      // any frame from a deleted segment!
+      try {
+        if (!vEl.paused) {
+          vEl.pause();
+        }
+      } catch {
+        // ignore
+      }
+
+      seekPendingTargetSec = targetSec;
+      seekStartedWallMs = nowWallMs;
+      seekPresentedReady = false;
+
+      let rvfcHandle = 0;
+      const onSeeked = () => {
+        if (isStale() || seekPendingTargetSec !== targetSec) return;
+        const rVFC = (vEl as any).requestVideoFrameCallback;
+        if (typeof rVFC === "function") {
+          try {
+            rvfcHandle = rVFC.call(vEl, () => {
+              if (seekPendingTargetSec === targetSec) {
+                seekPresentedReady = true;
+              }
+            });
+            // Also fallback after 28ms in case rVFC does not fire while paused in a hidden window
+            window.setTimeout(() => {
+              if (
+                seekPendingTargetSec === targetSec &&
+                !vEl.seeking &&
+                vEl.readyState >= 2
+              ) {
+                seekPresentedReady = true;
+              }
+            }, 28);
+            return;
+          } catch {
+            // fallback
+          }
+        }
+        seekPresentedReady = true;
+      };
+
+      const onError = () => {
+        if (seekPendingTargetSec === targetSec) {
+          seekPresentedReady = true;
+        }
+      };
+
+      vEl.addEventListener("seeked", onSeeked, { once: true });
+      vEl.addEventListener("error", onError, { once: true });
+
+      seekCleanFn = () => {
+        vEl.removeEventListener("seeked", onSeeked);
+        vEl.removeEventListener("error", onError);
+        const cVFC = (vEl as any).cancelVideoFrameCallback;
+        if (rvfcHandle && typeof cVFC === "function") {
+          try {
+            cVFC.call(vEl, rvfcHandle);
+          } catch {
+            // ignore
+          }
+        }
+      };
+
+      try {
+        if (Math.abs(vEl.playbackRate - targetRate) > 0.01) {
+          vEl.playbackRate = targetRate;
+        }
+        vEl.currentTime = targetSec;
+      } catch {
+        seekPresentedReady = true;
+      }
+    };
+
     // Pure update & render step: never schedules requestAnimationFrame itself!
     const updateAndRenderFrame = (now: number) => {
       if (isStale()) return;
@@ -407,116 +505,173 @@ function MainStudioWorkspace() {
       lastPerf = now;
 
       let nextTime = currentTimeRef.current;
+      const activePlaying =
+        typeof isPlayingRef !== "undefined" ? isPlayingRef.current : isPlaying;
 
       // Advance unified project clock during both preview playback AND video export!
-      if ((isPlaying || isExporting) && !isRecording) {
+      if ((activePlaying || isExporting) && !isRecording) {
         const vEl = !isDemoMode && videoRef.current ? videoRef.current : null;
 
-        // If a real video element is currently performing an asynchronous seek across a cut boundary,
-        // wait for the seek to complete (or timeout after 400ms) instead of repeatedly setting `vEl.currentTime`
-        // on every frame, which would abort the in-flight seek and leave `readyState < 2`!
+        // 1. If a cut-boundary seek is currently in flight, wait until the target frame is BOTH seeked
+        //    AND decoded/presented (`seekPresentedReady`) before writing ANY frame to the export canvas
+        //    or advancing the output clock!
         if (vEl && seekPendingTargetSec !== null) {
           const seekElapsedMs = now - seekStartedWallMs;
-          const stillSeeking = Boolean(vEl.seeking) || vEl.readyState < 2;
-          if (stillSeeking && seekElapsedMs < 400) {
+          const targetReady =
+            (seekPresentedReady &&
+              !vEl.seeking &&
+              vEl.readyState >= 2 &&
+              Math.abs(vEl.currentTime - seekPendingTargetSec) < 0.25) ||
+            seekElapsedMs >= 800;
+
+          if (!targetReady) {
             if (isExporting) {
               exportPausedDurationMs += rawDt * 1000;
             }
-          } else {
-            seekPendingTargetSec = null;
-            if (vEl.paused) {
-              vEl.play().catch(() => {});
-            }
+            // Freeze canvas & MediaRecorder output on the last valid pre-cut frame until seek finishes!
+            return;
+          }
+
+          if (seekCleanFn) {
+            seekCleanFn();
+            seekCleanFn = null;
+          }
+          seekPendingTargetSec = null;
+          seekPresentedReady = false;
+          if (vEl.paused) {
+            vEl.play().catch(() => {});
           }
         }
 
-        if (!vEl || seekPendingTargetSec === null) {
-          let nextOutTime: number;
-          let looped = false;
-          let ended = false;
-
-          if (
-            isExporting &&
-            exportStartPerfRef?.current !== null &&
-            exportStartPerfRef?.current !== undefined
-          ) {
-            // During export, bind output clock to monotonic wall-clock elapsed time minus any seek-wait pause
-            nextOutTime = Math.max(
-              0,
-              (now - exportStartPerfRef.current - exportPausedDurationMs) /
-                1000,
+        // 2. Proactively check if `vEl.currentTime` has entered a deleted gap (or crossed the current slice's sourceEnd)
+        //    between ticks — if so, pause immediately and jump before `drawImage` can ever sample a deleted frame!
+        const prevSliceInfo = mapOutputTimeToSourceTime(
+          timelinePlan,
+          outputClockRef ? outputClockRef.current : 0,
+        );
+        if (
+          vEl &&
+          prevSliceInfo.slice &&
+          vEl.currentTime >= prevSliceInfo.slice.sourceEnd - 0.025
+        ) {
+          const nextIdx = prevSliceInfo.sliceIndex + 1;
+          if (nextIdx < timelinePlan.slices.length) {
+            const nextSlice = timelinePlan.slices[nextIdx];
+            if (outputClockRef) {
+              outputClockRef.current = nextSlice.outputStart;
+            }
+            nextTime = nextSlice.sourceStart;
+            currentTimeRef.current = nextTime;
+            setCurrentTime(nextTime);
+            const jumpDist = Math.abs(
+              nextSlice.sourceStart - prevSliceInfo.slice.sourceEnd,
             );
-            if (nextOutTime >= timelinePlan.totalOutputDuration) {
-              nextOutTime = timelinePlan.totalOutputDuration;
-              ended = true;
-            }
-          } else {
-            const baseSourceTime =
-              vEl &&
-              Number.isFinite(vEl.currentTime) &&
-              clipSegments.length <= 1
-                ? vEl.currentTime
-                : nextTime;
-            const stepped = stepProjectClock(
-              timelinePlan,
-              baseSourceTime,
-              rawDt,
-              !isExporting,
-            );
-            nextOutTime = stepped.outputTime;
-            looped = stepped.discontinuity;
-            ended = stepped.ended;
-          }
-
-          const prevMapped = mapOutputTimeToSourceTime(
-            timelinePlan,
-            outputClockRef ? outputClockRef.current : 0,
-          );
-          const nextMapped = mapOutputTimeToSourceTime(
-            timelinePlan,
-            nextOutTime,
-          );
-          if (outputClockRef) {
-            outputClockRef.current = nextOutTime;
-          }
-          nextTime = nextMapped.sourceTime;
-
-          const sliceChanged =
-            looped || prevMapped.sliceIndex !== nextMapped.sliceIndex;
-
-          if (vEl && !isStale()) {
-            const preservePitch = config.preservePitch ?? true;
-            if ("preservesPitch" in vEl) {
-              (vEl as any).preservesPitch = preservePitch;
-            }
-            if (Math.abs(vEl.playbackRate - nextMapped.effectiveSpeed) > 0.01) {
-              vEl.playbackRate = nextMapped.effectiveSpeed;
-            }
-
-            // Only issue a new `currentTime` assignment on a true slice jump (e.g. skipping a deleted segment)
-            // or if the video has drifted significantly AND is not already mid-seek!
-            const driftThreshold = isExporting ? 0.28 : 0.15;
-            const needsSeek =
-              !vEl.seeking &&
-              (sliceChanged ||
-                Math.abs(vEl.currentTime - nextTime) > driftThreshold);
-
-            if (needsSeek) {
-              try {
-                seekPendingTargetSec = nextTime;
-                seekStartedWallMs = now;
-                vEl.currentTime = nextTime;
-              } catch {
-                seekPendingTargetSec = null;
+            if (jumpDist > 0.04) {
+              beginDeterministicSeek(
+                vEl,
+                nextSlice.sourceStart,
+                nextSlice.effectiveSpeed,
+                now,
+              );
+              return;
+            } else {
+              if (
+                Math.abs(vEl.playbackRate - nextSlice.effectiveSpeed) > 0.01
+              ) {
+                vEl.playbackRate = nextSlice.effectiveSpeed;
               }
-            } else if (vEl.paused && !ended && !vEl.seeking) {
-              vEl.play().catch(() => {});
             }
           }
-
-          currentTimeRef.current = nextTime;
-          setCurrentTime(nextTime);
         }
+
+        let nextOutTime: number;
+        let looped = false;
+        let ended = false;
+
+        if (
+          isExporting &&
+          exportStartPerfRef?.current !== null &&
+          exportStartPerfRef?.current !== undefined
+        ) {
+          // During export, bind output clock to monotonic wall-clock elapsed time minus any seek-wait pause
+          nextOutTime = Math.max(
+            0,
+            (now - exportStartPerfRef.current - exportPausedDurationMs) / 1000,
+          );
+          if (nextOutTime >= timelinePlan.totalOutputDuration) {
+            nextOutTime = timelinePlan.totalOutputDuration;
+            ended = true;
+          }
+        } else {
+          const baseSourceTime =
+            vEl && Number.isFinite(vEl.currentTime) && clipSegments.length <= 1
+              ? vEl.currentTime
+              : nextTime;
+          const stepped = stepProjectClock(
+            timelinePlan,
+            baseSourceTime,
+            rawDt,
+            !isExporting,
+          );
+          nextOutTime = stepped.outputTime;
+          looped = stepped.discontinuity;
+          ended = stepped.ended;
+        }
+
+        const prevMapped = mapOutputTimeToSourceTime(
+          timelinePlan,
+          outputClockRef ? outputClockRef.current : 0,
+        );
+        const nextMapped = mapOutputTimeToSourceTime(timelinePlan, nextOutTime);
+        if (outputClockRef) {
+          outputClockRef.current = nextOutTime;
+        }
+        nextTime = nextMapped.sourceTime;
+
+        const sliceChanged =
+          looped || prevMapped.sliceIndex !== nextMapped.sliceIndex;
+        const isDiscontinuousJump =
+          looped ||
+          (sliceChanged &&
+            prevMapped.slice &&
+            nextMapped.slice &&
+            Math.abs(
+              nextMapped.slice.sourceStart - prevMapped.slice.sourceEnd,
+            ) > 0.04);
+
+        if (vEl && !isStale()) {
+          const preservePitch = config.preservePitch ?? true;
+          if ("preservesPitch" in vEl) {
+            (vEl as any).preservesPitch = preservePitch;
+          }
+          if (Math.abs(vEl.playbackRate - nextMapped.effectiveSpeed) > 0.01) {
+            vEl.playbackRate = nextMapped.effectiveSpeed;
+          }
+
+          const driftThreshold = isExporting ? 0.3 : 0.15;
+          const needsSeek =
+            !vEl.seeking &&
+            (isDiscontinuousJump ||
+              Math.abs(vEl.currentTime - nextTime) > driftThreshold);
+
+          if (needsSeek) {
+            currentTimeRef.current = nextTime;
+            setCurrentTime(nextTime);
+            beginDeterministicSeek(
+              vEl,
+              nextTime,
+              nextMapped.effectiveSpeed,
+              now,
+            );
+            // Do NOT render `vEl` onto the canvas before the seek completes!
+            return;
+          } else if (vEl.paused && !ended && !vEl.seeking) {
+            vEl.play().catch(() => {});
+          }
+        }
+
+        currentTimeRef.current = nextTime;
+        setCurrentTime(nextTime);
       }
 
       // Determine active zoom segment at `nextTime`
@@ -671,6 +826,10 @@ function MainStudioWorkspace() {
 
     return () => {
       disposed = true;
+      if (seekCleanFn) {
+        seekCleanFn();
+        seekCleanFn = null;
+      }
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = 0;
@@ -697,7 +856,16 @@ function MainStudioWorkspace() {
   // Seek handler
   const handleSeek = React.useCallback(
     (timeSec: number) => {
-      const clamped = Math.max(0, Math.min(duration, timeSec));
+      const clamped = Number(
+        Math.max(0, Math.min(duration, timeSec)).toFixed(2),
+      );
+      if (!isExporting) {
+        isPlayingRef.current = false;
+        setIsPlaying(false);
+        if (videoRef.current) {
+          videoRef.current.pause();
+        }
+      }
       const plan = buildTimelinePlan(
         clipSegments,
         trimStart,
@@ -717,6 +885,7 @@ function MainStudioWorkspace() {
       config.playbackSpeed,
       duration,
       isDemoMode,
+      isExporting,
       trimEnd,
       trimStart,
     ],
@@ -726,6 +895,7 @@ function MainStudioWorkspace() {
   const handleTogglePlay = React.useCallback(() => {
     setIsPlaying((prev) => {
       const next = !prev;
+      isPlayingRef.current = next;
       if (!isDemoMode && videoRef.current) {
         if (next) videoRef.current.play().catch(() => {});
         else videoRef.current.pause();
@@ -1058,9 +1228,11 @@ function MainStudioWorkspace() {
         }
 
         if (videoRef.current) {
+          videoRef.current.onloadedmetadata = null;
           videoRef.current.src = url;
           videoRef.current.currentTime = 0;
           videoRef.current.play().catch(() => {});
+          isPlayingRef.current = true;
           setIsPlaying(true);
         }
       };
@@ -1290,21 +1462,35 @@ function MainStudioWorkspace() {
       const url = URL.createObjectURL(file);
       if (videoUrl) URL.revokeObjectURL(videoUrl);
 
+      isPlayingRef.current = false;
+      setIsPlaying(false);
       setVideoUrl(url);
       setIsDemoMode(false);
       setMouseEvents([]);
       setZoomSegments([]);
       setSelectedSegmentId(null);
+      currentTimeRef.current = 0;
+      outputClockRef.current = 0;
+      setCurrentTime(0);
 
       if (videoRef.current) {
+        videoRef.current.pause();
+        videoRef.current.onloadedmetadata = null;
         videoRef.current.src = url;
         videoRef.current.onloadedmetadata = () => {
+          if (videoRef.current) {
+            videoRef.current.onloadedmetadata = null;
+            videoRef.current.pause();
+            videoRef.current.currentTime = 0;
+          }
           const d = Number(
             Math.max(1, videoRef.current?.duration || 10).toFixed(2),
           );
           setDuration(d);
           setTrimStart(0);
           setTrimEnd(d);
+          currentTimeRef.current = 0;
+          outputClockRef.current = 0;
           setCurrentTime(0);
           setClipSegments([
             {
@@ -1326,8 +1512,8 @@ function MainStudioWorkspace() {
           };
           setZoomSegments([defaultSeg]);
           setSelectedSegmentId(defaultSeg.id);
-          videoRef.current?.play().catch(() => {});
-          setIsPlaying(true);
+          isPlayingRef.current = false;
+          setIsPlaying(false);
           setStatusBanner(
             `已导入视频「${file.name}」— 点击画面任意位置可设置缩放焦点，或在下方时间轴添加缩放块`,
           );
@@ -1466,10 +1652,16 @@ function MainStudioWorkspace() {
   // Load built-in Demo Project
   const handleResetDemoProject = React.useCallback(() => {
     const demo = createDemoProjectData();
+    if (videoRef.current) {
+      videoRef.current.onloadedmetadata = null;
+      videoRef.current.pause();
+    }
     setIsDemoMode(true);
     setDuration(demo.duration);
     setTrimStart(0);
     setTrimEnd(demo.duration);
+    currentTimeRef.current = 0;
+    outputClockRef.current = 0;
     setCurrentTime(0);
     setClipSegments([
       {
@@ -1483,6 +1675,7 @@ function MainStudioWorkspace() {
     setMouseEvents(demo.mouseEvents);
     setZoomSegments(demo.zoomSegments);
     setSelectedSegmentId(demo.zoomSegments[0]?.id || null);
+    isPlayingRef.current = true;
     setIsPlaying(true);
     setStatusBanner("已恢复内置交互演示工程");
   }, []);
@@ -1700,6 +1893,42 @@ function MainStudioWorkspace() {
         await seekVideoAndWait(videoRef.current, firstSlice.sourceStart);
       }
 
+      // Synchronous pre-render of the exact initial frame onto `canvas` BEFORE `recorder.start()`
+      // so frame #0 of the exported video is guaranteed to reflect the latest config & firstSlice!
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        const vEl = videoRef.current;
+        const res = getCanvasResolution(
+          config.aspectRatio,
+          vEl?.videoWidth || 1920,
+          vEl?.videoHeight || 1080,
+        );
+        if (canvas.width !== res.width || canvas.height !== res.height) {
+          canvas.width = res.width;
+          canvas.height = res.height;
+        }
+        const initialSeg =
+          zoomSegments.find(
+            (s) =>
+              firstSlice.sourceStart >= s.startTime &&
+              firstSlice.sourceStart <= s.endTime,
+          ) || null;
+        renderStudioFrame({
+          ctx,
+          canvasW: canvas.width,
+          canvasH: canvas.height,
+          videoEl: vEl,
+          webcamEl: webcamRef.current,
+          isDemoMode,
+          timeSec: firstSlice.sourceStart,
+          config,
+          springState: springRef.current,
+          mouseEvents,
+          activeSegment: initialSeg,
+          areaCrop,
+        });
+      }
+
       if (abortController.signal.aborted) {
         cleanupExportResources();
         setStatusBanner("已取消视频导出");
@@ -1838,14 +2067,15 @@ function MainStudioWorkspace() {
       setStatusBanner(`导出中断: ${err?.message || "发生未知错误"}`);
     }
   }, [
+    areaCrop,
     clipSegments,
-    config.audioMuted,
-    config.playbackSpeed,
-    config.preservePitch,
+    config,
     isDemoMode,
     isExporting,
+    mouseEvents,
     trimEnd,
     trimStart,
+    zoomSegments,
   ]);
 
   // Expose programmatic test bridge for automated E2E verification of synthetic fixtures
@@ -1860,6 +2090,7 @@ function MainStudioWorkspace() {
         mouseEvents: MousePoint[];
         config?: Partial<StudioConfig>;
       }) => {
+        isPlayingRef.current = false;
         setIsPlaying(false);
         if (params.config) {
           setConfig((prev) => ({ ...prev, ...params.config }));
@@ -1874,14 +2105,27 @@ function MainStudioWorkspace() {
         setZoomSegments(params.zoomSegments);
         setMouseEvents(params.mouseEvents);
         if (params.videoUrl && videoRef.current) {
+          videoRef.current.onloadedmetadata = null;
+          videoRef.current.pause();
           setVideoUrl(params.videoUrl);
           setIsDemoMode(false);
           videoRef.current.src = params.videoUrl;
           await new Promise<void>((resolve, reject) => {
             if (!videoRef.current) return resolve();
-            videoRef.current.onloadeddata = () => resolve();
-            videoRef.current.onerror = () =>
+            videoRef.current.onloadeddata = () => {
+              if (videoRef.current) {
+                videoRef.current.onloadeddata = null;
+                videoRef.current.onerror = null;
+              }
+              resolve();
+            };
+            videoRef.current.onerror = () => {
+              if (videoRef.current) {
+                videoRef.current.onloadeddata = null;
+                videoRef.current.onerror = null;
+              }
               reject(new Error("Failed to load synthetic video"));
+            };
           });
         } else {
           setIsDemoMode(Boolean(params.isDemoMode ?? true));
@@ -1892,7 +2136,9 @@ function MainStudioWorkspace() {
       getState: () => ({
         isExporting,
         exportProgress,
+        isPlaying: isPlayingRef.current,
         currentTime: currentTimeRef.current,
+        clipSegments,
         scale: springRef.current.scale,
         focusX: springRef.current.focusX,
         focusY: springRef.current.focusY,
@@ -1900,10 +2146,12 @@ function MainStudioWorkspace() {
       }),
     };
   }, [
+    clipSegments,
     exportProgress,
     handleCancelExport,
     handleExportVideo,
     isExporting,
+    isPlaying,
     statusBanner,
   ]);
 
