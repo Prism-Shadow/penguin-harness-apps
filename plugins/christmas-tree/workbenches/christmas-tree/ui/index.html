@@ -2304,7 +2304,10 @@
           <span class="tip"
             ><button class="hint-link" type="button" data-guide>
               再看一遍玩法教程</button
-            ><br />经典星尘版：<a href="classic.html" target="_blank"
+            ><br />经典星尘版：<a
+              id="linkClassic"
+              href="classic.html"
+              target="_blank"
               >打开</a
             ></span
           >
@@ -2600,6 +2603,39 @@
                 : [],
           };
         }
+        function extractStandaloneToken() {
+          try {
+            const loc =
+              typeof location !== "undefined" && location
+                ? String(location.search || location.href || "")
+                : "";
+            const m = loc.match(/[?&](?:session|token)=([A-Za-z0-9_-]+)/);
+            if (m && m[1]) {
+              try {
+                if (typeof sessionStorage !== "undefined" && sessionStorage) {
+                  sessionStorage.setItem("xm2.standaloneSession", m[1]);
+                }
+              } catch (e) {}
+              return m[1];
+            }
+            try {
+              if (typeof sessionStorage !== "undefined" && sessionStorage) {
+                const saved = sessionStorage.getItem("xm2.standaloneSession");
+                if (saved) return saved;
+              }
+            } catch (e) {}
+            return "";
+          } catch (e) {
+            return "";
+          }
+        }
+        function buildApiHeaders(baseHeaders) {
+          const tok = extractStandaloneToken();
+          if (!tok) return baseHeaders;
+          return Object.assign({}, baseHeaders || {}, {
+            "x-standalone-session": tok,
+          });
+        }
         function pushStateToBackend() {
           if (typeof fetch !== "function") return syncQueue;
           const queuedGen = reconciledGen;
@@ -2612,7 +2648,9 @@
                   : queuedSnapshot;
               const res = await fetch("../api/state", {
                 method: "PUT",
-                headers: { "content-type": "application/json" },
+                headers: buildApiHeaders({
+                  "content-type": "application/json",
+                }),
                 body: JSON.stringify(payload),
               });
               if (!res) return;
@@ -8788,7 +8826,9 @@
             try {
               const res = await fetch("../api/snapshots", {
                 method: "POST",
-                headers: { "content-type": "application/json" },
+                headers: buildApiHeaders({
+                  "content-type": "application/json",
+                }),
                 body: JSON.stringify({
                   dataUrl,
                   width: targetW,
@@ -8859,7 +8899,11 @@
         });
         async function openInSystemBrowser(autoFromCam) {
           try {
-            const r = await fetch("../api/open-browser", { method: "POST" });
+            const hdrs = buildApiHeaders(undefined);
+            const r = await fetch(
+              "../api/open-browser",
+              hdrs ? { method: "POST", headers: hdrs } : { method: "POST" },
+            );
             if (r && r.ok) {
               const d = await r.json();
               if (d && d.ok && d.url) {
@@ -9454,6 +9498,15 @@
           syncHueControls(settings.hue);
           const camBtn = el("camToggle");
           if (camBtn) camBtn.textContent = gest.on ? "手势已开" : "手势设置";
+          const linkClassic = el("linkClassic");
+          if (linkClassic) {
+            const tok = extractStandaloneToken();
+            const href = tok
+              ? "classic.html?session=" + encodeURIComponent(tok)
+              : "classic.html";
+            linkClassic.href = href;
+            linkClassic.setAttribute("href", href);
+          }
           applyGreetingUI();
         }
 
@@ -9726,7 +9779,11 @@
         async function hydrateFromBackend() {
           if (typeof fetch !== "function") return false;
           try {
-            const res = await fetch("../api/state", { method: "GET" });
+            const hdrs = buildApiHeaders(undefined);
+            const res = await fetch(
+              "../api/state",
+              hdrs ? { method: "GET", headers: hdrs } : { method: "GET" },
+            );
             if (!res || !res.ok) return false;
             const data = await res.json();
             const remote = data && data.state;

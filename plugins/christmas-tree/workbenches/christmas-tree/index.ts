@@ -372,6 +372,7 @@ export default {
         const host = ctx?.use?.host;
         let standaloneServer: Server | null = null;
         let standaloneUrl: string | null = null;
+        let standaloneSessionToken: string | null = null;
         let standalonePromise: Promise<string> | null = null;
         let disposed = false;
         const uiDir = resolveUiDir();
@@ -737,8 +738,6 @@ export default {
                 const evicted = updatedList.slice(maxSnapshots);
                 state = {
                   ...state,
-                  stateRev: state.stateRev + 1,
-                  updatedAt: Math.max(state.updatedAt + 1, now),
                   snapshots: retained,
                 };
                 for (const old of evicted) {
@@ -834,8 +833,6 @@ export default {
               const [removed] = state.snapshots.splice(idx, 1);
               state = {
                 ...state,
-                stateRev: state.stateRev + 1,
-                updatedAt: Math.max(state.updatedAt + 1, Date.now()),
                 snapshots: [...state.snapshots],
               };
               if (removed && !inFlightFiles.has(removed.filename)) {
@@ -886,6 +883,96 @@ export default {
           };
         };
 
+        const safeTokenEquals = (
+          candidate: string,
+          expected: string,
+        ): boolean => {
+          if (!candidate || !expected || candidate.length !== expected.length) {
+            return false;
+          }
+          let diff = 0;
+          for (let i = 0; i < expected.length; i++) {
+            diff |= candidate.charCodeAt(i) ^ expected.charCodeAt(i);
+          }
+          return diff === 0;
+        };
+
+        const parseSessionTokenFromQuery = (rawQuery: string): string => {
+          if (!rawQuery) return "";
+          for (const part of rawQuery.split("&")) {
+            const eqIdx = part.indexOf("=");
+            if (eqIdx <= 0) continue;
+            try {
+              const k = decodeURIComponent(part.slice(0, eqIdx).trim());
+              if (k === "session" || k === "token") {
+                return decodeURIComponent(part.slice(eqIdx + 1).trim());
+              }
+            } catch {
+              continue;
+            }
+          }
+          return "";
+        };
+
+        const parseSessionTokenFromCookies = (cookieHeader: string): string => {
+          if (!cookieHeader) return "";
+          for (const part of cookieHeader.split(";")) {
+            const eqIdx = part.indexOf("=");
+            if (eqIdx <= 0) continue;
+            const k = part.slice(0, eqIdx).trim();
+            if (k === "xm_standalone_session") {
+              try {
+                return decodeURIComponent(part.slice(eqIdx + 1).trim());
+              } catch {
+                continue;
+              }
+            }
+          }
+          return "";
+        };
+
+        const hasValidStandaloneSession = (
+          req: IncomingMessage,
+          rawQuery: string,
+        ): boolean => {
+          if (!standaloneSessionToken) return false;
+          const queryTok = parseSessionTokenFromQuery(rawQuery);
+          if (safeTokenEquals(queryTok, standaloneSessionToken)) return true;
+
+          const headers =
+            (
+              req as unknown as {
+                headers?: Record<string, string | string[] | undefined>;
+              }
+            ).headers || {};
+          const rawHeaderTok = headers["x-standalone-session"];
+          const headerTok = Array.isArray(rawHeaderTok)
+            ? rawHeaderTok[0]
+            : rawHeaderTok;
+          if (
+            headerTok &&
+            safeTokenEquals(headerTok.trim(), standaloneSessionToken)
+          ) {
+            return true;
+          }
+
+          const rawAuth = headers["authorization"];
+          const authVal = Array.isArray(rawAuth) ? rawAuth[0] : rawAuth;
+          if (authVal && authVal.startsWith("Bearer ")) {
+            const bearerTok = authVal.slice(7).trim();
+            if (safeTokenEquals(bearerTok, standaloneSessionToken)) return true;
+          }
+
+          const rawCookie = headers["cookie"];
+          const cookieStr = Array.isArray(rawCookie)
+            ? rawCookie.join("; ")
+            : rawCookie || "";
+          const cookieTok = parseSessionTokenFromCookies(cookieStr);
+          if (safeTokenEquals(cookieTok, standaloneSessionToken)) return true;
+
+          return false;
+        };
+
         const ensureStandaloneServer = async (): Promise<string> => {
           if (disposed) {
             throw new Error("workbench has been disposed");
@@ -894,9 +981,33 @@ export default {
           if (standalonePromise) return standalonePromise;
 
           standalonePromise = (async () => {
+            const sessionToken = `${randomUUID()}-${randomUUID()}`;
+            standaloneSessionToken = sessionToken;
+
             const srv = createServer((req, res) => {
-              const rawUrl = (req.url || "/").split("?")[0] || "/";
+              const fullReqUrl = req.url || "/";
+              const qSplitIdx = fullReqUrl.indexOf("?");
+              const rawUrl =
+                (qSplitIdx >= 0
+                  ? fullReqUrl.slice(0, qSplitIdx)
+                  : fullReqUrl) || "/";
+              const rawQuery =
+                qSplitIdx >= 0 ? fullReqUrl.slice(qSplitIdx + 1) : "";
+
               if (rawUrl.startsWith("/api/")) {
+                if (!hasValidStandaloneSession(req, rawQuery)) {
+                  res.writeHead(401, {
+                    "content-type": "application/json; charset=utf-8",
+                    "cache-control": "no-store",
+                  });
+                  res.end(
+                    JSON.stringify({
+                      ok: false,
+                      error: "unauthorized standalone session",
+                    }),
+                  );
+                  return;
+                }
                 const apiPath = rawUrl.slice(4) || "/";
                 void readHttpBody(req).then(
                   async ({ body, bytes }) => {
@@ -949,6 +1060,17 @@ export default {
                 res.end("Not found");
                 return;
               }
+              if (
+                rawUrl !== "/icon.svg" &&
+                !hasValidStandaloneSession(req, rawQuery)
+              ) {
+                res.writeHead(401, {
+                  "content-type": "text/plain; charset=utf-8",
+                  "cache-control": "no-store",
+                });
+                res.end("Unauthorized standalone session");
+                return;
+              }
               const fileName =
                 rawUrl === "/classic.html"
                   ? "classic.html"
@@ -960,10 +1082,15 @@ export default {
                 : "text/html; charset=utf-8";
               void readFile(join(uiDir, fileName)).then(
                 (bytes) => {
-                  res.writeHead(200, {
+                  const respHeaders: Record<string, string> = {
                     "content-type": contentType,
                     "cache-control": "no-store",
-                  });
+                  };
+                  if (fileName.endsWith(".html") && standaloneSessionToken) {
+                    respHeaders["set-cookie"] =
+                      `xm_standalone_session=${encodeURIComponent(standaloneSessionToken)}; HttpOnly; SameSite=Strict; Path=/`;
+                  }
+                  res.writeHead(200, respHeaders);
                   res.end(bytes);
                 },
                 () => {
@@ -985,7 +1112,7 @@ export default {
               const addr = srv.address();
               const port = typeof addr === "object" && addr ? addr.port : 0;
               standaloneServer = srv;
-              standaloneUrl = `http://127.0.0.1:${port}/`;
+              standaloneUrl = `http://127.0.0.1:${port}/?session=${sessionToken}`;
               return standaloneUrl;
             } finally {
               standalonePromise = null;
@@ -998,6 +1125,7 @@ export default {
         ctx?.effect?.(() => {
           disposed = true;
           standalonePromise = null;
+          standaloneSessionToken = null;
           if (standaloneServer) {
             standaloneServer.close();
             standaloneServer = null;

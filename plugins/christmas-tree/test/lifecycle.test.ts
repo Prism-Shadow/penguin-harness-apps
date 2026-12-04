@@ -36,6 +36,8 @@ function createInteractiveSandbox(
   indexHtml: string,
   opts?: {
     storage?: Map<string, string>;
+    sessionStorage?: Map<string, string>;
+    locationHref?: string;
     fetchImpl?: (url: string, init?: any) => Promise<any>;
   },
 ) {
@@ -47,6 +49,8 @@ function createInteractiveSandbox(
   );
 
   const storage = opts?.storage ?? new Map<string, string>();
+  const sessStorage = opts?.sessionStorage ?? new Map<string, string>();
+  const locUrl = new URL(opts?.locationHref ?? "http://localhost/");
   const elements = new Map<string, any>();
   const windowListeners = new Map<string, Function[]>();
   const rafCallbacks = new Map<number, Function>();
@@ -315,6 +319,10 @@ function createInteractiveSandbox(
       getItem: (k: string) => storage.get(k) ?? null,
       setItem: (k: string, v: string) => storage.set(k, v),
     },
+    sessionStorage: {
+      getItem: (k: string) => sessStorage.get(k) ?? null,
+      setItem: (k: string, v: string) => sessStorage.set(k, v),
+    },
     fetch: opts?.fetchImpl,
     navigator: {
       mediaDevices: {
@@ -372,7 +380,12 @@ function createInteractiveSandbox(
         if (this.onload) this.onload();
       }
     },
-    location: { href: "http://localhost/" },
+    location: {
+      href: locUrl.href,
+      search: locUrl.search,
+      origin: locUrl.origin,
+      pathname: locUrl.pathname,
+    },
     innerWidth: 1280,
     innerHeight: 800,
     devicePixelRatio: 1,
@@ -874,19 +887,208 @@ describe("christmas-tree lifecycle & anti-pattern regressions", () => {
     ]);
 
     const url1 = (b1.body as any).url as string;
-    expect(url1).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
+    expect(url1).toMatch(
+      /^http:\/\/127\.0\.0\.1:\d+\/\?session=[A-Za-z0-9_-]+$/,
+    );
     expect((b2.body as any).url).toBe(url1);
     expect((b3.body as any).url).toBe(url1);
 
-    // Verify standalone server serves both UI and /api/state
+    const parsedUrl = new URL(url1);
+    const baseOrigin = `${parsedUrl.protocol}//${parsedUrl.host}`;
+    const sessionToken = parsedUrl.searchParams.get("session")!;
+    expect(sessionToken.length).toBeGreaterThanOrEqual(36);
+
+    // Seed a photo and a snapshot via the workbench API so we can test unauthorized vs authorized access
+    const samplePng =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    await api.handle({
+      method: "PUT",
+      path: "/state",
+      query: {},
+      headers: {},
+      body: {
+        stateRev: 1,
+        updatedAt: 1000,
+        settings: { hue: 145 },
+        greeting: { title: "Secret Greeting", sub: "Private" },
+        photos: [samplePng],
+      },
+    });
+    const snapCreated = await api.handle({
+      method: "POST",
+      path: "/snapshots",
+      query: {},
+      headers: {},
+      body: {
+        dataUrl: samplePng,
+        width: 320,
+        height: 180,
+        hue: 145,
+        mode: "tree",
+        greetingTitle: "Secret Snap",
+      },
+    });
+    const snapId = (snapCreated.body as any).snapshot.id as string;
+
+    // 1. Requests WITHOUT session credentials (or with forged token / forged Referer / malformed encoding) MUST be rejected with 401
+    const unauthPage = await fetch(`${baseOrigin}/`);
+    expect(unauthPage.status).toBe(401);
+
+    const unauthClassicPage = await fetch(`${baseOrigin}/classic.html`);
+    expect(unauthClassicPage.status).toBe(401);
+
+    const unauthStateGet = await fetch(`${baseOrigin}/api/state`);
+    expect(unauthStateGet.status).toBe(401);
+    const unauthStateBody = await unauthStateGet.json();
+    expect(unauthStateBody.ok).toBe(false);
+    expect(unauthStateBody.state).toBeUndefined();
+
+    const forgedStateGet = await fetch(`${baseOrigin}/api/state`, {
+      headers: {
+        "x-standalone-session": "forged-wrong-token",
+        authorization: "Bearer forged-wrong-token",
+        cookie: "xm_standalone_session=forged-wrong-token",
+        referer: `${baseOrigin}/?session=${sessionToken}`,
+      },
+    });
+    expect(forgedStateGet.status).toBe(401);
+
+    // Forged Referer alone (without Cookie or session header/query) must NOT bypass auth
+    const forgedRefererOnly = await fetch(`${baseOrigin}/api/state`, {
+      headers: {
+        referer: `${baseOrigin}/?session=${sessionToken}`,
+      },
+    });
+    expect(forgedRefererOnly.status).toBe(401);
+
+    // Malformed percent-encoding in query/cookie must NOT crash the server and must return 401
+    const malformedRes = await fetch(
+      `${baseOrigin}/api/state?session=%E0%A4%A`,
+      {
+        headers: { cookie: "xm_standalone_session=%E0%A4%A" },
+      },
+    );
+    expect(malformedRes.status).toBe(401);
+
+    const unauthStatePut = await fetch(`${baseOrigin}/api/state`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        stateRev: 99,
+        updatedAt: 99999,
+        settings: { hue: 0 },
+        greeting: { title: "Hacked", sub: "Hacked" },
+      }),
+    });
+    expect(unauthStatePut.status).toBe(401);
+
+    const unauthStatePost = await fetch(`${baseOrigin}/api/state`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ reset: true }),
+    });
+    expect(unauthStatePost.status).toBe(401);
+
+    const unauthOpenBrowser = await fetch(`${baseOrigin}/api/open-browser`, {
+      method: "POST",
+    });
+    expect(unauthOpenBrowser.status).toBe(401);
+
+    const unauthSnapsList = await fetch(`${baseOrigin}/api/snapshots`);
+    expect(unauthSnapsList.status).toBe(401);
+
+    const unauthSnapGet = await fetch(
+      `${baseOrigin}/api/snapshots/${encodeURIComponent(snapId)}`,
+    );
+    expect(unauthSnapGet.status).toBe(401);
+
+    const unauthSnapPost = await fetch(`${baseOrigin}/api/snapshots`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dataUrl: samplePng, width: 100, height: 100 }),
+    });
+    expect(unauthSnapPost.status).toBe(401);
+
+    const unauthSnapDel = await fetch(
+      `${baseOrigin}/api/snapshots/${encodeURIComponent(snapId)}`,
+      { method: "DELETE" },
+    );
+    expect(unauthSnapDel.status).toBe(401);
+
+    // 2. Opening the fallback page with the issued session URL succeeds and issues an HttpOnly session cookie
     const htmlRes = await fetch(url1);
     expect(htmlRes.status).toBe(200);
-    expect(await htmlRes.text()).toContain("<!doctype html>");
+    const fetchedHtml = await htmlRes.text();
+    expect(fetchedHtml).toContain("<!doctype html>");
+    const setCookieHeader = htmlRes.headers.get("set-cookie") || "";
+    expect(setCookieHeader).toContain(`xm_standalone_session=${sessionToken}`);
+    expect(setCookieHeader).toContain("HttpOnly");
+    const cookiePair = setCookieHeader.split(";")[0]!;
 
-    const apiStateRes = await fetch(`${url1}api/state`);
+    // 3. Authenticated fallback session (via session Cookie or x-standalone-session header) can read & update state and snapshots
+    const apiStateRes = await fetch(`${baseOrigin}/api/state`, {
+      headers: { cookie: cookiePair },
+    });
     expect(apiStateRes.status).toBe(200);
     const stateJson = await apiStateRes.json();
     expect(stateJson.ok).toBe(true);
+    expect(stateJson.state.settings.hue).toBe(145);
+    expect(stateJson.state.photos).toEqual([samplePng]);
+
+    // 4. End-to-end UI script execution inside the opened standalone page (even in a cookieless browser environment):
+    //    hydrates state, updates settings, exports snapshot, and preserves ?session=<token> on classic.html link
+    const standaloneSessionStore = new Map<string, string>();
+    const standaloneUi = createInteractiveSandbox(fetchedHtml, {
+      locationHref: url1,
+      sessionStorage: standaloneSessionStore,
+      fetchImpl: (relUrl: string, init?: any) => {
+        const resolved = new URL(relUrl, url1).toString();
+        return fetch(resolved, init);
+      },
+    });
+    // Wait for initial hydration (or trigger hydration and verify memory state)
+    await standaloneUi.tree.hydrateFromBackend();
+    expect(standaloneUi.tree.stateRev).toBe(1);
+    expect(standaloneUi.tree.settings.hue).toBe(145);
+    expect(standaloneUi.tree.getPhotos()).toEqual([samplePng]);
+    expect(standaloneSessionStore.get("xm2.standaloneSession")).toBe(
+      sessionToken,
+    );
+    expect(standaloneUi.getEl("linkClassic").getAttribute("href")).toBe(
+      `classic.html?session=${encodeURIComponent(sessionToken)}`,
+    );
+
+    standaloneUi.tree.setHue(210);
+    await standaloneUi.tree.flushSync();
+
+    const exportedSnap = await standaloneUi.tree.exportSnapshot({
+      width: 320,
+      height: 180,
+      download: false,
+    });
+    expect(exportedSnap.ok).toBe(true);
+    expect(exportedSnap.snapshot?.id).toBeTruthy();
+
+    // Verify classic.html is also accessible via the link href (or cookie)
+    const classicRes = await fetch(
+      `${baseOrigin}/${standaloneUi.getEl("linkClassic").getAttribute("href")}`,
+    );
+    expect(classicRes.status).toBe(200);
+    expect(await classicRes.text()).toContain("<!doctype html>");
+
+    const authSnapRes = await fetch(
+      `${baseOrigin}/api/snapshots/${encodeURIComponent(snapId)}`,
+      { headers: { cookie: cookiePair } },
+    );
+    expect(authSnapRes.status).toBe(200);
+    expect(authSnapRes.headers.get("content-type")).toBe("image/png");
+
+    const verifyAfterUi = await fetch(`${baseOrigin}/api/state`, {
+      headers: { cookie: cookiePair },
+    });
+    const verifyJson = await verifyAfterUi.json();
+    expect(verifyJson.state.settings.hue).toBe(210);
+    expect(verifyJson.state.snapshots.length).toBeGreaterThanOrEqual(2);
 
     disposeAll();
   });
