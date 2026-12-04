@@ -268,8 +268,10 @@ export function createWorkbenchModule(
           const cliArgs = buildTrackerCliArgs(options);
           const spawnFn =
             hooks?.spawnProcess ??
-            ((b: string, a: string[]) =>
-              spawn(b, a, { stdio: ["ignore", "pipe", "pipe"] }));
+            ((b: string, a: string[]): ChildProcess =>
+              spawn(b, a, {
+                stdio: ["ignore", "pipe", "pipe"],
+              }) as unknown as ChildProcess);
 
           const proc = spawnFn(bin, cliArgs);
           trackerProc = proc;
@@ -478,7 +480,7 @@ export function createWorkbenchModule(
                   const child = spawn("open", [desktopAppPath], {
                     detached: true,
                     stdio: "ignore",
-                  });
+                  } as never) as unknown as ChildProcess;
                   child.unref();
                   return { body: { ok: true } };
                 } catch (err) {

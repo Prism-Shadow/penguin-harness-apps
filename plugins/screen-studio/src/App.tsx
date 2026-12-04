@@ -193,6 +193,8 @@ function MainStudioWorkspace() {
   isPlayingRef.current = isPlaying;
   const outputClockRef = React.useRef<number>(0);
   const exportStartPerfRef = React.useRef<number | null>(null);
+  const exportPausedDurationRef = React.useRef<number>(0);
+  const seekPendingRef = React.useRef<boolean>(false);
   const loopGenerationRef = React.useRef<number>(0);
 
   const updateConfig = React.useCallback((patch: Partial<StudioConfig>) => {
@@ -389,11 +391,29 @@ function MainStudioWorkspace() {
     let disposed = false;
     let lastPerf = performance.now();
     let lastRafWallMs = lastPerf;
-    let exportPausedDurationMs = 0;
+    let exportPausedDurationMs =
+      typeof exportPausedDurationRef !== "undefined" && exportPausedDurationRef
+        ? exportPausedDurationRef.current
+        : 0;
     let seekPendingTargetSec: number | null = null;
     let seekStartedWallMs = 0;
     let seekPresentedReady = false;
     let seekCleanFn: (() => void) | null = null;
+
+    const syncExportPausedDuration = (val: number) => {
+      exportPausedDurationMs = Math.max(0, val);
+      if (
+        typeof exportPausedDurationRef !== "undefined" &&
+        exportPausedDurationRef
+      ) {
+        exportPausedDurationRef.current = exportPausedDurationMs;
+      }
+    };
+    const setSeekPendingFlag = (pending: boolean) => {
+      if (typeof seekPendingRef !== "undefined" && seekPendingRef) {
+        seekPendingRef.current = pending;
+      }
+    };
 
     const gen = loopGenerationRef ? ++loopGenerationRef.current : 1;
     const isStale = () =>
@@ -431,6 +451,7 @@ function MainStudioWorkspace() {
       seekPendingTargetSec = targetSec;
       seekStartedWallMs = nowWallMs;
       seekPresentedReady = false;
+      setSeekPendingFlag(true);
 
       let rvfcHandle = 0;
       const onSeeked = () => {
@@ -462,7 +483,7 @@ function MainStudioWorkspace() {
       };
 
       const onError = () => {
-        if (seekPendingTargetSec === targetSec) {
+        if (seekPendingTargetSec === targetSec && !isExporting) {
           seekPresentedReady = true;
         }
       };
@@ -489,7 +510,9 @@ function MainStudioWorkspace() {
         }
         vEl.currentTime = targetSec;
       } catch {
-        seekPresentedReady = true;
+        if (!isExporting) {
+          seekPresentedReady = true;
+        }
       }
     };
 
@@ -517,16 +540,26 @@ function MainStudioWorkspace() {
         //    or advancing the output clock!
         if (vEl && seekPendingTargetSec !== null) {
           const seekElapsedMs = now - seekStartedWallMs;
-          const targetReady =
-            (seekPresentedReady &&
-              !vEl.seeking &&
-              vEl.readyState >= 2 &&
-              Math.abs(vEl.currentTime - seekPendingTargetSec) < 0.25) ||
-            seekElapsedMs >= 800;
+          const frameReady =
+            seekPresentedReady &&
+            !vEl.seeking &&
+            vEl.readyState >= 2 &&
+            Math.abs(vEl.currentTime - seekPendingTargetSec) < 0.25;
+          const targetReady = isExporting
+            ? frameReady
+            : frameReady || seekElapsedMs >= 800;
 
           if (!targetReady) {
-            if (isExporting) {
-              exportPausedDurationMs += rawDt * 1000;
+            if (
+              isExporting &&
+              exportStartPerfRef?.current !== null &&
+              exportStartPerfRef?.current !== undefined
+            ) {
+              syncExportPausedDuration(
+                now -
+                  exportStartPerfRef.current -
+                  (outputClockRef ? outputClockRef.current : 0) * 1000,
+              );
             }
             // Freeze canvas & MediaRecorder output on the last valid pre-cut frame until seek finishes!
             return;
@@ -536,11 +569,37 @@ function MainStudioWorkspace() {
             seekCleanFn();
             seekCleanFn = null;
           }
+          if (
+            isExporting &&
+            exportStartPerfRef?.current !== null &&
+            exportStartPerfRef?.current !== undefined
+          ) {
+            syncExportPausedDuration(
+              now -
+                exportStartPerfRef.current -
+                (outputClockRef ? outputClockRef.current : 0) * 1000,
+            );
+          }
           seekPendingTargetSec = null;
           seekPresentedReady = false;
+          setSeekPendingFlag(false);
           if (vEl.paused) {
             vEl.play().catch(() => {});
           }
+        }
+
+        if (isExporting && vEl && (vEl.seeking || vEl.readyState < 2)) {
+          if (
+            exportStartPerfRef?.current !== null &&
+            exportStartPerfRef?.current !== undefined
+          ) {
+            syncExportPausedDuration(
+              now -
+                exportStartPerfRef.current -
+                (outputClockRef ? outputClockRef.current : 0) * 1000,
+            );
+          }
+          return;
         }
 
         // 2. Proactively check if `vEl.currentTime` has entered a deleted gap (or crossed the current slice's sourceEnd)
@@ -559,6 +618,15 @@ function MainStudioWorkspace() {
             const nextSlice = timelinePlan.slices[nextIdx];
             if (outputClockRef) {
               outputClockRef.current = nextSlice.outputStart;
+            }
+            if (
+              isExporting &&
+              exportStartPerfRef?.current !== null &&
+              exportStartPerfRef?.current !== undefined
+            ) {
+              syncExportPausedDuration(
+                now - exportStartPerfRef.current - nextSlice.outputStart * 1000,
+              );
             }
             nextTime = nextSlice.sourceStart;
             currentTimeRef.current = nextTime;
@@ -623,10 +691,6 @@ function MainStudioWorkspace() {
           outputClockRef ? outputClockRef.current : 0,
         );
         const nextMapped = mapOutputTimeToSourceTime(timelinePlan, nextOutTime);
-        if (outputClockRef) {
-          outputClockRef.current = nextOutTime;
-        }
-        nextTime = nextMapped.sourceTime;
 
         const sliceChanged =
           looped || prevMapped.sliceIndex !== nextMapped.sliceIndex;
@@ -639,6 +703,26 @@ function MainStudioWorkspace() {
               nextMapped.slice.sourceStart - prevMapped.slice.sourceEnd,
             ) > 0.04);
 
+        if (isDiscontinuousJump && nextMapped.slice) {
+          nextOutTime = nextMapped.slice.outputStart;
+          nextTime = nextMapped.slice.sourceStart;
+          if (
+            isExporting &&
+            exportStartPerfRef?.current !== null &&
+            exportStartPerfRef?.current !== undefined
+          ) {
+            syncExportPausedDuration(
+              now - exportStartPerfRef.current - nextOutTime * 1000,
+            );
+          }
+        } else {
+          nextTime = nextMapped.sourceTime;
+        }
+
+        if (outputClockRef) {
+          outputClockRef.current = nextOutTime;
+        }
+
         if (vEl && !isStale()) {
           const preservePitch = config.preservePitch ?? true;
           if ("preservesPitch" in vEl) {
@@ -650,8 +734,8 @@ function MainStudioWorkspace() {
 
           const driftThreshold = isExporting ? 0.3 : 0.15;
           const needsSeek =
-            !vEl.seeking &&
-            (isDiscontinuousJump ||
+            isDiscontinuousJump ||
+            (!vEl.seeking &&
               Math.abs(vEl.currentTime - nextTime) > driftThreshold);
 
           if (needsSeek) {
@@ -826,6 +910,7 @@ function MainStudioWorkspace() {
 
     return () => {
       disposed = true;
+      setSeekPendingFlag(false);
       if (seekCleanFn) {
         seekCleanFn();
         seekCleanFn = null;
@@ -1799,6 +1884,12 @@ function MainStudioWorkspace() {
           : "video/webm";
     const ext = preferMp4 ? "mp4" : "webm";
 
+    const stallTimeoutMs =
+      typeof (window as any).__screenStudioExportStallTimeoutMs === "number" &&
+      (window as any).__screenStudioExportStallTimeoutMs > 0
+        ? (window as any).__screenStudioExportStallTimeoutMs
+        : 1500;
+
     // Helper to wait for accurate video seek & decoded frame readiness (with timeout & error handling)
     const seekVideoAndWait = async (
       vEl: HTMLVideoElement,
@@ -1816,8 +1907,16 @@ function MainStudioWorkspace() {
           if (settled) return;
           settled = true;
           cleanup();
-          resolve();
-        }, 1200);
+          if (vEl.seeking || vEl.readyState < 2) {
+            reject(
+              new Error(
+                "导出超时失败：视频帧跳转或编码响应超时，未保存残缺文件",
+              ),
+            );
+          } else {
+            resolve();
+          }
+        }, stallTimeoutMs);
 
         const onSeeked = () => {
           if (settled) return;
@@ -1851,6 +1950,8 @@ function MainStudioWorkspace() {
     let checkInterval: number | null = null;
     const cleanupExportResources = () => {
       exportStartPerfRef.current = null;
+      exportPausedDurationRef.current = 0;
+      seekPendingRef.current = false;
       if (checkInterval !== null) {
         clearInterval(checkInterval);
         checkInterval = null;
@@ -1879,6 +1980,8 @@ function MainStudioWorkspace() {
       // Position to first retained slice's sourceStart and await decoded frame
       const firstSlice = plan.slices[0];
       outputClockRef.current = 0;
+      exportPausedDurationRef.current = 0;
+      seekPendingRef.current = false;
       currentTimeRef.current = firstSlice.sourceStart;
       setCurrentTime(firstSlice.sourceStart);
       springRef.current = createInitialSpringState();
@@ -1931,6 +2034,7 @@ function MainStudioWorkspace() {
 
       if (abortController.signal.aborted) {
         cleanupExportResources();
+        setExportProgress(0);
         setStatusBanner("已取消视频导出");
         return;
       }
@@ -1946,11 +2050,14 @@ function MainStudioWorkspace() {
         if (e.data && e.data.size > 0) chunks.push(e.data);
       };
 
+      let completedNormally = false;
+      let exportTimedOut = false;
+
       const exportPromise = new Promise<Blob | null>((resolve, reject) => {
         recorder.onerror = () =>
           reject(new Error("MediaRecorder 编码导出异常"));
         recorder.onstop = () => {
-          if (abortController.signal.aborted) {
+          if (abortController.signal.aborted || exportTimedOut) {
             resolve(null);
           } else {
             resolve(new Blob(chunks, { type: mimeType }));
@@ -1978,14 +2085,26 @@ function MainStudioWorkspace() {
       }
 
       const expectedOutputMs = plan.totalOutputDuration * 1000;
+      const maxTotalWallMs =
+        expectedOutputMs +
+        Math.max(3000, plan.slices.length * stallTimeoutMs + 1500);
+      let lastProgressOutMs = outputClockRef.current * 1000;
+      let lastProgressWallMs = startWall;
 
       checkInterval = window.setInterval(() => {
         if (abortController.signal.aborted) {
           if (checkInterval !== null) clearInterval(checkInterval);
           return;
         }
+        const nowWall = performance.now();
         const effectiveOutMs = outputClockRef.current * 1000;
-        const wallElapsedMs = performance.now() - startWall;
+        const wallElapsedMs = nowWall - startWall;
+
+        if (effectiveOutMs > lastProgressOutMs + 0.5) {
+          lastProgressOutMs = effectiveOutMs;
+          lastProgressWallMs = nowWall;
+        }
+
         const pct = Math.min(
           99,
           Math.round((effectiveOutMs / Math.max(100, expectedOutputMs)) * 100),
@@ -1993,9 +2112,26 @@ function MainStudioWorkspace() {
         setExportProgress(pct);
 
         if (
-          effectiveOutMs >= expectedOutputMs - 15 ||
-          wallElapsedMs >= expectedOutputMs + 1500
+          effectiveOutMs >= expectedOutputMs - 15 &&
+          !seekPendingRef.current
         ) {
+          completedNormally = true;
+          if (checkInterval !== null) {
+            clearInterval(checkInterval);
+            checkInterval = null;
+          }
+          if (recorder.state !== "inactive") {
+            recorder.stop();
+          }
+          return;
+        }
+
+        const stallElapsedMs = nowWall - lastProgressWallMs;
+        if (
+          stallElapsedMs >= stallTimeoutMs ||
+          wallElapsedMs >= maxTotalWallMs
+        ) {
+          exportTimedOut = true;
           if (checkInterval !== null) {
             clearInterval(checkInterval);
             checkInterval = null;
@@ -2009,8 +2145,17 @@ function MainStudioWorkspace() {
       const finalBlob = await exportPromise;
       cleanupExportResources();
 
-      if (!finalBlob || abortController.signal.aborted) {
+      if (abortController.signal.aborted) {
+        setExportProgress(0);
         setStatusBanner("已取消视频导出");
+        return;
+      }
+
+      if (exportTimedOut || !completedNormally || !finalBlob) {
+        setExportProgress(0);
+        setStatusBanner(
+          "导出超时失败：视频帧跳转或编码响应超时，未保存残缺文件",
+        );
         return;
       }
 
@@ -2064,7 +2209,11 @@ function MainStudioWorkspace() {
       }
     } catch (err: any) {
       cleanupExportResources();
-      setStatusBanner(`导出中断: ${err?.message || "发生未知错误"}`);
+      setExportProgress(0);
+      const msg = err?.message || "发生未知错误";
+      setStatusBanner(
+        msg.startsWith("导出超时失败") ? msg : `导出中断: ${msg}`,
+      );
     }
   }, [
     areaCrop,
@@ -2138,6 +2287,7 @@ function MainStudioWorkspace() {
         exportProgress,
         isPlaying: isPlayingRef.current,
         currentTime: currentTimeRef.current,
+        outputTime: outputClockRef.current,
         clipSegments,
         scale: springRef.current.scale,
         focusX: springRef.current.focusX,
