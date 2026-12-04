@@ -237,6 +237,7 @@ function isSameStatePayload(
   draft: Required<PixCakeStateDoc>,
   body: Record<string, unknown>,
   validatedParams: Record<string, number | string> | undefined,
+  validatedChangedParams?: Record<string, number | string> | undefined,
 ): boolean {
   if (
     typeof body.currentSampleId === "string" &&
@@ -256,6 +257,13 @@ function isSameStatePayload(
     body.exportScale !== draft.exportScale
   ) {
     return false;
+  }
+  if (validatedChangedParams !== undefined) {
+    for (const [k, v] of Object.entries(validatedChangedParams)) {
+      if (draft.params[k] !== v) {
+        return false;
+      }
+    }
   }
   if (validatedParams !== undefined) {
     const draftKeys = Object.keys(draft.params);
@@ -408,6 +416,7 @@ export default {
                             draft,
                             body,
                             validatedParams,
+                            validatedChangedParams,
                           );
                           staleIgnored = true;
                           return false;
@@ -421,32 +430,37 @@ export default {
                     ) {
                       draft.currentSampleId = body.currentSampleId.trim();
                     }
+                    const isEmptyChangedParamsWithExistingBase =
+                      validatedChangedParams !== undefined &&
+                      Object.keys(validatedChangedParams).length === 0 &&
+                      Object.keys(draft.params).length > 0;
+
                     if (
-                      typeof body.activePresetId === "string" ||
-                      body.activePresetId === null
+                      !isEmptyChangedParamsWithExistingBase &&
+                      (typeof body.activePresetId === "string" ||
+                        body.activePresetId === null)
                     ) {
                       draft.activePresetId = body.activePresetId;
                     }
                     if (typeof body.exportScale === "string") {
                       draft.exportScale = body.exportScale as ExportScaleOption;
                     }
-                    if (
-                      validatedChangedParams !== undefined &&
-                      Object.keys(validatedChangedParams).length > 0 &&
-                      Object.keys(draft.params).length > 0 &&
-                      body.activePresetId === null
-                    ) {
-                      draft.params = {
-                        ...draft.params,
-                        ...validatedChangedParams,
-                      };
+                    if (validatedChangedParams !== undefined) {
+                      if (Object.keys(draft.params).length > 0) {
+                        draft.params = {
+                          ...draft.params,
+                          ...validatedChangedParams,
+                        };
+                      } else if (validatedParams !== undefined) {
+                        draft.params = {
+                          ...validatedParams,
+                          ...validatedChangedParams,
+                        };
+                      } else {
+                        draft.params = { ...validatedChangedParams };
+                      }
                     } else if (validatedParams !== undefined) {
                       draft.params = validatedParams;
-                    } else if (validatedChangedParams !== undefined) {
-                      draft.params = {
-                        ...draft.params,
-                        ...validatedChangedParams,
-                      };
                     }
                     draft.stateRev =
                       reqRev !== null ? reqRev : draft.stateRev + 1;

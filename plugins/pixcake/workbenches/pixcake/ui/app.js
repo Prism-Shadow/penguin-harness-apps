@@ -792,14 +792,21 @@ function writeLocalMirror(payload) {
   }
 }
 
-function syncMemoryAndUIFromServerState(serverState, inFlightSentParams) {
+function syncMemoryAndUIFromServerState(serverState, inFlightSentPayload) {
   if (!serverState || typeof serverState !== "object") return;
+  const inFlightSentParams =
+    inFlightSentPayload &&
+    inFlightSentPayload.params &&
+    typeof inFlightSentPayload.params === "object"
+      ? inFlightSentPayload.params
+      : inFlightSentPayload;
+
   const serverParams = {
     ...DEFAULT_PARAMS,
     ...(serverState.params || {}),
   };
 
-  // Preserve any local parameter edits the user made AFTER the rejected request was sent
+  // Preserve any local parameter edits the user made AFTER the in-flight request was sent
   if (inFlightSentParams && typeof inFlightSentParams === "object") {
     for (const [k, curVal] of Object.entries(state.params || {})) {
       if (inFlightSentParams[k] !== curVal) {
@@ -814,18 +821,38 @@ function syncMemoryAndUIFromServerState(serverState, inFlightSentParams) {
     ...(serverState.params || {}),
   };
 
+  const didChangePresetInFlight =
+    inFlightSentPayload &&
+    "activePresetId" in inFlightSentPayload &&
+    state.activePresetId !== inFlightSentPayload.activePresetId;
   if (
-    typeof serverState.activePresetId === "string" ||
-    serverState.activePresetId === null
+    !didChangePresetInFlight &&
+    (typeof serverState.activePresetId === "string" ||
+      serverState.activePresetId === null)
   ) {
     state.activePresetId = serverState.activePresetId;
   }
-  if (typeof serverState.exportScale === "string" && serverState.exportScale) {
+
+  const didChangeScaleInFlight =
+    inFlightSentPayload &&
+    typeof inFlightSentPayload.exportScale === "string" &&
+    state.exportScale !== inFlightSentPayload.exportScale;
+  if (
+    !didChangeScaleInFlight &&
+    typeof serverState.exportScale === "string" &&
+    serverState.exportScale
+  ) {
     state.exportScale = serverState.exportScale;
     const expScaleSel = document.getElementById("exportScaleSelect");
     if (expScaleSel) expScaleSel.value = state.exportScale;
   }
+
+  const didChangeSampleInFlight =
+    inFlightSentPayload &&
+    typeof inFlightSentPayload.currentSampleId === "string" &&
+    state.currentSampleId !== inFlightSentPayload.currentSampleId;
   if (
+    !didChangeSampleInFlight &&
     typeof serverState.currentSampleId === "string" &&
     serverState.currentSampleId &&
     serverState.currentSampleId !== state.currentSampleId &&
@@ -856,7 +883,12 @@ function persistStateNow(keepalive = false) {
     bumpStateRevision();
   }
   const payload = buildPersistedPayload();
-  const sentParamsSnapshot = { ...payload.params };
+  const sentPayloadSnapshot = {
+    currentSampleId: payload.currentSampleId,
+    activePresetId: payload.activePresetId,
+    exportScale: payload.exportScale,
+    params: { ...payload.params },
+  };
   writeLocalMirror(payload);
 
   const sentRev = payload.stateRev;
@@ -893,7 +925,7 @@ function persistStateNow(keepalive = false) {
       }
       if (data && data.staleIgnored && !data.duplicateIgnored && serverState) {
         const hadNewerLocalEditsWhileInFlight = state.stateRev > sentRev;
-        syncMemoryAndUIFromServerState(serverState, sentParamsSnapshot);
+        syncMemoryAndUIFromServerState(serverState, sentPayloadSnapshot);
         state.stateRev = Math.max(state.stateRev, serverRev);
         state.updatedAt = Math.max(state.updatedAt || 0, serverUpdatedAt);
         writeLocalMirror(buildPersistedPayload());
@@ -903,12 +935,9 @@ function persistStateNow(keepalive = false) {
         return res;
       }
       if (serverState && serverState.params) {
-        lastAckedParamsSnapshot = {
-          ...DEFAULT_PARAMS,
-          ...serverState.params,
-        };
+        syncMemoryAndUIFromServerState(serverState, sentPayloadSnapshot);
       } else {
-        lastAckedParamsSnapshot = sentParamsSnapshot;
+        lastAckedParamsSnapshot = sentPayloadSnapshot.params;
       }
       writeLocalMirror(buildPersistedPayload());
       return res;

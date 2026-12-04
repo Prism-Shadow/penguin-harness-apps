@@ -908,6 +908,10 @@ function editParamOnPage(key, val, immediate = true) {
   renderSlidersPanel();
   scheduleFullRender();
   return scheduleSaveWorkbenchState(immediate);
+}
+function editExportScaleOnPage(scaleVal, immediate = true) {
+  state.exportScale = scaleVal;
+  return scheduleSaveWorkbenchState(immediate);
 }`,
         ctx,
       );
@@ -939,6 +943,11 @@ function editParamOnPage(key, val, immediate = true) {
         editParam: (k: string, v: number | string, immediate = true) =>
           vm.runInContext(
             `editParamOnPage(${JSON.stringify(k)}, ${JSON.stringify(v)}, ${String(immediate)})`,
+            ctx,
+          ) as Promise<unknown>,
+        editExportScale: (scaleVal: string, immediate = true) =>
+          vm.runInContext(
+            `editExportScaleOnPage(${JSON.stringify(scaleVal)}, ${String(immediate)})`,
             ctx,
           ) as Promise<unknown>,
         flushSave: () =>
@@ -1038,5 +1047,135 @@ function editParamOnPage(key, val, immediate = true) {
     await pageA.restore();
     expect(pageA.getState().params.exposure).toBe(42);
     expect(pageA.getState().params.contrast).toBe(45);
+
+    // 7. Scenario: Page B changes exposure from -47 to 35 while Page A is still on old state (-47),
+    // then Page A ONLY changes exportScale (empty changedParams: {}). Must preserve exposure=35!
+    await main.handle({
+      method: "POST",
+      path: "/state",
+      query: {},
+      body: {
+        currentSampleId: "sample_1",
+        activePresetId: "pixcake_pro",
+        exportScale: "original",
+        stateRev: 10,
+        updatedAt: 5000,
+        params: { exposure: -47, contrast: 10, skinSmooth: 72 },
+      },
+      headers: {},
+    });
+    const pageScaleA = createClientPageVm(5000);
+    const pageScaleB = createClientPageVm(5000);
+    await pageScaleA.restore();
+    await pageScaleB.restore();
+    expect(pageScaleA.getState().params.exposure).toBe(-47);
+    expect(pageScaleB.getState().params.exposure).toBe(-47);
+
+    // Page B changes exposure from -47 to 35 at t=6000 (stateRev=11)
+    pageScaleB.setClock(6000);
+    await pageScaleB.editParam("exposure", 35, true);
+    expect(pageScaleB.getState().params.exposure).toBe(35);
+
+    // Page A (still sitting on old state exposure=-47, stateRev=10) ONLY changes exportScale to "1600" at t=6500 (stateRev=11, updatedAt=6500, changedParams={})
+    pageScaleA.setClock(6500);
+    await pageScaleA.editExportScale("1600", true);
+    expect(pageScaleA.getState().exportScale).toBe("1600");
+    expect(pageScaleA.getState().params.exposure).toBe(35);
+    expect(pageScaleA.getSliderDomValue("exposure")).toBe(35);
+
+    await pageScaleA.restore();
+    expect(pageScaleA.getState().exportScale).toBe("1600");
+    expect(pageScaleA.getState().params.exposure).toBe(35);
+
+    // Follow-up edit on pageScaleA after exportScale-only save also keeps exposure=35
+    pageScaleA.setClock(6800);
+    await pageScaleA.editParam("contrast", 24, true);
+    await pageScaleA.restore();
+    expect(pageScaleA.getState().exportScale).toBe("1600");
+    expect(pageScaleA.getState().params.exposure).toBe(35);
+    expect(pageScaleA.getState().params.contrast).toBe(24);
+
+    // 8. Scenario: Page B changes exposure from -47 to 35 while Page A is still on old state (-47),
+    // then Page A adjusts ONLY contrast TWICE in a row. Both times must preserve exposure=35!
+    await main.handle({
+      method: "POST",
+      path: "/state",
+      query: {},
+      body: {
+        currentSampleId: "sample_1",
+        activePresetId: "pixcake_pro",
+        exportScale: "original",
+        stateRev: 20,
+        updatedAt: 8000,
+        params: { exposure: -47, contrast: 5, skinSmooth: 72 },
+      },
+      headers: {},
+    });
+    const pageTwiceA = createClientPageVm(8000);
+    const pageTwiceB = createClientPageVm(8000);
+    await pageTwiceA.restore();
+    await pageTwiceB.restore();
+
+    // Page B sets exposure from -47 to 35 at t=9000 (stateRev=21)
+    pageTwiceB.setClock(9000);
+    await pageTwiceB.editParam("exposure", 35, true);
+
+    // Page A (still on old state exposure=-47, stateRev=20) adjusts contrast 1st time to 18 at t=9500 (stateRev=21, updatedAt=9500 > 9000 -> accepted!)
+    pageTwiceA.setClock(9500);
+    await pageTwiceA.editParam("contrast", 18, true);
+    // After 1st save succeeds, Page A must have aligned its in-memory exposure to 35!
+    expect(pageTwiceA.getState().params.exposure).toBe(35);
+    expect(pageTwiceA.getState().params.contrast).toBe(18);
+    expect(pageTwiceA.getSliderDomValue("exposure")).toBe(35);
+
+    // Page A adjusts contrast 2nd time to 32 at t=10000 (stateRev=22)
+    pageTwiceA.setClock(10000);
+    await pageTwiceA.editParam("contrast", 32, true);
+    expect(pageTwiceA.getState().params.exposure).toBe(35);
+    expect(pageTwiceA.getState().params.contrast).toBe(32);
+
+    // Reload Page A and verify both exposure=35 and contrast=32 are preserved
+    await pageTwiceA.restore();
+    expect(pageTwiceA.getState().params.exposure).toBe(35);
+    expect(pageTwiceA.getState().params.contrast).toBe(32);
+    expect(pageTwiceA.getSliderDomValue("exposure")).toBe(35);
+    expect(pageTwiceA.getSliderDomValue("contrast")).toBe(32);
+
+    // 9. Scenario: Page A adjusts contrast a 2nd time WHILE the 1st contrast save is still in flight
+    await main.handle({
+      method: "POST",
+      path: "/state",
+      query: {},
+      body: {
+        currentSampleId: "sample_1",
+        activePresetId: "pixcake_pro",
+        exportScale: "original",
+        stateRev: 30,
+        updatedAt: 12000,
+        params: { exposure: -47, contrast: 5, skinSmooth: 72 },
+      },
+      headers: {},
+    });
+    const pageInFlightA = createClientPageVm(12000);
+    const pageInFlightB = createClientPageVm(12000);
+    await pageInFlightA.restore();
+    await pageInFlightB.restore();
+
+    pageInFlightB.setClock(13000);
+    await pageInFlightB.editParam("exposure", 35, true);
+
+    pageInFlightA.setClock(13500);
+    const firstContrastPromise = pageInFlightA.editParam("contrast", 19, true);
+    // User moves contrast again to 38 while 1st save is in flight
+    pageInFlightA.getState().params.contrast = 38;
+    await firstContrastPromise;
+    expect(pageInFlightA.getState().params.exposure).toBe(35);
+    expect(pageInFlightA.getState().params.contrast).toBe(38);
+
+    pageInFlightA.setClock(14000);
+    await pageInFlightA.editParam("contrast", 38, true);
+    await pageInFlightA.restore();
+    expect(pageInFlightA.getState().params.exposure).toBe(35);
+    expect(pageInFlightA.getState().params.contrast).toBe(38);
   });
 });
