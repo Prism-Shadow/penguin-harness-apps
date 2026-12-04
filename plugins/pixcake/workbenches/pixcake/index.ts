@@ -336,8 +336,7 @@ export default {
                   const body = req.body as Record<string, unknown>;
 
                   let validatedParams:
-                    | Record<string, number | string>
-                    | undefined;
+                    Record<string, number | string> | undefined;
                   if (body.params !== undefined) {
                     const pCheck = sanitizeParams(body.params);
                     if (!pCheck.ok) {

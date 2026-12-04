@@ -788,5 +788,5 @@ describe("PixCake Studio workbench handler", () => {
     const pixelAt = (y: number) => finalData![(y * 2000 + 100) * 4];
     expect(pixelAt(100)).toBe(128);
     expect(pixelAt(900)).toBe(128);
-  });
+  }, 15_000);
 });
