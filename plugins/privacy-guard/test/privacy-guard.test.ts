@@ -12,6 +12,8 @@ import {
   resolveAppById,
   scanAllInstalledApps,
   scanSingleMacApp,
+  setLiveNetworkSampleForTest,
+  setScanAppDirsForTest,
   type LiveConnection,
   type ProcessEntry,
 } from "../workbenches/privacy_guard/scanner.ts";
@@ -31,6 +33,8 @@ type Handle = (req: {
 const tempDirs: string[] = [];
 
 afterEach(async () => {
+  setLiveNetworkSampleForTest(null);
+  setScanAppDirsForTest(null);
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
     await rm(dir, { recursive: true, force: true });
@@ -952,6 +956,14 @@ describe("7. 2026-12-03 Reviewer Regressions: TG-20261203-1, TG-20261203-2, TG-2
   });
 
   it("TG-20261203-2: explicit refresh (GET /scan?refresh=1) re-scans all registered custom paths, updates ratings, handles deleted paths as error, and isolates same-name multi-path bundles", async () => {
+    setScanAppDirsForTest([]);
+    setLiveNetworkSampleForTest({
+      connections: [],
+      processes: [],
+      samplingStatus: "ok",
+      samplingNote: "deterministic test sample",
+      sampledAt: "2026-12-03T12:00:00.000Z",
+    });
     const wb = openWorkbench();
     const dir1 = await mkdtemp(path.join(tmpdir(), "pg-twin1-"));
     const dir2 = await mkdtemp(path.join(tmpdir(), "pg-twin2-"));
