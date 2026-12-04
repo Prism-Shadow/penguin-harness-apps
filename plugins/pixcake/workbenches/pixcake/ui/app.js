@@ -758,13 +758,26 @@ function showDetectionNotice(msg, showUnlockBtn = false) {
 // ==========================================
 let saveStateTimer = null;
 let lastSavePromise = Promise.resolve();
+let lastAckedParamsSnapshot = null;
 
 function buildPersistedPayload() {
+  const currentParams = { ...state.params };
+  const changedParams = {};
+  if (lastAckedParamsSnapshot) {
+    for (const [k, v] of Object.entries(currentParams)) {
+      if (lastAckedParamsSnapshot[k] !== v) {
+        changedParams[k] = v;
+      }
+    }
+  } else {
+    Object.assign(changedParams, currentParams);
+  }
   return {
     currentSampleId: state.currentSampleId,
     activePresetId: state.activePresetId,
     exportScale: state.exportScale,
-    params: { ...state.params },
+    params: currentParams,
+    changedParams,
     stateRev: state.stateRev || 0,
     updatedAt: state.updatedAt || Date.now(),
     syncedRev: state.syncedRev || 0,
@@ -777,6 +790,55 @@ function writeLocalMirror(payload) {
   } catch {
     // ignore storage quota
   }
+}
+
+function syncMemoryAndUIFromServerState(serverState, inFlightSentParams) {
+  if (!serverState || typeof serverState !== "object") return;
+  const serverParams = {
+    ...DEFAULT_PARAMS,
+    ...(serverState.params || {}),
+  };
+
+  // Preserve any local parameter edits the user made AFTER the rejected request was sent
+  if (inFlightSentParams && typeof inFlightSentParams === "object") {
+    for (const [k, curVal] of Object.entries(state.params || {})) {
+      if (inFlightSentParams[k] !== curVal) {
+        serverParams[k] = curVal;
+      }
+    }
+  }
+
+  state.params = serverParams;
+  lastAckedParamsSnapshot = {
+    ...DEFAULT_PARAMS,
+    ...(serverState.params || {}),
+  };
+
+  if (
+    typeof serverState.activePresetId === "string" ||
+    serverState.activePresetId === null
+  ) {
+    state.activePresetId = serverState.activePresetId;
+  }
+  if (typeof serverState.exportScale === "string" && serverState.exportScale) {
+    state.exportScale = serverState.exportScale;
+    const expScaleSel = document.getElementById("exportScaleSelect");
+    if (expScaleSel) expScaleSel.value = state.exportScale;
+  }
+  if (
+    typeof serverState.currentSampleId === "string" &&
+    serverState.currentSampleId &&
+    serverState.currentSampleId !== state.currentSampleId &&
+    serverState.currentSampleId !== "custom"
+  ) {
+    state.currentSampleId = serverState.currentSampleId;
+    void loadSamplePhoto(serverState.currentSampleId, false, true);
+  }
+
+  renderSampleList();
+  renderPresetList();
+  renderSlidersPanel();
+  scheduleFullRender();
 }
 
 function bumpStateRevision() {
@@ -794,6 +856,7 @@ function persistStateNow(keepalive = false) {
     bumpStateRevision();
   }
   const payload = buildPersistedPayload();
+  const sentParamsSnapshot = { ...payload.params };
   writeLocalMirror(payload);
 
   const sentRev = payload.stateRev;
@@ -829,26 +892,23 @@ function persistStateNow(keepalive = false) {
         state.updatedAt = serverUpdatedAt;
       }
       if (data && data.staleIgnored && !data.duplicateIgnored && serverState) {
-        const localNotNewerThanServer =
-          state.stateRev < serverRev ||
-          (state.stateRev === serverRev &&
-            (state.updatedAt || 0) <= serverUpdatedAt);
-        if (localNotNewerThanServer) {
-          writeLocalMirror({
-            currentSampleId:
-              serverState.currentSampleId || state.currentSampleId,
-            activePresetId:
-              serverState.activePresetId !== undefined
-                ? serverState.activePresetId
-                : state.activePresetId,
-            exportScale: serverState.exportScale || state.exportScale,
-            params: { ...DEFAULT_PARAMS, ...(serverState.params || {}) },
-            stateRev: serverRev,
-            updatedAt: serverUpdatedAt,
-            syncedRev: state.syncedRev,
-          });
-          return res;
+        const hadNewerLocalEditsWhileInFlight = state.stateRev > sentRev;
+        syncMemoryAndUIFromServerState(serverState, sentParamsSnapshot);
+        state.stateRev = Math.max(state.stateRev, serverRev);
+        state.updatedAt = Math.max(state.updatedAt || 0, serverUpdatedAt);
+        writeLocalMirror(buildPersistedPayload());
+        if (hadNewerLocalEditsWhileInFlight) {
+          scheduleSaveWorkbenchState();
         }
+        return res;
+      }
+      if (serverState && serverState.params) {
+        lastAckedParamsSnapshot = {
+          ...DEFAULT_PARAMS,
+          ...serverState.params,
+        };
+      } else {
+        lastAckedParamsSnapshot = sentParamsSnapshot;
       }
       writeLocalMirror(buildPersistedPayload());
       return res;
@@ -2915,6 +2975,7 @@ function applyPresetById(presetId, silent = false, skipSave = false) {
     });
   }
   state.params = nextParams;
+  lastAckedParamsSnapshot = null;
   state.activePresetId = presetId;
   renderPresetList();
   renderSlidersPanel();
@@ -3660,6 +3721,7 @@ function initGlobalControls() {
 
   document.getElementById("btnResetAll").addEventListener("click", () => {
     state.params = { ...DEFAULT_PARAMS };
+    lastAckedParamsSnapshot = null;
     state.manualActions = [];
     state.activePresetId = null;
     updateUndoButton();
@@ -3896,6 +3958,10 @@ async function restoreInitialWorkbenchSession() {
 
   if (hasSavedParams) {
     state.params = { ...DEFAULT_PARAMS, ...chosen.params };
+    lastAckedParamsSnapshot = {
+      ...DEFAULT_PARAMS,
+      ...((serverState && serverState.params) || chosen.params),
+    };
     state.activePresetId =
       chosen.activePresetId !== undefined ? chosen.activePresetId : null;
     state.preserveParamsOnUpload = true;
@@ -3949,7 +4015,20 @@ window.pixcakeApp = {
   getState: () => state,
   loadSamplePhoto,
   loadCustomUploadedImage,
-  applyPresetById,
+  applyPresetById(presetId, silent, skipSave) {
+    return applyPresetById(presetId, silent, skipSave);
+  },
+  setParamValue(key, value, immediateSave = false) {
+    if (!(key in DEFAULT_PARAMS)) return;
+    state.params[key] = value;
+    state.activePresetId = null;
+    state.preserveParamsOnUpload = true;
+    renderPresetList();
+    renderSlidersPanel();
+    scheduleFullRender();
+    return scheduleSaveWorkbenchState(Boolean(immediateSave));
+  },
+  restoreInitialWorkbenchSession,
   captureImmutableExportSnapshot,
   renderExportCanvasAtResolution,
   performFullExport,

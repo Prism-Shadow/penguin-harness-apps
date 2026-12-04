@@ -348,6 +348,19 @@ export default {
                     validatedParams = pCheck.value;
                   }
 
+                  let validatedChangedParams:
+                    Record<string, number | string> | undefined;
+                  if (body.changedParams !== undefined) {
+                    const cCheck = sanitizeParams(body.changedParams);
+                    if (!cCheck.ok) {
+                      return {
+                        status: 400,
+                        body: { ok: false, error: cCheck.error },
+                      };
+                    }
+                    validatedChangedParams = cCheck.value;
+                  }
+
                   if (
                     body.exportScale !== undefined &&
                     (typeof body.exportScale !== "string" ||
@@ -417,8 +430,23 @@ export default {
                     if (typeof body.exportScale === "string") {
                       draft.exportScale = body.exportScale as ExportScaleOption;
                     }
-                    if (validatedParams !== undefined) {
+                    if (
+                      validatedChangedParams !== undefined &&
+                      Object.keys(validatedChangedParams).length > 0 &&
+                      Object.keys(draft.params).length > 0 &&
+                      body.activePresetId === null
+                    ) {
+                      draft.params = {
+                        ...draft.params,
+                        ...validatedChangedParams,
+                      };
+                    } else if (validatedParams !== undefined) {
                       draft.params = validatedParams;
+                    } else if (validatedChangedParams !== undefined) {
+                      draft.params = {
+                        ...draft.params,
+                        ...validatedChangedParams,
+                      };
                     }
                     draft.stateRev =
                       reqRev !== null ? reqRev : draft.stateRev + 1;

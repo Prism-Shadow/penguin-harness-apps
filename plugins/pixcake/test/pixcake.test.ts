@@ -789,4 +789,254 @@ describe("PixCake Studio workbench handler", () => {
     expect(pixelAt(100)).toBe(128);
     expect(pixelAt(900)).toBe(128);
   }, 15_000);
+
+  it("synchronizes Page A in-memory state and UI after a stale-save conflict so subsequent contrast edits preserve Page B's exposure=35 across reload", async () => {
+    const main = createMain();
+    const appJsPath = path.resolve(
+      import.meta.dirname,
+      "../workbenches/pixcake/ui/app.js",
+    );
+    const pix = Buffer.from(await readFile(appJsPath)).toString("utf8");
+    const defaultCode = pix.slice(
+      pix.indexOf("const DEFAULT_PARAMS ="),
+      pix.indexOf("\n};", pix.indexOf("const DEFAULT_PARAMS =")) + 3,
+    );
+    const persistBlock = pix.slice(
+      pix.indexOf("let saveStateTimer = null;"),
+      pix.indexOf(
+        "// ==========================================\n// Multi-Tone Skin",
+      ),
+    );
+    const restoreBlock = pix.slice(
+      pix.indexOf("async function restoreInitialWorkbenchSession()"),
+      pix.indexOf("function flushPendingStateOnUnload()"),
+    );
+
+    function createClientPageVm(initialClockMs: number) {
+      let nowMs = initialClockMs;
+      const storage = new Map<string, string>();
+      const sliderDomValues = new Map<string, number | string>();
+      let renderSlidersCount = 0;
+
+      const ctx: Record<string, unknown> = {
+        state: {
+          currentSampleId: "sample_1",
+          activePresetId: "pixcake_pro",
+          exportScale: "original",
+          params: {},
+          stateRev: 0,
+          updatedAt: 0,
+          syncedRev: 0,
+          preserveParamsOnUpload: false,
+          customPresets: [],
+        },
+        localStorage: {
+          getItem: (k: string) => storage.get(k) ?? null,
+          setItem: (k: string, v: string) => storage.set(k, v),
+        },
+        Date: {
+          now: () => nowMs,
+        },
+        setClock: (ms: number) => {
+          nowMs = ms;
+        },
+        getSliderDomValue: (k: string) => sliderDomValues.get(k),
+        getRenderSlidersCount: () => renderSlidersCount,
+        document: {
+          getElementById: () => ({ value: "original" }),
+        },
+        showToast: () => {},
+        showDetectionNotice: () => {},
+        renderSampleList: () => {},
+        renderPresetList: () => {},
+        renderSlidersPanel: () => {
+          renderSlidersCount++;
+          const st = ctx.state as { params: Record<string, number | string> };
+          for (const [k, v] of Object.entries(st.params)) {
+            sliderDomValues.set(k, v);
+          }
+        },
+        scheduleFullRender: () => {},
+        loadSamplePhoto: async (sampleId: string) => {
+          const st = ctx.state as { currentSampleId: string };
+          st.currentSampleId = sampleId;
+          return true;
+        },
+        fetch: async (
+          url: string,
+          init?: { method?: string; body?: string },
+        ) => {
+          const method = init?.method ?? "GET";
+          const parsedBody = init?.body ? JSON.parse(init.body) : undefined;
+          const resp = await main.handle({
+            method,
+            path: url.replace("../api", ""),
+            query: {},
+            body: parsedBody,
+            headers: {},
+          });
+          const status = resp.status ?? 200;
+          return {
+            ok: status >= 200 && status < 300,
+            status,
+            json: async () => structuredClone(resp.body),
+          };
+        },
+        setTimeout,
+        clearTimeout,
+        Promise,
+        Object,
+        Array,
+        Math,
+        Number,
+        String,
+        Boolean,
+        JSON,
+      };
+
+      vm.createContext(ctx);
+      vm.runInContext(
+        `${defaultCode}
+state.params = { ...DEFAULT_PARAMS };
+${persistBlock}
+${restoreBlock}
+function editParamOnPage(key, val, immediate = true) {
+  state.params[key] = val;
+  state.activePresetId = null;
+  state.preserveParamsOnUpload = true;
+  renderPresetList();
+  renderSlidersPanel();
+  scheduleFullRender();
+  return scheduleSaveWorkbenchState(immediate);
+}`,
+        ctx,
+      );
+
+      return {
+        ctx,
+        getState: () =>
+          ctx.state as {
+            currentSampleId: string;
+            activePresetId: string | null;
+            exportScale: string;
+            params: Record<string, number | string>;
+            stateRev: number;
+            updatedAt: number;
+            syncedRev: number;
+          },
+        setClock: (ms: number) => (ctx.setClock as (m: number) => void)(ms),
+        getSliderDomValue: (k: string) =>
+          (
+            ctx.getSliderDomValue as (
+              key: string,
+            ) => number | string | undefined
+          )(k),
+        restore: () =>
+          vm.runInContext(
+            "restoreInitialWorkbenchSession()",
+            ctx,
+          ) as Promise<void>,
+        editParam: (k: string, v: number | string, immediate = true) =>
+          vm.runInContext(
+            `editParamOnPage(${JSON.stringify(k)}, ${JSON.stringify(v)}, ${String(immediate)})`,
+            ctx,
+          ) as Promise<unknown>,
+        flushSave: () =>
+          vm.runInContext("persistStateNow(false)", ctx) as Promise<unknown>,
+      };
+    }
+
+    // 1. Seed base stateRev: 1 on server and restore both Page A and Page B from it
+    await main.handle({
+      method: "POST",
+      path: "/state",
+      query: {},
+      body: {
+        currentSampleId: "sample_1",
+        activePresetId: "pixcake_pro",
+        exportScale: "original",
+        stateRev: 1,
+        updatedAt: 1000,
+        params: { exposure: 8, contrast: 10, skinSmooth: 72 },
+      },
+      headers: {},
+    });
+
+    const pageA = createClientPageVm(1500);
+    const pageB = createClientPageVm(2000);
+    await pageA.restore();
+    await pageB.restore();
+
+    expect(pageA.getState().stateRev).toBe(1);
+    expect(pageB.getState().stateRev).toBe(1);
+
+    // 2. Page B edits exposure to 35 at t=2000 (stateRev=2) and saves FIRST
+    pageB.setClock(2000);
+    await pageB.editParam("exposure", 35, true);
+    expect(pageB.getState().stateRev).toBe(2);
+    expect(pageB.getState().params.exposure).toBe(35);
+
+    // 3. Page A had edited exposure to -40 at t=1500 (stateRev=2) and its save arrives LATE -> rejected with staleIgnored: true
+    pageA.setClock(1500);
+    await pageA.editParam("exposure", -40, true);
+
+    // Verify Page A immediately synchronized its in-memory params, UI slider, and revision to Server's accepted state (exposure: 35, stateRev: 2)
+    expect(pageA.getState().params.exposure).toBe(35);
+    expect(pageA.getSliderDomValue("exposure")).toBe(35);
+    expect(pageA.getState().stateRev).toBe(2);
+    expect(pageA.getState().updatedAt).toBe(2000);
+
+    // 4. Now on Page A, the user ONLY adjusts contrast to 28 at t=2500 and saves
+    pageA.setClock(2500);
+    await pageA.editParam("contrast", 28, true);
+
+    expect(pageA.getState().stateRev).toBe(3);
+    expect(pageA.getState().params.exposure).toBe(35);
+    expect(pageA.getState().params.contrast).toBe(28);
+
+    // 5. Simulate page reload on Page A (and a fresh Page C) and verify both exposure=35 and contrast=28 are preserved
+    await pageA.restore();
+    expect(pageA.getState().params.exposure).toBe(35);
+    expect(pageA.getState().params.contrast).toBe(28);
+    expect(pageA.getSliderDomValue("exposure")).toBe(35);
+    expect(pageA.getSliderDomValue("contrast")).toBe(28);
+
+    const pageC = createClientPageVm(3000);
+    await pageC.restore();
+    expect(pageC.getState().stateRev).toBe(3);
+    expect(pageC.getState().params.exposure).toBe(35);
+    expect(pageC.getState().params.contrast).toBe(28);
+
+    // 6. Also verify in-flight local edits during conflict:
+    // Refresh Page B so both Page A and Page B start at stateRev=3 (exposure=35, contrast=28).
+    await pageB.restore();
+    expect(pageB.getState().stateRev).toBe(3);
+
+    // Page B edits exposure to 42 at t=3500 (stateRev=4) first.
+    pageB.setClock(3500);
+    await pageB.editParam("exposure", 42, true);
+    expect(pageB.getState().stateRev).toBe(4);
+
+    // Page A (still at base stateRev=3) starts a stale exposure=-30 request at t=3100 (stateRev=4, updatedAt=3100 < 3500),
+    // and BEFORE the response returns, the user on Page A also adjusts contrast to 45.
+    pageA.setClock(3100);
+    pageA.getState().stateRev = 4;
+    pageA.getState().updatedAt = 3100;
+    pageA.getState().params.exposure = -30;
+    const stalePromise = pageA.flushSave();
+    // Simulate user adjusting contrast on Page A while the stale request is in flight:
+    pageA.getState().params.contrast = 45;
+    await stalePromise;
+
+    // After conflict reconciliation, Page A must adopt server's exposure=42 while keeping the new in-flight contrast=45!
+    expect(pageA.getState().params.exposure).toBe(42);
+    expect(pageA.getState().params.contrast).toBe(45);
+    pageA.setClock(3600);
+    pageA.getState().stateRev = 5;
+    pageA.getState().updatedAt = 3600;
+    await pageA.flushSave();
+    await pageA.restore();
+    expect(pageA.getState().params.exposure).toBe(42);
+    expect(pageA.getState().params.contrast).toBe(45);
+  });
 });
