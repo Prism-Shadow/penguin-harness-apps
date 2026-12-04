@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import path from "node:path";
 import type {
   WorkbenchPackage,
   WorkbenchResponse,
@@ -12,6 +13,7 @@ import {
   scanAllInstalledApps,
   scanSingleMacApp,
   type AppScanReport,
+  type LiveNetworkSample,
 } from "./scanner.js";
 
 interface AiAuditJob {
@@ -44,6 +46,21 @@ function readPersistedState(raw: unknown): PersistedWorkbenchState {
       ? (obj.auditJobs as AiAuditJob[])
       : [],
   };
+}
+
+export async function scanCustomAppWithSample(
+  appPath: string,
+  netSample: LiveNetworkSample,
+  prev?: AppScanReport,
+): Promise<AppScanReport> {
+  return scanSingleMacApp(appPath, netSample.connections, {
+    processes: netSample.processes,
+    networkSamplingStatus: netSample.samplingStatus,
+    networkSamplingNote: netSample.samplingNote,
+    sampledAt: netSample.sampledAt,
+    previousId: prev?.id,
+    previousBundleId: prev?.bundleId,
+  });
 }
 
 export default {
@@ -96,30 +113,58 @@ export default {
           ).length;
           scan.summary.runningCount = real.filter((r) => r.isRunning).length;
           scan.summary.scannedAt = new Date().toISOString();
+
+          if (scan.netSample) {
+            const attrAll = attributeConnectionsToApps(
+              real.map((r) => ({
+                id: r.id,
+                appPath: r.appPath,
+                bundleId: r.bundleId,
+                name: r.name,
+                executableName: r.executableName || r.name,
+              })),
+              scan.netSample.connections,
+              scan.netSample.processes,
+            );
+            scan.liveConnections = attrAll.connections
+              .filter((c) => c.remoteAddr !== "本地监听")
+              .sort(
+                (a, b) => (b.processBytesOut ?? -1) - (a.processBytesOut ?? -1),
+              )
+              .slice(0, 60);
+            scan.unattributedConnections = attrAll.unattributedConnections
+              .filter((c) => c.remoteAddr !== "本地监听")
+              .sort(
+                (a, b) => (b.processBytesOut ?? -1) - (a.processBytesOut ?? -1),
+              )
+              .slice(0, 60);
+          }
         }
 
         async function runFullScan(): Promise<NonNullable<typeof cachedScan>> {
           const base = await scanAllInstalledApps(true);
           const snapshotState = readPersistedState(host.getState());
+          const customPaths = Array.from(
+            new Set([
+              ...snapshotState.customAppPaths,
+              ...customReportsByPath.keys(),
+            ]),
+          );
 
-          // Always re-scan all registered customAppPaths on full scan / refresh
-          for (const customPath of snapshotState.customAppPaths) {
+          // Always re-scan all registered customAppPaths on full scan / refresh using the same network sample
+          for (const customPath of customPaths) {
             try {
               const prev = customReportsByPath.get(customPath);
-              const customReport = await scanSingleMacApp(
+              const customReport = await scanCustomAppWithSample(
                 customPath,
-                base.liveConnections,
-                {
-                  networkSamplingStatus: base.networkSampling.status,
-                  networkSamplingNote: base.networkSampling.note,
-                  sampledAt: base.networkSampling.sampledAt,
-                  previousId: prev?.id,
-                  previousBundleId: prev?.bundleId,
-                },
+                base.netSample,
+                prev,
               );
               customReportsByPath.set(customPath, customReport);
               const existingIdx = base.apps.findIndex(
-                (a) => !a.isReferenceCase && a.appPath === customPath,
+                (a) =>
+                  !a.isReferenceCase &&
+                  path.resolve(a.appPath) === path.resolve(customPath),
               );
               if (existingIdx >= 0) {
                 base.apps[existingIdx] = customReport;
@@ -240,12 +285,12 @@ export default {
                       appPath: r.appPath,
                       bundleId: r.bundleId,
                       name: r.name,
-                      executableName: r.name,
+                      executableName: r.executableName || r.name,
                     })),
                     netSample.connections,
                     netSample.processes,
                   );
-                  const external = netSample.connections
+                  const external = attr.connections
                     .filter((c) => c.remoteAddr !== "本地监听")
                     .sort(
                       (a, b) =>
@@ -295,17 +340,10 @@ export default {
                   }
                   const prev = customReportsByPath.get(rawPath);
                   const netSample = await collectLiveNetworkAndTraffic();
-                  const report = await scanSingleMacApp(
+                  const report = await scanCustomAppWithSample(
                     rawPath,
-                    netSample.connections,
-                    {
-                      processes: netSample.processes,
-                      networkSamplingStatus: netSample.samplingStatus,
-                      networkSamplingNote: netSample.samplingNote,
-                      sampledAt: netSample.sampledAt,
-                      previousId: prev?.id,
-                      previousBundleId: prev?.bundleId,
-                    },
+                    netSample,
+                    prev,
                   );
                   await withStateLock((state) => {
                     if (!state.customAppPaths.includes(rawPath)) {
@@ -314,8 +352,17 @@ export default {
                   });
                   customReportsByPath.set(rawPath, report);
                   if (cachedScan) {
+                    cachedScan.netSample = netSample;
+                    cachedScan.processes = netSample.processes;
+                    cachedScan.networkSampling = {
+                      status: netSample.samplingStatus,
+                      note: netSample.samplingNote,
+                      sampledAt: netSample.sampledAt,
+                    };
                     const existingIdx = cachedScan.apps.findIndex(
-                      (a) => !a.isReferenceCase && a.appPath === rawPath,
+                      (a) =>
+                        !a.isReferenceCase &&
+                        path.resolve(a.appPath) === path.resolve(rawPath),
                     );
                     if (existingIdx >= 0) {
                       cachedScan.apps[existingIdx] = report;

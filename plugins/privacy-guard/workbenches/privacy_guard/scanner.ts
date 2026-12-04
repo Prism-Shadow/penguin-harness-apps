@@ -133,6 +133,7 @@ export interface AppScanReport {
   id: string;
   legacyId?: string;
   name: string;
+  executableName?: string;
   bundleId: string;
   version: string;
   appPath: string;
@@ -934,13 +935,48 @@ export async function collectRunningProcesses(): Promise<{
   }
 }
 
-export async function collectLiveNetworkAndTraffic(): Promise<{
+export interface LiveNetworkSample {
   connections: LiveConnection[];
   processes: ProcessEntry[];
   samplingStatus: "ok" | "partial" | "failed";
   samplingNote: string;
   sampledAt: string;
-}> {
+}
+
+let liveNetworkSampleOverride:
+  | LiveNetworkSample
+  | (() => LiveNetworkSample | Promise<LiveNetworkSample>)
+  | null = null;
+
+let scanAppDirsOverride: string[] | null = null;
+
+export function setLiveNetworkSampleForTest(
+  override:
+    | LiveNetworkSample
+    | (() => LiveNetworkSample | Promise<LiveNetworkSample>)
+    | null,
+): void {
+  liveNetworkSampleOverride = override;
+}
+
+export function setScanAppDirsForTest(dirs: string[] | null): void {
+  scanAppDirsOverride = dirs;
+}
+
+export async function collectLiveNetworkAndTraffic(): Promise<LiveNetworkSample> {
+  if (liveNetworkSampleOverride) {
+    const sample =
+      typeof liveNetworkSampleOverride === "function"
+        ? await liveNetworkSampleOverride()
+        : liveNetworkSampleOverride;
+    return {
+      connections: sample.connections.map((c) => ({ ...c })),
+      processes: sample.processes.map((p) => ({ ...p })),
+      samplingStatus: sample.samplingStatus,
+      samplingNote: sample.samplingNote,
+      sampledAt: sample.sampledAt,
+    };
+  }
   const sampledAt = new Date().toISOString();
   const [procRes, nettopRes, lsofRes] = await Promise.all([
     collectRunningProcesses(),
@@ -1096,6 +1132,7 @@ export function attributeConnectionsToApps(
   byAppId: Map<string, LiveConnection[]>;
   runningPidsByAppId: Map<string, number[]>;
   unattributedConnections: LiveConnection[];
+  connections: LiveConnection[];
 } {
   const byAppId = new Map<string, LiveConnection[]>();
   const runningPidsByAppId = new Map<string, number[]>();
@@ -1149,7 +1186,7 @@ export function attributeConnectionsToApps(
     let curPpid = p.ppid;
     let depth = 0;
     const visited = new Set<number>([p.pid]);
-    while (curPpid > 1 && depth < 6 && !visited.has(curPpid)) {
+    while (curPpid > 1 && depth < 12 && !visited.has(curPpid)) {
       visited.add(curPpid);
       const parentMatch = pidToApp.get(curPpid);
       if (parentMatch) {
@@ -1179,6 +1216,7 @@ export function attributeConnectionsToApps(
   }
 
   const unattributedConnections: LiveConnection[] = [];
+  const enrichedConnections: LiveConnection[] = [];
 
   for (const conn of connections) {
     const pidMatch = pidToApp.get(conn.pid);
@@ -1189,6 +1227,7 @@ export function attributeConnectionsToApps(
         attributedAppId: pidMatch.appId,
       };
       byAppId.get(pidMatch.appId)?.push(enriched);
+      enrichedConnections.push(enriched);
       continue;
     }
 
@@ -1200,17 +1239,20 @@ export function attributeConnectionsToApps(
         attributedAppId: connPathAppId,
       };
       byAppId.get(connPathAppId)?.push(enriched);
+      enrichedConnections.push(enriched);
       const pids = runningPidsByAppId.get(connPathAppId)!;
       if (!pids.includes(conn.pid)) pids.push(conn.pid);
       continue;
     }
 
     if (procByPid.has(conn.pid)) {
-      unattributedConnections.push({
+      const unattr: LiveConnection = {
         ...conn,
         attributionMethod: "unattributed",
         attributedAppId: null,
-      });
+      };
+      unattributedConnections.push(unattr);
+      enrichedConnections.push(unattr);
       continue;
     }
 
@@ -1240,20 +1282,28 @@ export function attributeConnectionsToApps(
           attributedAppId: target.id,
         };
         byAppId.get(target.id)?.push(enriched);
+        enrichedConnections.push(enriched);
         const pids = runningPidsByAppId.get(target.id)!;
         if (!pids.includes(conn.pid)) pids.push(conn.pid);
         continue;
       }
     }
 
-    unattributedConnections.push({
+    const unattr: LiveConnection = {
       ...conn,
       attributionMethod: "unattributed",
       attributedAppId: null,
-    });
+    };
+    unattributedConnections.push(unattr);
+    enrichedConnections.push(unattr);
   }
 
-  return { byAppId, runningPidsByAppId, unattributedConnections };
+  return {
+    byAppId,
+    runningPidsByAppId,
+    unattributedConnections,
+    connections: enrichedConnections,
+  };
 }
 
 async function readPlistJson(plistPath: string): Promise<{
@@ -2142,6 +2192,7 @@ export async function scanSingleMacApp(
       id,
       legacyId,
       name: baseName,
+      executableName,
       bundleId,
       version,
       appPath,
@@ -3046,6 +3097,7 @@ export async function scanSingleMacApp(
     id,
     legacyId,
     name: baseName,
+    executableName,
     bundleId,
     version,
     appPath,
@@ -3560,6 +3612,7 @@ export function getReferenceCaseReports(): AppScanReport[] {
 export interface ScanAllOptions {
   appDirs?: string[];
   budget?: ScanBudgetOptions;
+  netSample?: LiveNetworkSample;
 }
 
 export async function scanAllInstalledApps(
@@ -3570,6 +3623,8 @@ export async function scanAllInstalledApps(
   referenceCases: AppScanReport[];
   liveConnections: LiveConnection[];
   unattributedConnections: LiveConnection[];
+  processes: ProcessEntry[];
+  netSample: LiveNetworkSample;
   networkSampling: {
     status: "ok" | "partial" | "failed";
     note: string;
@@ -3587,11 +3642,12 @@ export async function scanAllInstalledApps(
     scannedAt: string;
   };
 }> {
-  const netSample = await collectLiveNetworkAndTraffic();
-  const appDirs = options.appDirs ?? [
-    "/Applications",
-    path.join(os.homedir(), "Applications"),
-  ];
+  const netSample = options.netSample ?? (await collectLiveNetworkAndTraffic());
+  const appDirs = options.appDirs ??
+    scanAppDirsOverride ?? [
+      "/Applications",
+      path.join(os.homedir(), "Applications"),
+    ];
   const appPaths: string[] = [];
 
   for (const dir of appDirs) {
@@ -3633,7 +3689,7 @@ export async function scanAllInstalledApps(
       appPath: r.appPath,
       bundleId: r.bundleId,
       name: r.name,
-      executableName: r.name,
+      executableName: r.executableName || r.name,
     })),
     netSample.connections,
     netSample.processes,
@@ -3671,7 +3727,7 @@ export async function scanAllInstalledApps(
     ? [...reports, ...referenceCases]
     : [...reports];
 
-  const externalConnections = netSample.connections
+  const externalConnections = attrAll.connections
     .filter((c) => c.remoteAddr !== "本地监听")
     .sort((a, b) => (b.processBytesOut ?? -1) - (a.processBytesOut ?? -1))
     .slice(0, 60);
@@ -3702,6 +3758,8 @@ export async function scanAllInstalledApps(
     referenceCases,
     liveConnections: externalConnections,
     unattributedConnections: externalUnattributed,
+    processes: netSample.processes,
+    netSample,
     networkSampling: {
       status: netSample.samplingStatus,
       note: netSample.samplingNote,
