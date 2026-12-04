@@ -1940,12 +1940,12 @@
 
     <header class="hero">
       <div class="eyebrow">
-        <span class="star">✦</span>Christmas Eve is coming<span
-          class="rule"
-        ></span>
+        <span class="star">✦</span
+        ><span id="heroEyebrow">Christmas Eve is coming</span
+        ><span class="rule"></span>
       </div>
-      <h1 class="title">Merry Christmas</h1>
-      <p class="sub">圣诞夜 · <em>点亮冬日心愿</em></p>
+      <h1 class="title" id="heroTitle">Merry Christmas</h1>
+      <p class="sub" id="heroSub">圣诞夜 · <em>点亮冬日心愿</em></p>
       <div class="cd-label" id="cdLabel">
         距离 <b id="cdYear">2026</b> 圣诞夜 · 还有
       </div>
@@ -2231,8 +2231,58 @@
           </div>
         </div>
         <div class="field">
+          <div class="k">定制贺词<small>修改画面上的标题与冬日心愿</small></div>
+          <div
+            style="
+              display: flex;
+              gap: 6px;
+              flex-wrap: wrap;
+              justify-content: flex-end;
+              align-items: center;
+            "
+          >
+            <input
+              id="inHeroTitle"
+              type="text"
+              maxlength="48"
+              placeholder="Merry Christmas"
+              aria-label="主标题"
+              style="
+                width: 140px;
+                padding: 7px 10px;
+                border-radius: 10px;
+                border: 1px solid rgba(var(--pk-line), 0.25);
+                background: rgba(255, 255, 255, 0.05);
+                color: #fff;
+                font-size: 13px;
+              "
+            />
+            <input
+              id="inHeroSub"
+              type="text"
+              maxlength="64"
+              placeholder="圣诞夜 · 点亮冬日心愿"
+              aria-label="副标题贺词"
+              style="
+                width: 168px;
+                padding: 7px 10px;
+                border-radius: 10px;
+                border: 1px solid rgba(var(--pk-line), 0.25);
+                background: rgba(255, 255, 255, 0.05);
+                color: #fff;
+                font-size: 13px;
+              "
+            />
+            <button class="act" id="btnApplyGreeting" type="button">
+              写上贺词
+            </button>
+          </div>
+        </div>
+        <div class="field">
           <div class="k">
-            手势与开场<small>摄像头手势玩法 · 重播开场的运镜</small>
+            手势、音乐与贺卡<small
+              >手势玩法 · 换本地音乐 · 保存贺卡快照 · 重播开场</small
+            >
           </div>
           <div
             style="
@@ -2242,8 +2292,12 @@
               justify-content: flex-end;
             "
           >
-            <button class="act" id="camToggle">手势设置</button>
-            <button class="act" id="btnReplay">重播开场</button>
+            <button class="act" id="camToggle" type="button">手势设置</button>
+            <button class="act" id="btnCustomBgm" type="button">
+              换本地音乐
+            </button>
+            <button class="act" id="btnExport" type="button">保存贺卡</button>
+            <button class="act" id="btnReplay" type="button">重播开场</button>
           </div>
         </div>
         <div class="foot">
@@ -2294,6 +2348,7 @@
 
     <div id="toast" role="status" aria-live="polite"></div>
     <input id="picker" type="file" accept="image/*" multiple hidden />
+    <input id="bgmPicker" type="file" accept="audio/*" hidden />
     <audio id="bgm" loop preload="auto"></audio>
 
     <script>
@@ -2440,6 +2495,28 @@
             } catch (e) {}
           },
         };
+        const DEFAULT_GREETING = {
+          eyebrow: "Christmas Eve is coming",
+          title: "Merry Christmas",
+          sub: "圣诞夜 · 点亮冬日心愿",
+          to: "亲爱的你",
+          l1: "圣诞快乐",
+          l2: "愿所有的美好都如约而至",
+          sign: "小喵",
+        };
+        const savedMeta = store.get("stateMeta", { stateRev: 0, updatedAt: 0 });
+        let stateRev =
+          typeof savedMeta.stateRev === "number" &&
+          isFinite(savedMeta.stateRev) &&
+          savedMeta.stateRev >= 0
+            ? Math.floor(savedMeta.stateRev)
+            : 0;
+        let stateUpdatedAt =
+          typeof savedMeta.updatedAt === "number" &&
+          isFinite(savedMeta.updatedAt) &&
+          savedMeta.updatedAt >= 0
+            ? Math.floor(savedMeta.updatedAt)
+            : 0;
         const settings = Object.assign(
           {
             dust: 1,
@@ -2449,8 +2526,15 @@
             fw: 1,
             music: true,
             gestSens: 1,
+            mode: "tree",
+            zoom: 1,
           },
           store.get("settings", {}),
+        );
+        const greeting = Object.assign(
+          {},
+          DEFAULT_GREETING,
+          store.get("greeting", {}),
         );
         if (typeof settings.hue !== "number" || !isFinite(settings.hue))
           settings.hue = 340;
@@ -2461,8 +2545,59 @@
         if (![0.6, 1, 1.5].includes(settings.dust)) settings.dust = 1;
         if (![6, 12, 20].includes(settings.gifts)) settings.gifts = 12;
         if (![0.7, 1, 1.5].includes(settings.gestSens)) settings.gestSens = 1;
+        if (!["tree", "river", "hearth"].includes(settings.mode))
+          settings.mode = "tree";
+        if (typeof settings.zoom !== "number" || !isFinite(settings.zoom))
+          settings.zoom = 1;
+        settings.zoom = clamp(settings.zoom, 0.94, 1.22);
+        settings.music = Boolean(settings.music);
         let pal = makePalette(settings.hue);
-        const saveSettings = () => store.set("settings", settings);
+        let syncQueue = Promise.resolve();
+        function bumpStateVersion() {
+          stateRev += 1;
+          stateUpdatedAt = Math.max(stateUpdatedAt + 1, Date.now());
+          store.set("stateMeta", {
+            stateRev,
+            updatedAt: stateUpdatedAt,
+          });
+        }
+        function pushStateToBackend() {
+          if (typeof fetch !== "function") return;
+          const payload = {
+            stateRev,
+            updatedAt: stateUpdatedAt,
+            mode: settings.mode,
+            zoom: settings.zoom,
+            settings: {
+              dust: settings.dust,
+              snow: settings.snow,
+              gifts: settings.gifts,
+              hue: settings.hue,
+              fw: settings.fw,
+              music: settings.music,
+              gestSens: settings.gestSens,
+            },
+            greeting: Object.assign({}, greeting),
+            photos: Array.isArray(photos) ? photos.slice(0, 12) : [],
+          };
+          syncQueue = syncQueue
+            .then(() =>
+              fetch("../api/state", {
+                method: "PUT",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(payload),
+              }),
+            )
+            .catch(() => {});
+        }
+        const saveSettings = (skipRemote) => {
+          store.set("settings", settings);
+          store.set("greeting", greeting);
+          if (!skipRemote) {
+            bumpStateVersion();
+            pushStateToBackend();
+          }
+        };
 
         /* =========================================================
    相机与投影
@@ -3047,6 +3182,15 @@
             { x: -0.62, y: 4.55, z: 0.28, r: -0.12 },
             { x: 0.82, y: 3.45, z: 0.42, r: 0.1 },
             { x: -1.12, y: 2.6, z: 0.48, r: -0.05 },
+            { x: 0.48, y: 5.05, z: 0.24, r: 0.08 },
+            { x: -0.88, y: 3.85, z: 0.36, r: -0.09 },
+            { x: 1.08, y: 2.85, z: 0.45, r: 0.11 },
+            { x: -0.54, y: 2.05, z: 0.68, r: -0.07 },
+            { x: 0.72, y: 1.75, z: 0.74, r: 0.06 },
+            { x: -1.32, y: 1.45, z: 0.52, r: -0.1 },
+            { x: 1.28, y: 1.28, z: 0.56, r: 0.09 },
+            { x: -0.25, y: 3.15, z: 0.62, r: -0.04 },
+            { x: 0.18, y: 1.12, z: 0.88, r: 0.05 },
           ];
           scene.cards = spots.map((s, i) => ({
             x: s.x,
@@ -3720,10 +3864,17 @@
         };
         /* 光的呼吸：挥手时一道亮光从树根漫到树尖，而不是把星光炸开 */
         const wave = { on: false, t: 0 };
-        let mode = "tree";
-        const modeMix = { tree: 1, river: 0, hearth: 0 };
+        let mode = ["tree", "river", "hearth"].includes(settings.mode)
+          ? settings.mode
+          : "tree";
+        const modeMix = {
+          tree: mode === "tree" ? 1 : 0,
+          river: mode === "river" ? 1 : 0,
+          hearth: mode === "hearth" ? 1 : 0,
+        };
         let wheelZoom = 1,
-          zoomTarget = 1;
+          zoomTarget = clamp(settings.zoom || 1, 0.94, 1.22);
+        cam.zoom = zoomTarget;
 
         /* 拖动 = 转树：dragAz 跟手，spinVel 是松手后的一点惯性，都会缓缓回到正面 */
         let dragAz = 0,
@@ -3784,6 +3935,12 @@
           dragging = false;
           suppressClick = dragMoved > 6; // 拖过就不算点击，别再顺手放烟花
         });
+        window.addEventListener("pointercancel", () => {
+          dragging = false;
+        });
+        window.addEventListener("blur", () => {
+          dragging = false;
+        });
         canvas.addEventListener("pointerleave", () => {
           hand.target = 0;
         });
@@ -3792,6 +3949,8 @@
           (ev) => {
             ev.preventDefault();
             zoomTarget = clamp(zoomTarget - ev.deltaY * 0.0006, 0.94, 1.22);
+            settings.zoom = Number(zoomTarget.toFixed(4));
+            saveSettings();
           },
           { passive: false },
         );
@@ -6789,10 +6948,18 @@
             return;
           }
           const cs = layout.cardScale;
+          const activeCount = Math.min(photos.length, scene.cards.length);
           for (const c of scene.cards) {
+            if (c.i >= activeCount) {
+              c.ok = false;
+              continue;
+            }
             const bobY = Math.sin(t * c.bobSp + c.bob) * 0.08;
             const p = project(c.x * cs, c.y + bobY, c.z);
-            if (!p.ok) continue;
+            if (!p.ok) {
+              c.ok = false;
+              continue;
+            }
             const w = c.size * p.s * (cs < 1 ? 0.9 : 1);
             const h = w * 1.2;
             c.sx = p.x;
@@ -6801,9 +6968,7 @@
             c.h = h;
             c.ok = true;
             const rot = c.tilt + Math.sin(t * 0.5 + c.bob) * 0.03;
-            const photo = photos.length
-              ? ensurePhotoImg(photos[c.i % photos.length])
-              : null;
+            const photo = ensurePhotoImg(photos[c.i]);
             drawPolaroid(p.x, p.y, w, h, rot, photo, t, clamp(a, 0, 1));
           }
         }
@@ -8233,22 +8398,24 @@
           drawIntroFX();
         }
 
+        let loopRaf = 0,
+          destroyed = false,
+          countdownTimer = 0,
+          gateTimer = 0,
+          autoStartTimer = 0,
+          customBgmUrl = null;
+
         function loop(now) {
-          requestAnimationFrame(loop);
+          if (destroyed) return;
+          loopRaf = requestAnimationFrame(loop);
           const dt = Math.min(0.05, (now - lastT) / 1000) || 0.016;
           lastT = now;
           frameStep(dt);
 
-          // 自适应：连续掉帧就少画一点
+          // 保持用户配置的 settings.dust，不因偶发掉帧篡改用户已保存的星光密度
           const frameMs = dt * 1000;
-          if (frameMs > 26) slowFrames++;
+          if (frameMs > 26) slowFrames = Math.min(60, slowFrames + 1);
           else slowFrames = Math.max(0, slowFrames - 1);
-          if (slowFrames > 40 && settings.dust > 0.6) {
-            settings.dust = 0.6;
-            saveSettings();
-            buildTree();
-            slowFrames = 0;
-          }
         }
 
         /* =========================================================
@@ -8294,20 +8461,83 @@
         }
 
         /* 模式 */
+        function syncModeUI() {
+          document
+            .querySelectorAll(".mode")
+            .forEach((b) => b.classList.toggle("sel", b.dataset.mode === mode));
+        }
+        function setMode(nextMode, skipSave) {
+          if (!["tree", "river", "hearth"].includes(nextMode)) return;
+          mode = nextMode;
+          settings.mode = mode;
+          syncModeUI();
+          zoomTarget = mode === "river" ? 0.96 : settings.zoom || 1;
+          if (!skipSave) saveSettings();
+          if (mode === "river" && photos.length === 0 && !skipSave)
+            toast("放几张照片进来，河才会亮");
+          if (mode === "river") {
+            hand.target = 0.8;
+          }
+        }
         document.querySelectorAll(".mode").forEach((btn) => {
           btn.addEventListener("click", () => {
-            mode = btn.dataset.mode;
-            document
-              .querySelectorAll(".mode")
-              .forEach((b) => b.classList.toggle("sel", b === btn));
-            zoomTarget = mode === "river" ? 0.96 : 1;
-            if (mode === "river" && photos.length === 0)
-              toast("放几张照片进来，河才会亮");
-            if (mode === "river") {
-              hand.target = 0.8;
-            }
+            setMode(btn.dataset.mode);
           });
         });
+
+        function applyGreetingUI() {
+          const titleEl = el("heroTitle"),
+            subEl = el("heroSub"),
+            eyeEl = el("heroEyebrow"),
+            capEl = el("shotCap"),
+            inTitle = el("inHeroTitle"),
+            inSub = el("inHeroSub");
+          const titleText =
+            (greeting.title && String(greeting.title).trim()) ||
+            DEFAULT_GREETING.title;
+          const subText =
+            (greeting.sub && String(greeting.sub).trim()) ||
+            DEFAULT_GREETING.sub;
+          const eyeText =
+            (greeting.eyebrow && String(greeting.eyebrow).trim()) ||
+            DEFAULT_GREETING.eyebrow;
+          if (titleEl) titleEl.textContent = titleText;
+          if (eyeEl) eyeEl.textContent = eyeText;
+          if (capEl) capEl.textContent = titleText;
+          if (subEl) {
+            const parts = subText.split("·");
+            if (parts.length >= 2) {
+              subEl.innerHTML = "";
+              subEl.textContent = parts[0].trim() + " · ";
+              const em = document.createElement("em");
+              em.textContent = parts.slice(1).join("·").trim();
+              subEl.appendChild(em);
+            } else {
+              subEl.textContent = subText;
+            }
+          }
+          if (inTitle)
+            inTitle.value =
+              titleText === DEFAULT_GREETING.title ? "" : titleText;
+          if (inSub)
+            inSub.value = subText === DEFAULT_GREETING.sub ? "" : subText;
+        }
+
+        function setGreeting(patch, skipSave) {
+          if (patch && typeof patch === "object") {
+            if (typeof patch.title === "string")
+              greeting.title =
+                patch.title.trim().slice(0, 48) || DEFAULT_GREETING.title;
+            if (typeof patch.sub === "string")
+              greeting.sub =
+                patch.sub.trim().slice(0, 64) || DEFAULT_GREETING.sub;
+            if (typeof patch.eyebrow === "string")
+              greeting.eyebrow =
+                patch.eyebrow.trim().slice(0, 64) || DEFAULT_GREETING.eyebrow;
+          }
+          applyGreetingUI();
+          if (!skipSave) saveSettings();
+        }
 
         el("btnAlbum").addEventListener("click", () => {
           renderGallery();
@@ -8349,6 +8579,186 @@
           syncGestUI();
           el("dlgGesture").showModal();
         });
+        el("btnApplyGreeting").addEventListener("click", () => {
+          const inTitle = el("inHeroTitle"),
+            inSub = el("inHeroSub");
+          setGreeting({
+            title: inTitle ? inTitle.value : "",
+            sub: inSub ? inSub.value : "",
+          });
+          toast("已更新画面贺词");
+        });
+        el("btnCustomBgm").addEventListener("click", () => {
+          el("bgmPicker").click();
+        });
+        el("bgmPicker").addEventListener("change", (ev) => {
+          const f = ev.target.files && ev.target.files[0];
+          ev.target.value = "";
+          if (!f) return;
+          if (customBgmUrl) {
+            try {
+              URL.revokeObjectURL(customBgmUrl);
+            } catch (e) {}
+          }
+          customBgmUrl = URL.createObjectURL(f);
+          const a = el("bgm");
+          a.src = customBgmUrl;
+          settings.music = true;
+          saveSettings();
+          el("btnMusic").classList.add("on");
+          el("btnMusic").setAttribute("aria-pressed", "true");
+          a.play()
+            .then(() => {
+              a.volume = 0.62;
+              toast("已切换为本地音乐");
+            })
+            .catch(() => {
+              toast("音乐已就绪 · 点击画面播放");
+            });
+        });
+
+        let exportSeq = 0;
+        async function exportSnapshot(opts) {
+          const options = opts && typeof opts === "object" ? opts : {};
+          const targetW =
+            typeof options.width === "number" && options.width > 0
+              ? Math.round(options.width)
+              : Math.max(1, canvas.width || Math.round(W * DPR));
+          const targetH =
+            typeof options.height === "number" && options.height > 0
+              ? Math.round(options.height)
+              : Math.max(1, canvas.height || Math.round(H * DPR));
+
+          // Synchronously render a fully-lit frame and copy to an offscreen canvas
+          // so concurrent exports or background rAF ticks never corrupt live state.
+          const prevIntroOn = intro.on,
+            prevIntroGlow = introGlow,
+            prevCamDist = cam.dist,
+            prevCamOx = cam.ox;
+          try {
+            intro.on = false;
+            introGlow = 1;
+            cam.dist = 15.2;
+            cam.ox = layout.treeX;
+            updateBasis();
+            if (dustLayer) dustLayer.dirty = true;
+            drawBackdrop();
+            drawAurora(tSec);
+            drawStars(tSec);
+            drawFarFirs(tSec);
+            drawFireworks(tSec);
+            drawGround(tSec);
+            drawGlints(tSec);
+            drawRoom(tSec);
+            drawFir(tSec);
+            drawDust(tSec);
+            drawTreeBloom();
+            drawTreeLights(tSec);
+            drawMotes(tSec);
+            drawProps(tSec);
+            drawCards(tSec);
+            drawRiver(tSec);
+            drawHearth(tSec);
+            drawSnow(tSec);
+            drawBokeh(tSec);
+            drawStringLights(tSec);
+          } finally {
+            intro.on = prevIntroOn;
+            introGlow = prevIntroGlow;
+            cam.dist = prevCamDist;
+            cam.ox = prevCamOx;
+            updateBasis();
+          }
+
+          const outCanvas = document.createElement("canvas");
+          outCanvas.width = targetW;
+          outCanvas.height = targetH;
+          const outCtx = outCanvas.getContext("2d");
+          outCtx.fillStyle = pal.sky0 || "#000205";
+          outCtx.fillRect(0, 0, targetW, targetH);
+          outCtx.drawImage(canvas, 0, 0, targetW, targetH);
+
+          // Overlay greeting text on the exported card
+          outCtx.save();
+          const titleFontPx = Math.max(24, Math.round(targetW * 0.048));
+          const subFontPx = Math.max(13, Math.round(targetW * 0.015));
+          outCtx.font = "italic 900 " + titleFontPx + "px serif";
+          outCtx.fillStyle = "#ffe3a1";
+          outCtx.fillText(
+            greeting.title || DEFAULT_GREETING.title,
+            Math.round(targetW * 0.046),
+            Math.round(targetH * 0.18),
+          );
+          outCtx.font = "400 " + subFontPx + "px serif";
+          outCtx.fillStyle = "rgba(255,238,220,0.86)";
+          outCtx.fillText(
+            greeting.sub || DEFAULT_GREETING.sub,
+            Math.round(targetW * 0.046),
+            Math.round(targetH * 0.18 + titleFontPx * 0.8),
+          );
+          outCtx.restore();
+
+          if (prevIntroOn) {
+            frameStep(0);
+          }
+
+          const dataUrl =
+            typeof outCanvas.toDataURL === "function"
+              ? outCanvas.toDataURL("image/png")
+              : "";
+          const filename =
+            "christmas-tree-" + Date.now() + "-" + ++exportSeq + ".png";
+
+          let savedMeta = null;
+          if (dataUrl && typeof fetch === "function") {
+            try {
+              const res = await fetch("../api/snapshots", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  dataUrl,
+                  width: targetW,
+                  height: targetH,
+                  hue: settings.hue,
+                  mode,
+                  greetingTitle: greeting.title || DEFAULT_GREETING.title,
+                }),
+              });
+              if (res && res.ok) {
+                const body = await res.json();
+                if (body && body.ok && body.snapshot) {
+                  savedMeta = body.snapshot;
+                }
+              }
+            } catch (e) {}
+          }
+
+          if (options.download !== false && dataUrl) {
+            const link = document.createElement("a");
+            link.href = dataUrl;
+            link.download = (savedMeta && savedMeta.filename) || filename;
+            link.click();
+          }
+          return {
+            ok: Boolean(dataUrl),
+            dataUrl,
+            width: targetW,
+            height: targetH,
+            filename: (savedMeta && savedMeta.filename) || filename,
+            snapshot: savedMeta,
+          };
+        }
+
+        el("btnExport").addEventListener("click", async () => {
+          toast("正在生成星尘贺卡…");
+          const res = await exportSnapshot({ download: true });
+          if (res && res.ok) {
+            toast("已保存星尘圣诞贺卡");
+          } else {
+            toast("生成失败，请重试");
+          }
+        });
+
         el("btnReplay").addEventListener("click", () => {
           el("dlgMore").close();
           startIntro(true);
@@ -8705,22 +9115,51 @@
         });
 
         /* 照片 */
-        el("picker").addEventListener("change", async (ev) => {
-          const files = [...ev.target.files].slice(0, 12);
-          if (!files.length) return;
-          toast("正在收好照片…");
-          for (const f of files) {
-            if (photos.length >= 12) break;
-            try {
-              photos.push(await compress(f));
-            } catch (e) {}
-          }
+        let photoUploadQueue = Promise.resolve();
+        function savePhotosState() {
           store.set("photos", photos);
-          photos.forEach(ensurePhotoImg);
+          saveSettings();
+        }
+        function addPhoto(src, skipSave) {
+          if (typeof src !== "string" || !src.trim() || photos.length >= 12)
+            return false;
+          photos.push(src);
+          ensurePhotoImg(src);
           updatePhotoCount();
           renderGallery();
-          toast("挂上 " + photos.length + " 张回忆");
+          if (!skipSave) savePhotosState();
+          return true;
+        }
+        function removePhoto(idx, skipSave) {
+          if (idx < 0 || idx >= photos.length) return false;
+          const [removed] = photos.splice(idx, 1);
+          if (removed && !photos.includes(removed)) photoImgs.delete(removed);
+          updatePhotoCount();
+          renderGallery();
+          if (!skipSave) savePhotosState();
+          return true;
+        }
+        el("picker").addEventListener("change", (ev) => {
+          const files = [...(ev.target.files || [])].slice(0, 12);
           ev.target.value = "";
+          if (!files.length) return;
+          toast("正在收好照片…");
+          photoUploadQueue = photoUploadQueue.then(async () => {
+            for (const f of files) {
+              if (photos.length >= 12) break;
+              try {
+                const dataUrl = await compress(f);
+                if (photos.length < 12 && dataUrl) {
+                  photos.push(dataUrl);
+                  ensurePhotoImg(dataUrl);
+                }
+              } catch (e) {}
+            }
+            savePhotosState();
+            updatePhotoCount();
+            renderGallery();
+            toast("挂上 " + photos.length + " 张回忆");
+          });
         });
 
         function compress(file) {
@@ -8761,6 +9200,7 @@
 
         function renderGallery() {
           const box = el("gallery");
+          if (!box) return;
           box.innerHTML = "";
           photos.forEach((src, i) => {
             const d = document.createElement("div");
@@ -8779,11 +9219,7 @@
               el("dlgShot").showModal();
             });
             xBtn.addEventListener("click", () => {
-              photos.splice(i, 1);
-              if (!photos.includes(src)) photoImgs.delete(src);
-              store.set("photos", photos);
-              updatePhotoCount();
-              renderGallery();
+              removePhoto(i);
             });
             box.appendChild(d);
           });
@@ -8810,29 +9246,69 @@
         }
 
         let hueRaf = 0;
-        function repaintForHue() {
+        function repaintForHue(deferStatic) {
+          spriteCache.clear();
+          for (const p of scene.beads) p.spr = null; // 换色后灯的颜色要跟着换
+          dustLayer = null;
+          if (!deferStatic) {
+            if (hueRaf) {
+              cancelAnimationFrame(hueRaf);
+              hueRaf = 0;
+            }
+            if (W > 0 && H > 0) {
+              buildBackdrop();
+              buildGroundLayer();
+            }
+            buildGround();
+            return;
+          }
           if (hueRaf) return;
           hueRaf = requestAnimationFrame(() => {
             hueRaf = 0;
-            spriteCache.clear();
-            for (const p of scene.beads) p.spr = null; // 换色后灯的颜色要跟着换
-            buildBackdrop();
-            buildGroundLayer();
+            if (W > 0 && H > 0) {
+              buildBackdrop();
+              buildGroundLayer();
+            }
             buildGround();
-            dustLayer = null;
           });
         }
 
-        /* 换主色：用「滑过去」代替整棵树啪地跳一下。
-   中间那些贴图（夜空、雪原、礼物）重建一次不便宜，所以按时间节流，
-   动态的东西（灯、星尘、灯带）每帧跟着变，静态的几层分几步追上。 */
+        /* 换主色：目标色相立即落盘并更新控件状态，中途刷新绝不卡在过渡色；
+   若用户在过渡动画期间拖动色相滑杆，立即取消预设过渡动画防止回弹覆盖。 */
         let hueAnim = 0,
           hueRebuiltAt = 0;
+        function syncHueControls(h) {
+          const hueEl = el("hue"),
+            valEl = el("hueVal");
+          if (hueEl) hueEl.value = String(h);
+          if (valEl) valEl.textContent = h + "°";
+          const tw = el("themes");
+          if (tw && tw.children.length) {
+            const np = nearestPreset(h);
+            [...tw.children].forEach((b, i) =>
+              b.classList.toggle("sel", PRESETS[i] === np.p && np.exact),
+            );
+          }
+        }
+        function applyVisualHue(h, deferStatic) {
+          const normH = ((Math.round(h) % 360) + 360) % 360;
+          pal = makePalette(normH);
+          applyThemeVars();
+          repaintForHue(deferStatic);
+        }
         function animateHue(to, ms) {
-          const from = settings.hue;
-          const d = ((((to - from) % 360) + 540) % 360) - 180; // 走最近的那一边
+          const targetHue = ((Math.round(to) % 360) + 360) % 360;
+          const from = pal ? pal.hue : settings.hue;
+          const d = ((((targetHue - from) % 360) + 540) % 360) - 180; // 走最近的那一边
+          // Commit target hue to settings & storage immediately so reload during animation never loses target
+          settings.hue = targetHue;
+          saveSettings();
+          syncHueControls(targetHue);
           if (Math.abs(d) < 2) {
-            setHue(to);
+            cancelAnimationFrame(hueAnim);
+            hueAnim = 0;
+            applyVisualHue(targetHue, false);
+            toast("主色：" + pal.name);
             return;
           }
           const dur = ms || 760,
@@ -8840,45 +9316,37 @@
           hueRebuiltAt = 0;
           cancelAnimationFrame(hueAnim);
           const step = () => {
+            if (destroyed) return;
             const k = clamp((performance.now() - t0) / dur, 0, 1);
             const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-            setHue(from + d * e, true);
-            /* 静态层最多每 120ms 追一次，别在换色的这一秒里连着重建七次 */
-            if (performance.now() - hueRebuiltAt > 120) {
-              hueRebuiltAt = performance.now();
-              repaintForHue();
-            }
+            const rebuildStaticNow =
+              k >= 1 || performance.now() - hueRebuiltAt > 120;
+            if (rebuildStaticNow) hueRebuiltAt = performance.now();
+            applyVisualHue(from + d * e, !rebuildStaticNow);
             if (k < 1) hueAnim = requestAnimationFrame(step);
             else {
-              setHue(to);
+              hueAnim = 0;
+              applyVisualHue(targetHue, false);
               toast("主色：" + pal.name);
             }
           };
           hueAnim = requestAnimationFrame(step);
         }
 
-        function setHue(h, quiet) {
-          settings.hue = ((Math.round(h) % 360) + 360) % 360;
-          saveSettings();
-          pal = makePalette(settings.hue);
-          applyThemeVars();
-          repaintForHue();
-          const hueEl = el("hue"),
-            valEl = el("hueVal");
-          if (hueEl) hueEl.value = String(settings.hue);
-          if (valEl) valEl.textContent = settings.hue + "°";
-          const tw = el("themes");
-          if (tw && tw.children.length) {
-            const np = nearestPreset(settings.hue);
-            [...tw.children].forEach((b, i) =>
-              b.classList.toggle("sel", PRESETS[i] === np.p && np.exact),
-            );
+        function setHue(h, quiet, skipSave) {
+          if (hueAnim) {
+            cancelAnimationFrame(hueAnim);
+            hueAnim = 0;
           }
+          settings.hue = ((Math.round(h) % 360) + 360) % 360;
+          if (!skipSave) saveSettings();
+          applyVisualHue(settings.hue, false);
+          syncHueControls(settings.hue);
           if (!quiet) toast("主色：" + pal.name);
         }
 
         function syncSettingsUI() {
-          document.querySelectorAll(".seg").forEach((seg) => {
+          document.querySelectorAll(".seg[data-key]").forEach((seg) => {
             const key = seg.dataset.key;
             [...seg.children].forEach((b) =>
               b.classList.toggle(
@@ -8888,32 +9356,31 @@
             );
           });
           const tw = el("themes");
-          tw.innerHTML = "";
-          PRESETS.forEach((p) => {
-            const b = document.createElement("button");
-            b.className = "sw";
-            b.style.background =
-              "linear-gradient(135deg," +
-              "rgb(" +
-              join(hsl(p.hue, 0.55, 0.96)) +
-              ")," +
-              "rgb(" +
-              join(hsl(p.hue, 0.82, 0.68)) +
-              ")," +
-              "rgb(" +
-              join(hsl(p.hue, 0.72, 0.5)) +
-              "))";
-            b.title = p.name;
-            b.addEventListener("click", () => animateHue(p.hue));
-            tw.appendChild(b);
-          });
-          const np = nearestPreset(settings.hue);
-          [...tw.children].forEach((b, i) =>
-            b.classList.toggle("sel", PRESETS[i] === np.p && np.exact),
-          );
-          el("hue").value = String(settings.hue);
-          el("hueVal").textContent = settings.hue + "°";
-          el("camToggle").textContent = gest.on ? "手势已开" : "手势设置";
+          if (tw) {
+            tw.innerHTML = "";
+            PRESETS.forEach((p) => {
+              const b = document.createElement("button");
+              b.className = "sw";
+              b.style.background =
+                "linear-gradient(135deg," +
+                "rgb(" +
+                join(hsl(p.hue, 0.55, 0.96)) +
+                ")," +
+                "rgb(" +
+                join(hsl(p.hue, 0.82, 0.68)) +
+                ")," +
+                "rgb(" +
+                join(hsl(p.hue, 0.72, 0.5)) +
+                "))";
+              b.title = p.name;
+              b.addEventListener("click", () => animateHue(p.hue));
+              tw.appendChild(b);
+            });
+          }
+          syncHueControls(settings.hue);
+          const camBtn = el("camToggle");
+          if (camBtn) camBtn.textContent = gest.on ? "手势已开" : "手势设置";
+          applyGreetingUI();
         }
 
         el("hue").addEventListener("input", (ev) =>
@@ -8993,7 +9460,10 @@
         resize();
         window.addEventListener("resize", resize);
 
+        syncModeUI();
         updatePhotoCount();
+        renderGallery();
+        syncSettingsUI();
         el("btnMusic").classList.toggle("on", !!settings.music);
         el("btnMusic").setAttribute(
           "aria-pressed",
@@ -9008,7 +9478,106 @@
         );
 
         tickCountdown();
-        setInterval(tickCountdown, 1000);
+        countdownTimer = setInterval(tickCountdown, 1000);
+
+        async function hydrateFromBackend() {
+          if (typeof fetch !== "function") return false;
+          try {
+            const res = await fetch("../api/state", { method: "GET" });
+            if (!res || !res.ok) return false;
+            const data = await res.json();
+            const remote = data && data.state;
+            if (!remote || typeof remote !== "object") return false;
+            const rRev =
+              typeof remote.stateRev === "number" ? remote.stateRev : 0;
+            const rUpd =
+              typeof remote.updatedAt === "number" ? remote.updatedAt : 0;
+            // Only apply remote state if it is strictly newer than current local (stateRev, updatedAt)
+            if (
+              rRev < stateRev ||
+              (rRev === stateRev && rUpd <= stateUpdatedAt)
+            ) {
+              return false;
+            }
+            stateRev = rRev;
+            stateUpdatedAt = rUpd;
+            store.set("stateMeta", { stateRev, updatedAt: stateUpdatedAt });
+            if (remote.settings && typeof remote.settings === "object") {
+              if ([0.6, 1, 1.5].includes(remote.settings.dust)) {
+                settings.dust = remote.settings.dust;
+              }
+              if ([0, 1, 2].includes(remote.settings.snow)) {
+                settings.snow = remote.settings.snow;
+              }
+              if ([6, 12, 20].includes(remote.settings.gifts)) {
+                settings.gifts = remote.settings.gifts;
+              }
+              if ([0, 1, 2].includes(remote.settings.fw)) {
+                settings.fw = remote.settings.fw;
+              }
+              if ([0.7, 1, 1.5].includes(remote.settings.gestSens)) {
+                settings.gestSens = remote.settings.gestSens;
+              }
+              if (typeof remote.settings.music === "boolean") {
+                settings.music = remote.settings.music;
+              }
+              if (
+                typeof remote.settings.hue === "number" &&
+                isFinite(remote.settings.hue)
+              ) {
+                settings.hue =
+                  ((Math.round(remote.settings.hue) % 360) + 360) % 360;
+              }
+            }
+            if (["tree", "river", "hearth"].includes(remote.mode)) {
+              mode = remote.mode;
+              settings.mode = remote.mode;
+              modeMix.tree = mode === "tree" ? 1 : 0;
+              modeMix.river = mode === "river" ? 1 : 0;
+              modeMix.hearth = mode === "hearth" ? 1 : 0;
+            }
+            if (typeof remote.zoom === "number" && isFinite(remote.zoom)) {
+              settings.zoom = clamp(remote.zoom, 0.94, 1.22);
+              zoomTarget = settings.zoom;
+              cam.zoom = settings.zoom;
+            }
+            if (remote.greeting && typeof remote.greeting === "object") {
+              Object.assign(greeting, DEFAULT_GREETING, remote.greeting);
+            }
+            if (Array.isArray(remote.photos)) {
+              photos = remote.photos
+                .filter((p) => typeof p === "string" && p.trim())
+                .slice(0, 12);
+              store.set("photos", photos);
+              photos.forEach(ensurePhotoImg);
+            }
+            saveSettings(true);
+            setHue(settings.hue, true, true);
+            buildTree();
+            buildGround();
+            buildSnow();
+            buildMotes();
+            syncModeUI();
+            updatePhotoCount();
+            renderGallery();
+            syncSettingsUI();
+            syncGestUI();
+            el("btnMusic").classList.toggle("on", !!settings.music);
+            el("btnMusic").setAttribute(
+              "aria-pressed",
+              settings.music ? "true" : "false",
+            );
+            if (!settings.music) {
+              try {
+                el("bgm").pause();
+              } catch (e) {}
+            }
+            return true;
+          } catch (e) {
+            return false;
+          }
+        }
+        void hydrateFromBackend();
 
         /* 开场：每次打开都走完整的长镜头（14 秒），不是只有第一次；
    点一下画面、按空格或点「跳过开场」都能立刻收尾。
@@ -9032,7 +9601,8 @@
           const g = el("gate");
           if (!g || g.hidden) return;
           g.classList.remove("on");
-          setTimeout(() => {
+          clearTimeout(gateTimer);
+          gateTimer = setTimeout(() => {
             g.hidden = true;
           }, 420);
           startAudio(); // 有用户手势了，音乐一定放得出来
@@ -9068,7 +9638,7 @@
               }
             });
           /* 兜底：万一自动播放的 promise 挂住不回，1.5 秒后自己开场（门口还在等点击就不抢） */
-          setTimeout(() => {
+          autoStartTimer = setTimeout(() => {
             if (reduceMotion || intro.on || introEndedOnce) return;
             const g = el("gate");
             if (g && !g.hidden) return;
@@ -9092,8 +9662,53 @@
         });
         if (store.get("gestOn", false)) store.set("gestOn", false); // 摄像头要用户自己按：不为难人
 
+        function destroy() {
+          destroyed = true;
+          if (loopRaf) {
+            cancelAnimationFrame(loopRaf);
+            loopRaf = 0;
+          }
+          if (hueAnim) {
+            cancelAnimationFrame(hueAnim);
+            hueAnim = 0;
+          }
+          if (hueRaf) {
+            cancelAnimationFrame(hueRaf);
+            hueRaf = 0;
+          }
+          clearInterval(countdownTimer);
+          countdownTimer = 0;
+          clearInterval(audioFadeTimer);
+          audioFadeTimer = 0;
+          clearTimeout(gateTimer);
+          gateTimer = 0;
+          clearTimeout(autoStartTimer);
+          autoStartTimer = 0;
+          clearTimeout(toast._t);
+          clearTimeout(flash._t);
+          clearTimeout(gest._t);
+          if (gest.on || gest.stream) {
+            stopGestures();
+          }
+          const a = el("bgm");
+          if (a) {
+            try {
+              a.pause();
+            } catch (e) {}
+          }
+          if (customBgmUrl) {
+            try {
+              URL.revokeObjectURL(customBgmUrl);
+            } catch (e) {}
+            customBgmUrl = null;
+          }
+          window.removeEventListener("resize", resize);
+        }
+        window.addEventListener("pagehide", destroy);
+        window.addEventListener("beforeunload", destroy);
+
         syncGestUI();
-        requestAnimationFrame((t) => {
+        loopRaf = requestAnimationFrame((t) => {
           lastT = t;
           loop(t);
         });
@@ -9103,6 +9718,7 @@
           cam,
           layout,
           settings,
+          greeting,
           fw,
           launchFirework,
           intro,
@@ -9128,6 +9744,23 @@
           },
           setHue(h) {
             setHue(h, true);
+          },
+          animateHue,
+          setMode,
+          setGreeting,
+          addPhoto,
+          removePhoto,
+          getPhotos() {
+            return photos.slice();
+          },
+          exportSnapshot,
+          hydrateFromBackend,
+          destroy,
+          get isDestroyed() {
+            return destroyed;
+          },
+          get pal() {
+            return pal;
           },
           get mode() {
             return mode;

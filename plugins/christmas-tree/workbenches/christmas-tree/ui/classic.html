@@ -860,6 +860,7 @@
           S = portrait
             ? Math.min(H * 0.335, W * 0.84)
             : Math.min(H * 0.46, W * 0.78);
+          SC = S * zoom;
           horizon = H * (portrait ? 0.6 : 0.6);
 
           buildGradients();
@@ -2468,12 +2469,55 @@
         const inL2 = document.getElementById("inL2");
         const inSign = document.getElementById("inSign");
 
-        const cardText = {
-          to: "亲爱的你",
-          l1: "圣诞快乐",
-          l2: "愿所有的美好都如约而至",
-          sign: "小喵",
+        const classicStore = {
+          get() {
+            try {
+              const raw = localStorage.getItem("xm2.classic");
+              return raw ? JSON.parse(raw) : {};
+            } catch (e) {
+              return {};
+            }
+          },
+          set(val) {
+            try {
+              localStorage.setItem("xm2.classic", JSON.stringify(val));
+            } catch (e) {}
+          },
         };
+        const savedClassic = classicStore.get();
+        if (savedClassic.themeKey && THEMES[savedClassic.themeKey]) {
+          themeKey = savedClassic.themeKey;
+          theme = THEMES[themeKey];
+        }
+        const cardText = {
+          to:
+            typeof savedClassic.to === "string" && savedClassic.to.trim()
+              ? savedClassic.to.trim()
+              : "亲爱的你",
+          l1:
+            typeof savedClassic.l1 === "string" && savedClassic.l1.trim()
+              ? savedClassic.l1.trim()
+              : "圣诞快乐",
+          l2:
+            typeof savedClassic.l2 === "string" && savedClassic.l2.trim()
+              ? savedClassic.l2.trim()
+              : "愿所有的美好都如约而至",
+          sign:
+            typeof savedClassic.sign === "string" && savedClassic.sign.trim()
+              ? savedClassic.sign.trim()
+              : "小喵",
+        };
+        function saveClassicState() {
+          classicStore.set({
+            themeKey,
+            to: cardText.to,
+            l1: cardText.l1,
+            l2: cardText.l2,
+            sign: cardText.sign,
+            bgmTarget,
+            userPaused,
+          });
+        }
 
         let toastTimer = 0;
         function toast(msg) {
@@ -2503,6 +2547,7 @@
           l1.textContent = cardText.l1;
           l2.textContent = cardText.l2;
           signEl.textContent = "—— " + cardText.sign;
+          saveClassicState();
           closePanel();
           toast("写好了");
         }
@@ -2518,6 +2563,7 @@
           sw.appendChild(i);
         });
         function setTheme(k) {
+          if (!THEMES[k]) return;
           themeKey = k;
           theme = THEMES[k];
           buildSprites();
@@ -2527,6 +2573,7 @@
           [...sw.children].forEach((el) =>
             el.classList.toggle("sel", el.dataset.k === k),
           );
+          saveClassicState();
           toast("夜色：" + theme.name);
         }
 
@@ -2540,9 +2587,17 @@
         audio.preload = "auto";
         audio.src = BGM_SRC;
         audio.volume = 0;
-        let bgmTarget = 0.7,
+        let bgmTarget =
+            typeof savedClassic.bgmTarget === "number" &&
+            isFinite(savedClassic.bgmTarget)
+              ? clamp(savedClassic.bgmTarget, 0, 1)
+              : 0.7,
           bgmFadeTimer = 0,
-          userPaused = false;
+          userPaused = Boolean(savedClassic.userPaused),
+          customAudioUrl = null,
+          saveSeq = 0;
+        const volEl = document.getElementById("vol");
+        if (volEl) volEl.value = String(bgmTarget);
         if (qs.has("debug")) window.__audio = audio;
 
         function fadeInBGM() {
@@ -2568,10 +2623,18 @@
         }
         document.getElementById("pick").addEventListener("change", (e) => {
           const f = e.target.files && e.target.files[0];
+          e.target.value = "";
           if (!f) return;
-          audio.src = URL.createObjectURL(f);
+          if (customAudioUrl) {
+            try {
+              URL.revokeObjectURL(customAudioUrl);
+            } catch (err) {}
+          }
+          customAudioUrl = URL.createObjectURL(f);
+          audio.src = customAudioUrl;
           audio.volume = bgmTarget;
           userPaused = false;
+          saveClassicState();
           audio
             .play()
             .then(() => toast("开始播放"))
@@ -2589,9 +2652,11 @@
           }
           if (audio.paused) {
             userPaused = false;
+            saveClassicState();
             playBGM();
           } else {
             userPaused = true;
+            saveClassicState();
             audio.pause();
             clearInterval(bgmFadeTimer);
           }
@@ -2600,6 +2665,19 @@
           bgmTarget = +e.target.value;
           audio.volume = bgmTarget;
           clearInterval(bgmFadeTimer);
+          saveClassicState();
+        });
+        window.addEventListener("pagehide", () => {
+          clearInterval(bgmFadeTimer);
+          try {
+            audio.pause();
+          } catch (err) {}
+          if (customAudioUrl) {
+            try {
+              URL.revokeObjectURL(customAudioUrl);
+            } catch (err) {}
+            customAudioUrl = null;
+          }
         });
 
         /* —— 存图：把贺词也画进画布 —— */
@@ -2668,28 +2746,42 @@
             oH = H,
             oD = dpr,
             oIntro = intro,
-            oPhase = phase;
-          layout(1920, 1080, 1, false);
-          phase = "live";
-          intro = 99;
-          garlandFade = 1;
-          starPower = 1;
-          cyaw = Math.cos(yaw + pYaw + dragYaw);
-          syaw = Math.sin(yaw + pYaw + dragYaw);
-          render();
-          drawCardText();
-          const blob = await new Promise((r) => cvs.toBlob(r, "image/png"));
-          intro = oIntro;
-          phase = oPhase;
-          layout(oW, oH, oD, true);
-          render();
+            oPhase = phase,
+            oGarland = garlandFade,
+            oStar = starPower;
+          const exportCvs = document.createElement("canvas");
+          exportCvs.width = 1920;
+          exportCvs.height = 1080;
+          const exportCtx = exportCvs.getContext("2d");
+          try {
+            layout(1920, 1080, 1, false);
+            phase = "live";
+            intro = 99;
+            garlandFade = 1;
+            starPower = 1;
+            cyaw = Math.cos(yaw + pYaw + dragYaw);
+            syaw = Math.sin(yaw + pYaw + dragYaw);
+            render();
+            drawCardText();
+            exportCtx.drawImage(cvs, 0, 0, 1920, 1080);
+          } finally {
+            intro = oIntro;
+            phase = oPhase;
+            garlandFade = oGarland;
+            starPower = oStar;
+            layout(oW, oH, oD, true);
+            render();
+          }
+          const blob = await new Promise((r) =>
+            exportCvs.toBlob(r, "image/png"),
+          );
           if (!blob) {
             toast("导出失败了，换个浏览器试试");
             return;
           }
           const a = document.createElement("a");
           a.href = URL.createObjectURL(blob);
-          a.download = "圣诞树.png";
+          a.download = `圣诞树-${Date.now()}-${++saveSeq}.png`;
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 5000);
           toast("已保存 1920×1080");
