@@ -1484,18 +1484,25 @@ describe("render effect scheduling & cleanup regression (no duplicate RAF chains
       },
     };
 
+    let recorderPauseCount = 0;
+    let recorderResumeCount = 0;
+    let recorderActiveDurationMs = 0;
+    let recorderPausedDurationMs = 0;
+
     class FakeMediaRecorder {
       static isTypeSupported(mime: string) {
         return mime.startsWith("video/mp4") || mime.startsWith("video/webm");
       }
-      state: "inactive" | "recording" = "inactive";
+      state: "inactive" | "recording" | "paused" = "inactive";
       ondataavailable: ((e: { data: Blob }) => void) | null = null;
       onstop: (() => void) | null = null;
       onerror: (() => void) | null = null;
       private dataTimer: number | null = null;
+      private lastStateChangeMs = 0;
 
       start(timeslice = 100) {
         this.state = "recording";
+        this.lastStateChangeMs = nowMs;
         this.dataTimer = scheduleInterval(() => {
           if (this.state === "recording" && this.ondataavailable) {
             this.ondataavailable({
@@ -1507,8 +1514,36 @@ describe("render effect scheduling & cleanup regression (no duplicate RAF chains
         }, timeslice);
       }
 
+      pause() {
+        if (this.state !== "recording") return;
+        recorderActiveDurationMs += Math.max(0, nowMs - this.lastStateChangeMs);
+        this.lastStateChangeMs = nowMs;
+        this.state = "paused";
+        recorderPauseCount++;
+      }
+
+      resume() {
+        if (this.state !== "paused") return;
+        recorderPausedDurationMs += Math.max(0, nowMs - this.lastStateChangeMs);
+        this.lastStateChangeMs = nowMs;
+        this.state = "recording";
+        recorderResumeCount++;
+      }
+
       stop() {
         if (this.state === "inactive") return;
+        if (this.state === "recording") {
+          recorderActiveDurationMs += Math.max(
+            0,
+            nowMs - this.lastStateChangeMs,
+          );
+        } else if (this.state === "paused") {
+          recorderPausedDurationMs += Math.max(
+            0,
+            nowMs - this.lastStateChangeMs,
+          );
+        }
+        this.lastStateChangeMs = nowMs;
         this.state = "inactive";
         if (this.dataTimer !== null) {
           clearScheduledInterval(this.dataTimer);
@@ -1647,6 +1682,8 @@ describe("render effect scheduling & cleanup regression (no duplicate RAF chains
       seekPendingRef: { current: false },
       outputClockRef: { current: 0 },
       exportAbortControllerRef: { current: null },
+      exportRecorderRef: { current: null },
+      exportAudioGainRef: { current: null },
       audioCtxRef: { current: null },
       mediaElementSourceRef: { current: null },
       currentTimeRef: { current: 0 },
@@ -1775,6 +1812,10 @@ describe("render effect scheduling & cleanup regression (no duplicate RAF chains
     return {
       nowMs,
       seekCount,
+      recorderPauseCount,
+      recorderResumeCount,
+      recorderActiveDurationMs,
+      recorderPausedDurationMs,
       exportPostCount,
       desktopSaveCalls,
       savedFileNames,
@@ -1790,7 +1831,7 @@ describe("render effect scheduling & cleanup regression (no duplicate RAF chains
     };
   }
 
-  it("Case A: preserves the full tail segment and saves successfully across multiple cut points even when cumulative seek wait exceeds 2.2s (> 1.5s)", async () => {
+  it("Case A: preserves the full tail segment and synchronizes MediaRecorder pause/resume across multiple cut points even when cumulative seek wait exceeds 2.2s (> 1.5s)", async () => {
     // 5 retained slices separated by 4 deleted segments:
     // Retained: [0..1], [2..3], [4..5], [6..7], [8..9.5] (tail is 1.5s long, total output = 5.5s)
     // Deleted:  [1..2], [3..4], [5..6], [7..8]
@@ -1818,6 +1859,15 @@ describe("render effect scheduling & cleanup regression (no duplicate RAF chains
     // Total wall time must include both the 5500ms output duration and the ~2240ms cumulative seek wait (> 7700ms)
     expect(result.seekCount).toBe(4);
     expect(result.nowMs).toBeGreaterThanOrEqual(7600);
+
+    // MediaRecorder must have paused at each of the 4 cut points and resumed after each seek completed,
+    // so active recording duration matches the 5.5s timeline instead of including the 2240ms wait!
+    expect(result.recorderPauseCount).toBe(4);
+    expect(result.recorderResumeCount).toBe(4);
+    expect(result.recorderPausedDurationMs).toBeGreaterThanOrEqual(2200);
+    expect(
+      Math.abs(result.recorderActiveDurationMs - 5500),
+    ).toBeLessThanOrEqual(60);
 
     // Output timeline must reach the full 5.5s end and source playhead must reach the end of the tail segment (9.5s)
     expect(result.outputTime).toBeGreaterThanOrEqual(5.485);
@@ -1859,6 +1909,35 @@ describe("render effect scheduling & cleanup regression (no duplicate RAF chains
     expect((savedCheck.bytes ?? new Uint8Array()).byteLength).toBeGreaterThan(
       0,
     );
+  });
+
+  it("Case A2: keeps MediaRecorder active duration at 5.0s (not 5.65s) for a 5.0s clip with a 560ms cut-point seek wait", async () => {
+    // 5.0s retained clip ([0..2.5] + [3.5..6.0], with [2.5..3.5] deleted) and a 560ms seek wait at the cut
+    const clips5s = [
+      { id: "c1", startTime: 0, endTime: 2.5, speed: 1, deleted: false },
+      { id: "d1", startTime: 2.5, endTime: 3.5, speed: 1, deleted: true },
+      { id: "c2", startTime: 3.5, endTime: 6.0, speed: 1, deleted: false },
+    ];
+
+    const result = await runExportSimulation({
+      clipSegments: clips5s,
+      trimStart: 0,
+      trimEnd: 6.0,
+      seekDelayMsForTarget: () => 560,
+      stallTimeoutMs: 1500,
+    });
+
+    expect(result.seekCount).toBe(1);
+    expect(result.recorderPauseCount).toBe(1);
+    expect(result.recorderResumeCount).toBe(1);
+    expect(result.recorderPausedDurationMs).toBeGreaterThanOrEqual(560);
+    // Active recording time must be ~5000ms (never inflated by the 560ms seek wait to ~5650ms)
+    expect(
+      Math.abs(result.recorderActiveDurationMs - 5000),
+    ).toBeLessThanOrEqual(60);
+    expect(result.outputTime).toBeGreaterThanOrEqual(4.985);
+    expect(result.exportPostCount).toBe(1);
+    expect(result.statusBanner).toContain("5.0s");
   });
 
   it("Case B: aborts with an explicit timeout error and never saves a truncated file when a cut-point seek genuinely stalls", async () => {

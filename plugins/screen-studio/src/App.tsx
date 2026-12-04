@@ -181,6 +181,8 @@ function MainStudioWorkspace() {
   const nativeTrackerActiveRef = React.useRef<boolean>(false);
   const captureBoundsRef = React.useRef<CaptureBoundsGeometry | null>(null);
   const exportAbortControllerRef = React.useRef<AbortController | null>(null);
+  const exportRecorderRef = React.useRef<MediaRecorder | null>(null);
+  const exportAudioGainRef = React.useRef<GainNode | null>(null);
   const audioCtxRef = React.useRef<AudioContext | null>(null);
   const mediaElementSourceRef =
     React.useRef<MediaElementAudioSourceNode | null>(null);
@@ -395,6 +397,7 @@ function MainStudioWorkspace() {
       typeof exportPausedDurationRef !== "undefined" && exportPausedDurationRef
         ? exportPausedDurationRef.current
         : 0;
+    let exportClockFrozen = false;
     let seekPendingTargetSec: number | null = null;
     let seekStartedWallMs = 0;
     let seekPresentedReady = false;
@@ -412,6 +415,56 @@ function MainStudioWorkspace() {
     const setSeekPendingFlag = (pending: boolean) => {
       if (typeof seekPendingRef !== "undefined" && seekPendingRef) {
         seekPendingRef.current = pending;
+      }
+    };
+    const pauseExportRecorder = () => {
+      if (!isExporting) return;
+      const rec =
+        typeof exportRecorderRef !== "undefined" && exportRecorderRef
+          ? exportRecorderRef.current
+          : null;
+      if (rec && rec.state === "recording" && typeof rec.pause === "function") {
+        try {
+          rec.pause();
+        } catch {
+          // ignore
+        }
+      }
+      const gain =
+        typeof exportAudioGainRef !== "undefined" && exportAudioGainRef
+          ? exportAudioGainRef.current
+          : null;
+      if (gain && gain.gain) {
+        try {
+          gain.gain.value = 0;
+        } catch {
+          // ignore
+        }
+      }
+    };
+    const resumeExportRecorder = () => {
+      if (!isExporting) return;
+      const rec =
+        typeof exportRecorderRef !== "undefined" && exportRecorderRef
+          ? exportRecorderRef.current
+          : null;
+      if (rec && rec.state === "paused" && typeof rec.resume === "function") {
+        try {
+          rec.resume();
+        } catch {
+          // ignore
+        }
+      }
+      const gain =
+        typeof exportAudioGainRef !== "undefined" && exportAudioGainRef
+          ? exportAudioGainRef.current
+          : null;
+      if (gain && gain.gain) {
+        try {
+          gain.gain.value = 1;
+        } catch {
+          // ignore
+        }
       }
     };
 
@@ -446,6 +499,21 @@ function MainStudioWorkspace() {
         }
       } catch {
         // ignore
+      }
+
+      if (isExporting) {
+        exportClockFrozen = true;
+        pauseExportRecorder();
+        if (
+          exportStartPerfRef?.current !== null &&
+          exportStartPerfRef?.current !== undefined
+        ) {
+          syncExportPausedDuration(
+            nowWallMs -
+              exportStartPerfRef.current -
+              (outputClockRef ? outputClockRef.current : 0) * 1000,
+          );
+        }
       }
 
       seekPendingTargetSec = targetSec;
@@ -533,6 +601,15 @@ function MainStudioWorkspace() {
 
       // Advance unified project clock during both preview playback AND video export!
       if ((activePlaying || isExporting) && !isRecording) {
+        if (
+          isExporting &&
+          !isDemoMode &&
+          (exportStartPerfRef?.current === null ||
+            exportStartPerfRef?.current === undefined)
+        ) {
+          return;
+        }
+
         const vEl = !isDemoMode && videoRef.current ? videoRef.current : null;
 
         // 1. If a cut-boundary seek is currently in flight, wait until the target frame is BOTH seeked
@@ -550,16 +627,19 @@ function MainStudioWorkspace() {
             : frameReady || seekElapsedMs >= 800;
 
           if (!targetReady) {
-            if (
-              isExporting &&
-              exportStartPerfRef?.current !== null &&
-              exportStartPerfRef?.current !== undefined
-            ) {
-              syncExportPausedDuration(
-                now -
-                  exportStartPerfRef.current -
-                  (outputClockRef ? outputClockRef.current : 0) * 1000,
-              );
+            if (isExporting) {
+              exportClockFrozen = true;
+              pauseExportRecorder();
+              if (
+                exportStartPerfRef?.current !== null &&
+                exportStartPerfRef?.current !== undefined
+              ) {
+                syncExportPausedDuration(
+                  now -
+                    exportStartPerfRef.current -
+                    (outputClockRef ? outputClockRef.current : 0) * 1000,
+                );
+              }
             }
             // Freeze canvas & MediaRecorder output on the last valid pre-cut frame until seek finishes!
             return;
@@ -589,6 +669,8 @@ function MainStudioWorkspace() {
         }
 
         if (isExporting && vEl && (vEl.seeking || vEl.readyState < 2)) {
+          exportClockFrozen = true;
+          pauseExportRecorder();
           if (
             exportStartPerfRef?.current !== null &&
             exportStartPerfRef?.current !== undefined
@@ -602,6 +684,21 @@ function MainStudioWorkspace() {
           return;
         }
 
+        if (exportClockFrozen) {
+          exportClockFrozen = false;
+          if (
+            isExporting &&
+            exportStartPerfRef?.current !== null &&
+            exportStartPerfRef?.current !== undefined
+          ) {
+            syncExportPausedDuration(
+              now -
+                exportStartPerfRef.current -
+                (outputClockRef ? outputClockRef.current : 0) * 1000,
+            );
+          }
+        }
+
         // 2. Proactively check if `vEl.currentTime` has entered a deleted gap (or crossed the current slice's sourceEnd)
         //    between ticks — if so, pause immediately and jump before `drawImage` can ever sample a deleted frame!
         const prevSliceInfo = mapOutputTimeToSourceTime(
@@ -611,7 +708,7 @@ function MainStudioWorkspace() {
         if (
           vEl &&
           prevSliceInfo.slice &&
-          vEl.currentTime >= prevSliceInfo.slice.sourceEnd - 0.025
+          vEl.currentTime >= prevSliceInfo.slice.sourceEnd - 0.005
         ) {
           const nextIdx = prevSliceInfo.sliceIndex + 1;
           if (nextIdx < timelinePlan.slices.length) {
@@ -662,8 +759,9 @@ function MainStudioWorkspace() {
           exportStartPerfRef?.current !== undefined
         ) {
           // During export, bind output clock to monotonic wall-clock elapsed time minus any seek-wait pause
+          const prevOut = outputClockRef ? outputClockRef.current : 0;
           nextOutTime = Math.max(
-            0,
+            prevOut,
             (now - exportStartPerfRef.current - exportPausedDurationMs) / 1000,
           );
           if (nextOutTime >= timelinePlan.totalOutputDuration) {
@@ -732,11 +830,18 @@ function MainStudioWorkspace() {
             vEl.playbackRate = nextMapped.effectiveSpeed;
           }
 
-          const driftThreshold = isExporting ? 0.3 : 0.15;
+          const nearSliceEnd =
+            Boolean(nextMapped.slice) &&
+            (vEl.currentTime >= nextMapped.slice!.sourceEnd - 0.08 ||
+              nextTime >= nextMapped.slice!.sourceEnd - 0.08);
+          const driftThreshold = isExporting ? 0.45 : 0.15;
           const needsSeek =
-            isDiscontinuousJump ||
-            (!vEl.seeking &&
-              Math.abs(vEl.currentTime - nextTime) > driftThreshold);
+            !(isExporting && ended) &&
+            (isDiscontinuousJump ||
+              (!vEl.seeking &&
+                !vEl.ended &&
+                !nearSliceEnd &&
+                Math.abs(vEl.currentTime - nextTime) > driftThreshold));
 
           if (needsSeek) {
             currentTimeRef.current = nextTime;
@@ -749,9 +854,23 @@ function MainStudioWorkspace() {
             );
             // Do NOT render `vEl` onto the canvas before the seek completes!
             return;
-          } else if (vEl.paused && !ended && !vEl.seeking) {
+          } else if (isExporting && ended) {
+            if (!vEl.paused) {
+              vEl.pause();
+            }
+          } else if (
+            vEl.paused &&
+            !ended &&
+            !vEl.ended &&
+            !nearSliceEnd &&
+            !vEl.seeking
+          ) {
             vEl.play().catch(() => {});
           }
+        }
+
+        if (isExporting && !ended) {
+          resumeExportRecorder();
         }
 
         currentTimeRef.current = nextTime;
@@ -884,9 +1003,10 @@ function MainStudioWorkspace() {
     };
 
     // Single RAF scheduler chain: only schedules the next RAF after the current RAF callback runs
-    const tick = (now: number) => {
+    const tick = (rafNow: number) => {
       rafId = 0;
       if (isStale()) return;
+      const now = Math.max(rafNow, performance.now());
       lastRafWallMs = now;
       updateAndRenderFrame(now);
       if (!isStale()) {
@@ -902,7 +1022,7 @@ function MainStudioWorkspace() {
       if (isStale()) return;
       const now = performance.now();
       const docHidden = typeof document !== "undefined" && document.hidden;
-      if (docHidden || now - lastRafWallMs >= 48) {
+      if (docHidden || now - lastRafWallMs >= (isExporting ? 18 : 48)) {
         lastRafWallMs = now;
         updateAndRenderFrame(now);
       }
@@ -1816,6 +1936,12 @@ function MainStudioWorkspace() {
             await actx.resume().catch(() => {});
           }
           exportDest = actx.createMediaStreamDestination();
+          const exportGain = actx.createGain();
+          exportGain.gain.value = 1;
+          exportGain.connect(exportDest);
+          if (typeof exportAudioGainRef !== "undefined" && exportAudioGainRef) {
+            exportAudioGainRef.current = exportGain;
+          }
 
           if (!isDemoMode && videoRef.current) {
             if (!mediaElementSourceRef.current) {
@@ -1824,7 +1950,7 @@ function MainStudioWorkspace() {
               );
               mediaElementSourceRef.current.connect(actx.destination);
             }
-            mediaElementSourceRef.current.connect(exportDest);
+            mediaElementSourceRef.current.connect(exportGain);
           } else if (isDemoMode) {
             // Subtle click sound synthesis in Demo Mode so even built-in demo export has a real audible audio track
             const osc = actx.createOscillator();
@@ -1833,7 +1959,7 @@ function MainStudioWorkspace() {
             osc.frequency.value = 440;
             gain.gain.value = 0.0001; // near-silent carrier to keep Opus/AAC encoder active
             osc.connect(gain);
-            gain.connect(exportDest);
+            gain.connect(exportGain);
             osc.start();
             abortController.signal.addEventListener("abort", () => {
               try {
@@ -1952,6 +2078,9 @@ function MainStudioWorkspace() {
       exportStartPerfRef.current = null;
       exportPausedDurationRef.current = 0;
       seekPendingRef.current = false;
+      if (typeof exportRecorderRef !== "undefined" && exportRecorderRef) {
+        exportRecorderRef.current = null;
+      }
       if (checkInterval !== null) {
         clearInterval(checkInterval);
         checkInterval = null;
@@ -1960,7 +2089,22 @@ function MainStudioWorkspace() {
         clearInterval(demoClickOscTimer);
         demoClickOscTimer = null;
       }
-      if (exportDest && mediaElementSourceRef.current) {
+      if (
+        typeof exportAudioGainRef !== "undefined" &&
+        exportAudioGainRef?.current
+      ) {
+        try {
+          if (mediaElementSourceRef.current) {
+            mediaElementSourceRef.current.disconnect(
+              exportAudioGainRef.current,
+            );
+          }
+          exportAudioGainRef.current.disconnect();
+        } catch {
+          // ignore
+        }
+        exportAudioGainRef.current = null;
+      } else if (exportDest && mediaElementSourceRef.current) {
         try {
           mediaElementSourceRef.current.disconnect(exportDest);
         } catch {
@@ -2075,14 +2219,19 @@ function MainStudioWorkspace() {
         }
       });
 
-      const startWall = performance.now();
-      exportStartPerfRef.current = startWall;
-      recorder.start(100);
-      setIsPlaying(true);
-
       if (!isDemoMode && videoRef.current) {
         await videoRef.current.play().catch(() => {});
       }
+
+      const startWall = performance.now();
+      exportStartPerfRef.current = startWall;
+      exportPausedDurationRef.current = 0;
+      outputClockRef.current = 0;
+      if (typeof exportRecorderRef !== "undefined" && exportRecorderRef) {
+        exportRecorderRef.current = recorder;
+      }
+      recorder.start(100);
+      setIsPlaying(true);
 
       const expectedOutputMs = plan.totalOutputDuration * 1000;
       const maxTotalWallMs =
@@ -2119,6 +2268,38 @@ function MainStudioWorkspace() {
           if (checkInterval !== null) {
             clearInterval(checkInterval);
             checkInterval = null;
+          }
+          if (ctx) {
+            const lastSlice = plan.slices[plan.slices.length - 1];
+            const endSourceTime = lastSlice
+              ? lastSlice.sourceEnd
+              : currentTimeRef.current;
+            const endSeg =
+              zoomSegments.find(
+                (s) =>
+                  endSourceTime >= s.startTime && endSourceTime <= s.endTime,
+              ) || null;
+            renderStudioFrame({
+              ctx,
+              canvasW: canvas.width,
+              canvasH: canvas.height,
+              videoEl: videoRef.current,
+              webcamEl: webcamRef.current,
+              isDemoMode,
+              timeSec: endSourceTime,
+              config,
+              springState: springRef.current,
+              mouseEvents,
+              activeSegment: endSeg,
+              areaCrop,
+            });
+          }
+          if (!isDemoMode && videoRef.current && !videoRef.current.paused) {
+            try {
+              videoRef.current.pause();
+            } catch {
+              // ignore
+            }
           }
           if (recorder.state !== "inactive") {
             recorder.stop();
