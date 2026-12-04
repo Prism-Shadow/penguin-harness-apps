@@ -2553,6 +2553,7 @@
         settings.music = Boolean(settings.music);
         let pal = makePalette(settings.hue);
         let syncQueue = Promise.resolve();
+        let reconciledGen = 0;
         function bumpStateVersion() {
           stateRev += 1;
           stateUpdatedAt = Math.max(stateUpdatedAt + 1, Date.now());
@@ -2561,9 +2562,24 @@
             updatedAt: stateUpdatedAt,
           });
         }
-        function pushStateToBackend() {
-          if (typeof fetch !== "function") return;
-          const payload = {
+        function setStateMeta(rev, updatedAt) {
+          if (typeof rev === "number" && isFinite(rev) && rev >= 0) {
+            stateRev = Math.floor(rev);
+          }
+          if (
+            typeof updatedAt === "number" &&
+            isFinite(updatedAt) &&
+            updatedAt >= 0
+          ) {
+            stateUpdatedAt = Math.floor(updatedAt);
+          }
+          store.set("stateMeta", {
+            stateRev,
+            updatedAt: stateUpdatedAt,
+          });
+        }
+        function captureLocalSnapshot() {
+          return {
             stateRev,
             updatedAt: stateUpdatedAt,
             mode: settings.mode,
@@ -2578,17 +2594,75 @@
               gestSens: settings.gestSens,
             },
             greeting: Object.assign({}, greeting),
-            photos: Array.isArray(photos) ? photos.slice(0, 12) : [],
+            photos:
+              typeof photos !== "undefined" && Array.isArray(photos)
+                ? photos.slice(0, 12)
+                : [],
           };
+        }
+        function pushStateToBackend() {
+          if (typeof fetch !== "function") return syncQueue;
+          const queuedGen = reconciledGen;
+          const queuedSnapshot = captureLocalSnapshot();
           syncQueue = syncQueue
-            .then(() =>
-              fetch("../api/state", {
+            .then(async () => {
+              const payload =
+                reconciledGen !== queuedGen
+                  ? captureLocalSnapshot()
+                  : queuedSnapshot;
+              const res = await fetch("../api/state", {
                 method: "PUT",
                 headers: { "content-type": "application/json" },
                 body: JSON.stringify(payload),
-              }),
-            )
+              });
+              if (!res) return;
+              let data = null;
+              try {
+                if (typeof res.json === "function") {
+                  data = await res.json();
+                }
+              } catch (e) {}
+              const remote = data && data.state;
+              const isConflict =
+                res.status === 409 ||
+                !res.ok ||
+                Boolean(
+                  data &&
+                  (data.conflict || data.staleIgnored || data.ok === false),
+                ) ||
+                Boolean(
+                  remote &&
+                  typeof remote === "object" &&
+                  (remote.stateRev > payload.stateRev ||
+                    (remote.stateRev === payload.stateRev &&
+                      remote.updatedAt > payload.updatedAt)),
+                );
+              if (isConflict) {
+                if (remote && typeof remote === "object") {
+                  applyRemoteState(remote, payload);
+                }
+                return;
+              }
+              if (remote && typeof remote === "object") {
+                const rRev =
+                  typeof remote.stateRev === "number" ? remote.stateRev : 0;
+                const rUpd =
+                  typeof remote.updatedAt === "number" ? remote.updatedAt : 0;
+                if (
+                  rRev > stateRev ||
+                  (rRev === stateRev && rUpd > stateUpdatedAt)
+                ) {
+                  stateRev = rRev;
+                  stateUpdatedAt = rUpd;
+                  store.set("stateMeta", {
+                    stateRev,
+                    updatedAt: stateUpdatedAt,
+                  });
+                }
+              }
+            })
             .catch(() => {});
+          return syncQueue;
         }
         const saveSettings = (skipRemote) => {
           store.set("settings", settings);
@@ -9480,6 +9554,175 @@
         tickCountdown();
         countdownTimer = setInterval(tickCountdown, 1000);
 
+        function applyRemoteState(remote, sentSnapshot) {
+          if (!remote || typeof remote !== "object") return false;
+          const rRev =
+            typeof remote.stateRev === "number" && isFinite(remote.stateRev)
+              ? Math.floor(remote.stateRev)
+              : 0;
+          const rUpd =
+            typeof remote.updatedAt === "number" && isFinite(remote.updatedAt)
+              ? Math.floor(remote.updatedAt)
+              : 0;
+          if (!sentSnapshot) {
+            // Initial GET hydration: only apply if strictly newer than current local (stateRev, updatedAt)
+            if (
+              rRev < stateRev ||
+              (rRev === stateRev && rUpd <= stateUpdatedAt)
+            ) {
+              return false;
+            }
+          }
+
+          let hasInFlightLocalEdits = false;
+          const rs =
+            remote.settings && typeof remote.settings === "object"
+              ? remote.settings
+              : {};
+          const nextSettings = {
+            dust: [0.6, 1, 1.5].includes(rs.dust) ? rs.dust : settings.dust,
+            snow: [0, 1, 2].includes(rs.snow) ? rs.snow : settings.snow,
+            gifts: [6, 12, 20].includes(rs.gifts) ? rs.gifts : settings.gifts,
+            fw: [0, 1, 2].includes(rs.fw) ? rs.fw : settings.fw,
+            gestSens: [0.7, 1, 1.5].includes(rs.gestSens)
+              ? rs.gestSens
+              : settings.gestSens,
+            music:
+              typeof rs.music === "boolean"
+                ? rs.music
+                : Boolean(settings.music),
+            hue:
+              typeof rs.hue === "number" && isFinite(rs.hue)
+                ? ((Math.round(rs.hue) % 360) + 360) % 360
+                : settings.hue,
+          };
+          for (const k of [
+            "dust",
+            "snow",
+            "gifts",
+            "fw",
+            "gestSens",
+            "music",
+            "hue",
+          ]) {
+            const modifiedAfterSend = Boolean(
+              sentSnapshot &&
+              sentSnapshot.settings &&
+              settings[k] !== sentSnapshot.settings[k],
+            );
+            if (modifiedAfterSend) {
+              hasInFlightLocalEdits = true;
+            } else {
+              settings[k] = nextSettings[k];
+            }
+          }
+
+          if (["tree", "river", "hearth"].includes(remote.mode)) {
+            const modeModifiedAfterSend = Boolean(
+              sentSnapshot && settings.mode !== sentSnapshot.mode,
+            );
+            if (modeModifiedAfterSend) {
+              hasInFlightLocalEdits = true;
+            } else {
+              mode = remote.mode;
+              settings.mode = remote.mode;
+              modeMix.tree = mode === "tree" ? 1 : 0;
+              modeMix.river = mode === "river" ? 1 : 0;
+              modeMix.hearth = mode === "hearth" ? 1 : 0;
+            }
+          }
+
+          if (typeof remote.zoom === "number" && isFinite(remote.zoom)) {
+            const zoomModifiedAfterSend = Boolean(
+              sentSnapshot && settings.zoom !== sentSnapshot.zoom,
+            );
+            if (zoomModifiedAfterSend) {
+              hasInFlightLocalEdits = true;
+            } else {
+              settings.zoom = clamp(remote.zoom, 0.94, 1.22);
+              zoomTarget = settings.zoom;
+              cam.zoom = settings.zoom;
+            }
+          }
+
+          if (remote.greeting && typeof remote.greeting === "object") {
+            const rg = Object.assign({}, DEFAULT_GREETING, remote.greeting);
+            for (const gk of [
+              "eyebrow",
+              "title",
+              "sub",
+              "to",
+              "l1",
+              "l2",
+              "sign",
+            ]) {
+              const gModifiedAfterSend = Boolean(
+                sentSnapshot &&
+                sentSnapshot.greeting &&
+                greeting[gk] !== sentSnapshot.greeting[gk],
+              );
+              if (gModifiedAfterSend) {
+                hasInFlightLocalEdits = true;
+              } else if (typeof rg[gk] === "string") {
+                greeting[gk] = rg[gk];
+              }
+            }
+          }
+
+          if (Array.isArray(remote.photos)) {
+            const remotePhotos = remote.photos
+              .filter((p) => typeof p === "string" && p.trim())
+              .slice(0, 12);
+            const photosModifiedAfterSend = Boolean(
+              sentSnapshot &&
+              Array.isArray(sentSnapshot.photos) &&
+              JSON.stringify(photos) !== JSON.stringify(sentSnapshot.photos),
+            );
+            if (photosModifiedAfterSend) {
+              hasInFlightLocalEdits = true;
+            } else {
+              photos.splice(0, photos.length, ...remotePhotos);
+              store.set("photos", photos);
+              photos.forEach(ensurePhotoImg);
+            }
+          }
+
+          if (hasInFlightLocalEdits) {
+            stateRev = Math.max(stateRev, rRev) + 1;
+            stateUpdatedAt = Math.max(stateUpdatedAt + 1, rUpd + 1, Date.now());
+          } else {
+            stateRev = rRev;
+            stateUpdatedAt = rUpd;
+          }
+          reconciledGen += 1;
+          store.set("stateMeta", { stateRev, updatedAt: stateUpdatedAt });
+          store.set("photos", photos);
+          saveSettings(true);
+          setHue(settings.hue, true, true);
+          buildTree();
+          buildGround();
+          buildSnow();
+          buildMotes();
+          buildCards();
+          buildRiver();
+          syncModeUI();
+          updatePhotoCount();
+          renderGallery();
+          syncSettingsUI();
+          syncGestUI();
+          el("btnMusic").classList.toggle("on", !!settings.music);
+          el("btnMusic").setAttribute(
+            "aria-pressed",
+            settings.music ? "true" : "false",
+          );
+          if (!settings.music) {
+            try {
+              el("bgm").pause();
+            } catch (e) {}
+          }
+          return true;
+        }
+
         async function hydrateFromBackend() {
           if (typeof fetch !== "function") return false;
           try {
@@ -9487,92 +9730,7 @@
             if (!res || !res.ok) return false;
             const data = await res.json();
             const remote = data && data.state;
-            if (!remote || typeof remote !== "object") return false;
-            const rRev =
-              typeof remote.stateRev === "number" ? remote.stateRev : 0;
-            const rUpd =
-              typeof remote.updatedAt === "number" ? remote.updatedAt : 0;
-            // Only apply remote state if it is strictly newer than current local (stateRev, updatedAt)
-            if (
-              rRev < stateRev ||
-              (rRev === stateRev && rUpd <= stateUpdatedAt)
-            ) {
-              return false;
-            }
-            stateRev = rRev;
-            stateUpdatedAt = rUpd;
-            store.set("stateMeta", { stateRev, updatedAt: stateUpdatedAt });
-            if (remote.settings && typeof remote.settings === "object") {
-              if ([0.6, 1, 1.5].includes(remote.settings.dust)) {
-                settings.dust = remote.settings.dust;
-              }
-              if ([0, 1, 2].includes(remote.settings.snow)) {
-                settings.snow = remote.settings.snow;
-              }
-              if ([6, 12, 20].includes(remote.settings.gifts)) {
-                settings.gifts = remote.settings.gifts;
-              }
-              if ([0, 1, 2].includes(remote.settings.fw)) {
-                settings.fw = remote.settings.fw;
-              }
-              if ([0.7, 1, 1.5].includes(remote.settings.gestSens)) {
-                settings.gestSens = remote.settings.gestSens;
-              }
-              if (typeof remote.settings.music === "boolean") {
-                settings.music = remote.settings.music;
-              }
-              if (
-                typeof remote.settings.hue === "number" &&
-                isFinite(remote.settings.hue)
-              ) {
-                settings.hue =
-                  ((Math.round(remote.settings.hue) % 360) + 360) % 360;
-              }
-            }
-            if (["tree", "river", "hearth"].includes(remote.mode)) {
-              mode = remote.mode;
-              settings.mode = remote.mode;
-              modeMix.tree = mode === "tree" ? 1 : 0;
-              modeMix.river = mode === "river" ? 1 : 0;
-              modeMix.hearth = mode === "hearth" ? 1 : 0;
-            }
-            if (typeof remote.zoom === "number" && isFinite(remote.zoom)) {
-              settings.zoom = clamp(remote.zoom, 0.94, 1.22);
-              zoomTarget = settings.zoom;
-              cam.zoom = settings.zoom;
-            }
-            if (remote.greeting && typeof remote.greeting === "object") {
-              Object.assign(greeting, DEFAULT_GREETING, remote.greeting);
-            }
-            if (Array.isArray(remote.photos)) {
-              photos = remote.photos
-                .filter((p) => typeof p === "string" && p.trim())
-                .slice(0, 12);
-              store.set("photos", photos);
-              photos.forEach(ensurePhotoImg);
-            }
-            saveSettings(true);
-            setHue(settings.hue, true, true);
-            buildTree();
-            buildGround();
-            buildSnow();
-            buildMotes();
-            syncModeUI();
-            updatePhotoCount();
-            renderGallery();
-            syncSettingsUI();
-            syncGestUI();
-            el("btnMusic").classList.toggle("on", !!settings.music);
-            el("btnMusic").setAttribute(
-              "aria-pressed",
-              settings.music ? "true" : "false",
-            );
-            if (!settings.music) {
-              try {
-                el("bgm").pause();
-              } catch (e) {}
-            }
-            return true;
+            return applyRemoteState(remote, null);
           } catch (e) {
             return false;
           }
@@ -9755,6 +9913,16 @@
           },
           exportSnapshot,
           hydrateFromBackend,
+          flushSync() {
+            return syncQueue;
+          },
+          setStateMeta,
+          get stateRev() {
+            return stateRev;
+          },
+          get updatedAt() {
+            return stateUpdatedAt;
+          },
           destroy,
           get isDestroyed() {
             return destroyed;

@@ -513,6 +513,7 @@ export default {
                     body: {
                       ok: false,
                       conflict: true,
+                      staleIgnored: true,
                       error: "stale baseRev",
                       state: cloneState(state),
                     },
@@ -528,12 +529,16 @@ export default {
                     body: {
                       ok: false,
                       conflict: true,
+                      staleIgnored: true,
                       error: "stale stateRev",
                       state: cloneState(state),
                     },
                   };
                 }
-                if (reqRev === state.stateRev && state.stateRev > 0) {
+                if (
+                  reqRev === state.stateRev &&
+                  (state.stateRev > 0 || state.updatedAt > 0)
+                ) {
                   // Tie-breaking on (stateRev, updatedAt): reject same-revision requests
                   // with an older or equal timestamp to prevent out-of-order field tearing.
                   if (
@@ -545,6 +550,7 @@ export default {
                       body: {
                         ok: false,
                         conflict: true,
+                        staleIgnored: true,
                         error: "stale or duplicate updatedAt for same stateRev",
                         state: cloneState(state),
                       },

@@ -2469,6 +2469,20 @@
         const inL2 = document.getElementById("inL2");
         const inSign = document.getElementById("inSign");
 
+        const THEME_HUES = { aurora: 278, rose: 340, gold: 24, ice: 202 };
+        function hueToThemeKey(h) {
+          const norm = ((Math.round(h) % 360) + 360) % 360;
+          let best = "aurora",
+            bestD = 1e9;
+          for (const [k, th] of Object.entries(THEME_HUES)) {
+            const d = Math.abs(((norm - th + 540) % 360) - 180);
+            if (d < bestD) {
+              bestD = d;
+              best = k;
+            }
+          }
+          return best;
+        }
         const classicStore = {
           get() {
             try {
@@ -2485,6 +2499,18 @@
           },
         };
         const savedClassic = classicStore.get();
+        let stateRev =
+          typeof savedClassic.stateRev === "number" &&
+          isFinite(savedClassic.stateRev) &&
+          savedClassic.stateRev >= 0
+            ? Math.floor(savedClassic.stateRev)
+            : 0;
+        let stateUpdatedAt =
+          typeof savedClassic.updatedAt === "number" &&
+          isFinite(savedClassic.updatedAt) &&
+          savedClassic.updatedAt >= 0
+            ? Math.floor(savedClassic.updatedAt)
+            : 0;
         if (savedClassic.themeKey && THEMES[savedClassic.themeKey]) {
           themeKey = savedClassic.themeKey;
           theme = THEMES[themeKey];
@@ -2507,8 +2533,114 @@
               ? savedClassic.sign.trim()
               : "小喵",
         };
-        function saveClassicState() {
+        let classicSyncQueue = Promise.resolve();
+        let classicReconciledGen = 0;
+        function captureClassicSnapshot() {
+          return {
+            stateRev,
+            updatedAt: stateUpdatedAt,
+            themeKey,
+            settings: {
+              hue: THEME_HUES[themeKey] || 278,
+              music: !userPaused,
+            },
+            greeting: {
+              to: cardText.to,
+              l1: cardText.l1,
+              l2: cardText.l2,
+              sign: cardText.sign,
+            },
+          };
+        }
+        function applyRemoteClassicState(remote, sentSnapshot) {
+          if (!remote || typeof remote !== "object") return false;
+          const rRev =
+            typeof remote.stateRev === "number" && isFinite(remote.stateRev)
+              ? Math.floor(remote.stateRev)
+              : 0;
+          const rUpd =
+            typeof remote.updatedAt === "number" && isFinite(remote.updatedAt)
+              ? Math.floor(remote.updatedAt)
+              : 0;
+          if (!sentSnapshot) {
+            if (
+              rRev < stateRev ||
+              (rRev === stateRev && rUpd <= stateUpdatedAt)
+            ) {
+              return false;
+            }
+          }
+          let hasInFlightEdits = false;
+          if (
+            remote.settings &&
+            typeof remote.settings === "object" &&
+            typeof remote.settings.hue === "number"
+          ) {
+            const nextThemeKey = hueToThemeKey(remote.settings.hue);
+            const themeModified = Boolean(
+              sentSnapshot && themeKey !== sentSnapshot.themeKey,
+            );
+            if (themeModified) {
+              hasInFlightEdits = true;
+            } else if (THEMES[nextThemeKey]) {
+              themeKey = nextThemeKey;
+              theme = THEMES[nextThemeKey];
+              buildSprites();
+              buildColors();
+              buildGradients();
+              document.documentElement.style.setProperty("--glow", theme.glow);
+              if (sw) {
+                [...sw.children].forEach((el) =>
+                  el.classList.toggle("sel", el.dataset.k === themeKey),
+                );
+              }
+            }
+          }
+          if (remote.greeting && typeof remote.greeting === "object") {
+            for (const gk of ["to", "l1", "l2", "sign"]) {
+              const gModified = Boolean(
+                sentSnapshot &&
+                sentSnapshot.greeting &&
+                cardText[gk] !== sentSnapshot.greeting[gk],
+              );
+              if (gModified) {
+                hasInFlightEdits = true;
+              } else if (
+                typeof remote.greeting[gk] === "string" &&
+                remote.greeting[gk].trim()
+              ) {
+                cardText[gk] = remote.greeting[gk].trim();
+              }
+            }
+            l0.textContent = cardText.to;
+            l1.textContent = cardText.l1;
+            l2.textContent = cardText.l2;
+            signEl.textContent = "—— " + cardText.sign;
+            inTo.value = cardText.to === "亲爱的你" ? "" : cardText.to;
+            inL1.value = cardText.l1 === "圣诞快乐" ? "" : cardText.l1;
+            inL2.value =
+              cardText.l2 === "愿所有的美好都如约而至" ? "" : cardText.l2;
+            inSign.value = cardText.sign === "小喵" ? "" : cardText.sign;
+          }
+          if (hasInFlightEdits) {
+            stateRev = Math.max(stateRev, rRev) + 1;
+            stateUpdatedAt = Math.max(stateUpdatedAt + 1, rUpd + 1, Date.now());
+          } else {
+            stateRev = rRev;
+            stateUpdatedAt = rUpd;
+          }
+          classicReconciledGen += 1;
+          saveClassicState(true);
+          return true;
+        }
+        function saveClassicState(skipRemote) {
+          if (!skipRemote) {
+            stateRev += 1;
+            stateUpdatedAt = Math.max(stateUpdatedAt + 1, Date.now());
+          }
           classicStore.set({
+            stateRev,
+            updatedAt: stateUpdatedAt,
             themeKey,
             to: cardText.to,
             l1: cardText.l1,
@@ -2517,6 +2649,48 @@
             bgmTarget,
             userPaused,
           });
+          if (!skipRemote && typeof fetch === "function") {
+            const queuedGen = classicReconciledGen;
+            const queuedSnapshot = captureClassicSnapshot();
+            classicSyncQueue = classicSyncQueue
+              .then(async () => {
+                const payload =
+                  classicReconciledGen !== queuedGen
+                    ? captureClassicSnapshot()
+                    : queuedSnapshot;
+                const res = await fetch("../api/state", {
+                  method: "PUT",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify(payload),
+                });
+                if (!res) return;
+                let data = null;
+                try {
+                  if (typeof res.json === "function") {
+                    data = await res.json();
+                  }
+                } catch (e) {}
+                const remote = data && data.state;
+                const isConflict =
+                  res.status === 409 ||
+                  !res.ok ||
+                  Boolean(
+                    data &&
+                    (data.conflict || data.staleIgnored || data.ok === false),
+                  ) ||
+                  Boolean(
+                    remote &&
+                    typeof remote === "object" &&
+                    (remote.stateRev > payload.stateRev ||
+                      (remote.stateRev === payload.stateRev &&
+                        remote.updatedAt > payload.updatedAt)),
+                  );
+                if (isConflict && remote && typeof remote === "object") {
+                  applyRemoteClassicState(remote, payload);
+                }
+              })
+              .catch(() => {});
+          }
         }
 
         let toastTimer = 0;
@@ -2929,6 +3103,16 @@
 
         layout(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2));
         requestAnimationFrame(frame);
+        if (typeof fetch === "function") {
+          void fetch("../api/state", { method: "GET" })
+            .then((res) => (res && res.ok ? res.json() : null))
+            .then((data) => {
+              if (data && data.state) {
+                applyRemoteClassicState(data.state, null);
+              }
+            })
+            .catch(() => {});
+        }
 
         // 浏览器要求用户先动手才能出声：第一次点击 / 按键时补上 BGM
         const kickAudio = () => {

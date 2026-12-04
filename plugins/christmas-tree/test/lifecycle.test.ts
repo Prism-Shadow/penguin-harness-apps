@@ -1013,4 +1013,138 @@ describe("christmas-tree lifecycle & anti-pattern regressions", () => {
 
     disposeAll();
   });
+
+  it("synchronizes rejected client memory state, UI controls, and localStorage on 409 save conflict so subsequent edits to other fields never write stale values back", async () => {
+    const indexHtml = readAsset("../workbenches/christmas-tree/ui/index.html");
+    const { open, disposeAll } = await createTempHost();
+    const api = open();
+
+    const makeFetch = () => async (url: string, init?: any) => {
+      const method = init?.method || "GET";
+      const path = url.replace(/^\.\.\/api/, "");
+      const body = init?.body ? JSON.parse(init.body) : null;
+      const res = await api.handle({
+        method,
+        path,
+        query: {},
+        headers: {},
+        body,
+      });
+      return {
+        ok: (res.status ?? 200) < 400,
+        status: res.status ?? 200,
+        json: async () => res.body,
+      };
+    };
+
+    // Seed baseline state (stateRev: 1, updatedAt: 1000)
+    await api.handle({
+      method: "PUT",
+      path: "/state",
+      query: {},
+      headers: {},
+      body: {
+        stateRev: 1,
+        updatedAt: 1000,
+        mode: "tree",
+        settings: {
+          hue: 340,
+          dust: 1,
+          snow: 1,
+          gifts: 12,
+          fw: 1,
+          music: true,
+          gestSens: 1,
+        },
+        greeting: {
+          title: "Merry Christmas",
+          sub: "圣诞夜 · 点亮冬日心愿",
+        },
+      },
+    });
+
+    const storageA = new Map<string, string>();
+    const storageB = new Map<string, string>();
+    const pageA = createInteractiveSandbox(indexHtml, {
+      storage: storageA,
+      fetchImpl: makeFetch(),
+    });
+    const pageB = createInteractiveSandbox(indexHtml, {
+      storage: storageB,
+      fetchImpl: makeFetch(),
+    });
+    await pageA.tree.hydrateFromBackend();
+    await pageB.tree.hydrateFromBackend();
+    expect(pageA.tree.stateRev).toBe(1);
+    expect(pageB.tree.stateRev).toBe(1);
+
+    // 1. Page B updates hue to 180 at t=2000 (stateRev: 2, updatedAt: 2000) and saves first
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(2000);
+    pageB.tree.setHue(180);
+    await pageB.tree.flushSync();
+    expect(pageB.tree.stateRev).toBe(2);
+    expect(pageB.tree.updatedAt).toBe(2000);
+    expect(pageB.tree.settings.hue).toBe(180);
+
+    // 2. Old Page A updates hue to 30 with an older timestamp (stateRev: 2, updatedAt: 1500)
+    nowSpy.mockReturnValue(1500);
+    pageA.tree.setHue(30);
+    await pageA.tree.flushSync();
+
+    // Verify Page A immediately reconciled its memory state, UI controls, and localStorage to server's hue: 180
+    expect(pageA.tree.settings.hue).toBe(180);
+    expect(pageA.tree.pal.hue).toBe(180);
+    expect(pageA.tree.stateRev).toBe(2);
+    expect(pageA.tree.updatedAt).toBe(2000);
+    expect(pageA.getEl("hue").value).toBe("180");
+    expect(pageA.getEl("hueVal").textContent).toBe("180°");
+    expect(JSON.parse(storageA.get("xm2.settings")!).hue).toBe(180);
+    expect(JSON.parse(storageA.get("xm2.stateMeta")!)).toEqual({
+      stateRev: 2,
+      updatedAt: 2000,
+    });
+
+    // 3. User on Page A now edits greeting title and toggles snow=2, then saves
+    nowSpy.mockReturnValue(2500);
+    pageA.tree.setGreeting({ title: "星愿成真 · 2026" });
+    for (const btn of pageA.segButtons) {
+      if (btn.parentElement.dataset.key === "snow" && btn.dataset.v === "2") {
+        btn.click();
+      }
+    }
+    await pageA.tree.flushSync();
+
+    expect(pageA.tree.settings.hue).toBe(180);
+    expect(pageA.tree.settings.snow).toBe(2);
+    expect(pageA.tree.greeting.title).toBe("星愿成真 · 2026");
+    expect(pageA.tree.stateRev).toBe(4);
+
+    // 4. Reload page and verify server state: both hue=180 and new title/snow are preserved, stale hue=30 was never written back
+    const serverStateRes = await api.handle({
+      method: "GET",
+      path: "/state",
+      query: {},
+      headers: {},
+      body: null,
+    });
+    const serverState = (serverStateRes.body as any).state;
+    expect(serverState.settings.hue).toBe(180);
+    expect(serverState.settings.snow).toBe(2);
+    expect(serverState.greeting.title).toBe("星愿成真 · 2026");
+
+    const reloadedStorage = new Map<string, string>(storageA);
+    const pageReloaded = createInteractiveSandbox(indexHtml, {
+      storage: reloadedStorage,
+      fetchImpl: makeFetch(),
+    });
+    await pageReloaded.tree.hydrateFromBackend();
+    expect(pageReloaded.tree.settings.hue).toBe(180);
+    expect(pageReloaded.tree.pal.hue).toBe(180);
+    expect(pageReloaded.tree.settings.snow).toBe(2);
+    expect(pageReloaded.tree.greeting.title).toBe("星愿成真 · 2026");
+    expect(pageReloaded.getEl("hue").value).toBe("180");
+    expect(pageReloaded.getEl("heroTitle").textContent).toBe("星愿成真 · 2026");
+
+    disposeAll();
+  });
 });
