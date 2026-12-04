@@ -2,80 +2,57 @@
 
 [简体中文](README.zh.md)
 
-Recover an animated world-space camera and subject path from a monocular video or a calibrated PNG sequence. The workbench runs OpenCV and the bundled weights locally. The latest stable Blender 5.3 release is the default and the acceptance-test version. Blender 4.2 and 4.5 LTS are also supported.
+New jobs track the camera in a fixed ground frame from video or PNG sequences on a local CPU. The origin is the first supported camera projected onto the floor. Z points upward.
 
-## Install and run
+## Fixed-ground tracking (0.9.23)
 
-1. Extract the plugin tarball or run `npm ci` and `npm run build:desks` in this repository. Install the resulting package directory with `penguin plugin install /absolute/path/to/package`. Enable Camera Trajectory from the host plugin library to add its App Center shortcut.
-2. Open the workbench in App Center and review **Environment check**. The server uses `PENGUIN_CAMERA_PYTHON` when set. Otherwise it checks `python` first on Windows and `python3` first elsewhere. Python 3.10 or newer is supported. If `numpy` or `cv2` is missing, or OpenCV is older than 4.10, select **Set up environment** once. The server creates a project virtual environment, prefers `uv` when available, and activates the interpreter after verifying both imports. Internet access is used during dependency installation. Local tracking runs offline.
-3. To download `.blend` files, install Blender 5.3 on the server. The service looks for `blender-5.3` on `PATH`, then `blender`. On Windows it checks the standard Blender 5.3, 4.5 and 4.2 Program Files locations before `PATH`. Set `PENGUIN_CAMERA_BLENDER` to the absolute path of the executable to override discovery, and restart the service after changing its environment. Select **Check again** once Blender is available. To use Blender 4.2 or 4.5 LTS, export from the same trajectory JSON with that version.
+Use automatic registration for square tiles, pavement directions or floor parallax verified against scene verticals. Ground distances in jobs submitted through the workbench use relative units. Unsupported frames carry null poses. The solver stores these ground poses for use in pelvis tracking.
 
-Open Camera Trajectory in App Center and choose a video or a PNG sequence. MP4, MOV and WebM files can be up to 48 MiB. For a PNG sequence, provide `intrinsics.json` and choose calibrated dynamic rotation, the legacy calibrated comparison, or movie tracking. Frames are ordered by filename, and the sequence can be up to 1 GiB. Either input can contain up to 3,000 frames. Set the estimated subject height and select Build .blend if needed. **Track video** runs locally and works offline. The workbench has no model-service dependency. Inference uses CPU-only OpenCV DNN and bundled weights.
+**Track camera** generates both the fixed-ground JSON and the camera-in-pelvis JSON in one job. Under **Export**, download the camera-in-pelvis JSON or build the matching subject-relative Blender animation. Playback opens in the pelvis frame when the subject result is ready. A failed pelvis stage can be retried separately, and saved 0.9.0 jobs can add the pelvis result on request. It includes the pelvis in ground coordinates where metric support is available. Elsewhere the relative result uses a camera-space subject estimate. Existing jobs keep their original conventions. Playback and retries for saved 0.9.2 jobs use the pelvis frame.
 
-Review the video or use the sequence scrubber, then compare the world and pelvis paths and check the diagnostics after tracking. Download the generated `.blend`, or save the JSON and Blender script side by side and run the script in Blender’s Scripting workspace.
+Open **Evolution history** to view the black capability-score curve through round 37 (holdout-v9, automatic video). Select or focus a point for its measurements and decision.
 
-**Optimization history** shows a chronological capability index out of 100. The weights are accuracy 45%, world tracking 20%, robustness 20% and efficiency 15%. Gains are retained only with comparable evidence. The original metrics and rejected trials are available in the point details. Dotted product milestones carry no weight. [Round data](docs/evolution.json)
+## Install
 
-### Get started
+Run `npm ci` and `npm run build:desks` from the repository root, then register the package with `penguin plugin install /absolute/path/to/package`. Enable Camera Trajectory in the host plugin library.
 
-Try the bundled synthetic orbit from the empty state. It runs locally and opens the 3D view with a JSON download. Failures show the local stage, process exit code when available, and a short error excerpt. [Sample layout](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/workbench-sample-layout.png) Drop a video, or PNG frames and intrinsics, into the upload area to see file details. Reopen the three-step guide from the header. Local jobs show decoding, foreground, geometry and temporal progress, plus export when requested. Cancel a running local job in the workbench. Open the 3D legend for the frustum and path. Use Space to play or pause, the left and right arrows to step, and R to reset the view.
+Version 0.7.12 learns a signed pelvis azimuth from the existing head, hip and foot features. The anatomical solver checks the agreement of successive body observations and applies a stationary-pose constraint when image changes are confined to the head. Sustained occlusion uses the previous sequence decoder. The output records `diagnostics.part_heading_enabled` and per-frame `stationary_root_weight` when a hold is applied.
 
-[First launch](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/workbench-onboarding.png) · [Dark preview](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/workbench-dark.png) · [Unified score curve](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/workbench-score.png)
+Expand **Environment check** under **New task** to inspect the server interpreter, packages, tracking scripts, CPU weights, video tools and Blender. Missing items offer installation of Python 3.11 and its tracking packages, FFmpeg and ffprobe, or Blender. Downloads go into the workbench data directory and become active only after verification, including after restart. Bundled scripts and weights can be restored offline. Failed installations show the cause and can be retried. Platforms without a compatible download show manual setup instructions. PNG input can run without the video decoder. Tracking and JSON downloads can run without Blender. Working versions that differ from the tested dependencies are flagged.
 
-### Explore the 3D path
+## Track a video
 
-The workbench opens in the **World** 3D view. The turquoise line is the camera path estimated from the background. The dashed orange line is the subject’s pelvis path. Switch to **Relative to subject** to hold the subject at the origin. A person running past a camera can then appear as camera motion. The world curves show displacement and elevation relative to the first camera position. The pelvis curves show range and elevation relative to the subject.
+When a tracked person crosses the frame, version 0.7.5 uses full-image hip observations to recover the pelvis ray. It checks torso texture across frames before correcting the relative rotation. Frames between detections are marked as predicted. Since 0.7.6 the heading detector follows the same tracked hips in the original and mirrored views and uses the observed pelvis ray when fitting camera azimuth.
 
-Drag to orbit, use the wheel to zoom, and right- or middle-drag to pan. Double-click to reset. A path point or jump marker seeks to the matching video or PNG frame. **Top view** uses the selected coordinate system. The checks show background support, foreground masking, reprojection residuals, directional speed, and high-frequency motion at a common sample rate. If world motion is unobservable, the workbench opens Relative to subject and shows the reason and background coverage.
+Since 0.7.4 the default solver reconstructs the hip line from hip pixels, torso scale and relative landmark depths in the original and mirrored views. Consistent nearby observations constrain the pelvis vertical to be perpendicular to that line while preserving the estimated tilt about it. Each frame records the constraint weight in `anatomical_tilt_weight`. At zero weight the earlier tilt estimate carries through. Z measures displacement along the pelvis vertical.
 
-| Clip and zero-based frame | World travel and units | World view |
-|---|---:|---|
-| `02_rocky_dock` · 100 | 26.29 relative units, metric scale unresolved | [Relative-scale view](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/world-model-rocky.png) |
-| `04_lalaland_pier` · 153 | Camera 2.18 m, subject 8.28 m | [Earlier screenshot](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/world-model-pier.png) |
+Select an MP4, MOV or WebM under **New tracking job** and click **Track camera**. The workbench assumes square pixels, a centered principal point and a 60° field of view along the longer edge. The output records this with `intrinsics.estimated`. FFmpeg and ffprobe must be on the server PATH. Video is resampled on its presentation timeline to 25 fps, with up to 640 pixels on the long edge. Limits are one shot, 120 seconds, 1 GiB uploaded and 1 GiB of extracted PNGs per job.
 
-Three films have metric paths. Seven have relative-scale paths, including six with gaps. See the evidence table for estimated travel and pose coverage. [Film results](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/world-track-results.md)
+## Track a PNG sequence
 
-### Blender exports
+Install `tools/requirements.txt` in a Python 3.11 environment and set `PENGUIN_CAMERA_PYTHON` to its interpreter before starting the server. In **New tracking job**, choose **PNG sequence** and select at least two same-size frames from one shot. The workbench estimates intrinsics from the first frame using a 60° long-edge field of view and processes the sequence at 25 fps. Use numerically ordered filenames. Failed or cancelled jobs can reuse their uploaded input.
 
-`--mode world` is the default. The camera follows its world poses and an independent `Subject path` empty follows the pelvis. `--mode subject` parents the camera to `Subject root` for retargeting or task evaluation. Choose a mode before running or build either export from the result. If `world.status` is `unobservable`, only the relative export is offered. The world legend shows cumulative camera and subject distance, their ratio, and each start-to-end displacement. [Download options](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/world-primary-downloads.png)
-
-For command-line use, use the interpreter shown by **Environment check** or install `tools/requirements.txt` into a separate virtual environment.
+A calibration file contains `width`, `height`, `fx`, `fy`, `cx`, `cy` in pixels, and optional `fps` (default 25). Run from the plugin directory:
 
 ```bash
-CUDA_VISIBLE_DEVICES="" python tools/track.py \
-  --images /path/images --intrinsics /path/intrinsics.json --out /path/trajectory.json
-python tools/verify_trajectory.py /path/trajectory.json
+python tools/ground_solver.py --images /data/shot/images \
+  --intrinsics /data/shot/intrinsics.json --out output/trajectory.json
+```
+
+In the separately generated camera-in-pelvis JSON, each frame contains the camera center in meters and a unit quaternion in wxyz order in the moving pelvis frame. At rest +X points to the subject’s left, −Y forward and +Z upward. The camera looks along its own −Z. Scale uses a fixed 1.65 m anthropometric prior. The default solver `anatomical` estimates signed azimuth from hips, shoulders and the camera ray. It checks the same person in the original and mirrored image and fits repeated observations over time. Each frame records mirror agreement (`anatomical_heading_observed`), local support (`anatomical_heading_weight`) and the signed adjustment after the head stage (`anatomical_heading_adjustment_deg`). Short gaps can use nearby measurements. Long gaps lose anatomical support. Select `--variant headvote` to reproduce 0.7.1. It estimates pelvis tilt from calibrated images and uses visible poses around an occlusion. Each frame includes an occlusion score and a flag for interpolated occlusion recovery. The per-frame recovery status and anchor interval identify interpolated or unbracketed estimates. The output includes the image support for the head-based estimate and its signed adjustment in degrees. Select `--variant arcs` for 0.5.1, `--variant anchors` for 0.5.0, `--variant motion` for 0.4.0 or `--variant detail` for 0.3.0. See the [offline Docker example](README.zh.md) and [0.6.0 paired results after occlusion](docs/pelvis-reacquire.zh.md).
+
+## Review and export
+
+Open **Task history** and select a job. Source footage and the trajectory share one playback timeline. On narrow screens, switch between them at the same frame. Open **Trajectory curves and solver details** to see elevation, distance and solver metrics together. Click the curve to seek. For fixed-ground jobs, the 3D view, top view and curves show the camera in the moving pelvis frame. Space plays or pauses, arrow keys step frames, and R resets the view.
+
+Download the trajectory JSON and the Blender script together, or build a subject-relative `.blend` in the workbench. Blender export uses `PENGUIN_CAMERA_BLENDER` or the server's Blender executable. The exporter supports Blender 4.2 LTS, 4.5 LTS and 5.3. JSON and script downloads are also available on hosts without Blender.
+
+To validate an existing result and export it from the command line:
+
+```bash
+python3 tools/verify_trajectory.py /path/to/subject-trajectory.json
 blender -b --python-exit-code 1 -P tools/blender_export.py -- \
-  --mode world --trajectory /path/trajectory.json --blend /path/camera-world.blend
+  --mode subject --trajectory /path/to/subject-trajectory.json --blend /path/to/camera-subject.blend
 ```
 
-To track a video, use `--video /path/shot.mp4`. For a fixed lens with a known 35 mm equivalent focal length for this framing, enter it in the workbench video form (8–250 mm) or pass `--focal-mm 70`. This uses the image center as the principal point. Leave the field blank for automatic calibration. Full intrinsics can be supplied for either input and use image dimensions, `fx/fy/cx/cy`, and `fps`. `primary_output` identifies `world` as the primary output. It holds metric camera positions, `wxyz` quaternions, and subject positions. The first reliable pelvis anchors the origin and its horizontal forward direction defines −Y. Both modes use Blender Z-up and camera-local −Z forward. When `status` is `unobservable`, the metric world arrays are `null`. `subject_relative` describes the root `frames` used for task evaluation and retargeting. Each pose is anchored at the corresponding pelvis.
-
-Calibrated input defaults to `views-review`, which combines body landmarks and full background rotation. A dynamic head and chest target provides a weak orientation constraint, while ground geometry and foot contact help recover metric scale. Uncalibrated video defaults to `movie`. The landmark model was trained on procedural characters. The calibrated image path assumes a 1.65 m subject by default. Adjust it with `--subject-height`.
-
-The CPU-only container also runs with networking disabled after the build:
-
-```bash
-docker build -t camera-trajectory-cpu tools
-docker run --rm --network none -v /path/job:/job camera-trajectory-cpu \
-  --images /job/images --intrinsics /job/intrinsics.json --out /job/trajectory.json
-```
-
-## Measurements
-
-We compared frozen v24 and v25 on 20 new holdout-v25 clips and verified the Blender references and frame timestamps. All 2,500 frames used the calibrated synthetic subject height of 1.65 m. CPU timing used one logical core and single-threaded OpenCV. ATE uses one whole-trajectory rigid alignment. Unaligned position RMSE compares the original pelvis-frame coordinates.
-
-| Entry point | Aligned ATE cm | Unaligned position RMSE cm | RotErr ° | RPE | CPU ms/frame |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Calibrated PNG + intrinsics | 10.90 → 10.88 | 20.34 → 20.33 | 2.36 → 2.36 | 2.28 → 2.26 | 12.82 → 12.59 |
-| Default automatic video | 18.64 → 18.64 | 30.77 → 30.77 | 3.58 → 3.58 | 3.19 → 3.14 | 15.10 → 15.11 |
-| Video with correct equivalent focal length | 20.10 → 20.09 | 30.44 → 30.43 | 3.92 → 3.92 | 3.20 → 3.15 | 11.91 → 11.88 |
-
-Calibrated images measured 10.88 cm and 2.36°. Default video measured 18.64 cm and 3.58°. The slowest clip averaged 17.21 ms per frame. The calibrated path reconciles image-space pelvis rays with heading and position. Floor-height influence fades at the edges of observed support within each shot. Blender world exports carry the trajectory confidence in the scene. [Reference checks and paired results](docs/reference-audit.md#v25-同批配对结果)
-
-## Limitations
-
-- These metrics use procedural humans. Independently moving camera and subject clip `018` measured 12.63 cm and 1.44° with calibrated images. An earlier difficult clip still measured 27.78 cm and 3.29°.
-- All ten reference films kept their general-video path and identical trajectory output. The two real TUM RGB-D motion-capture sequences still have relative scale only. The `walking_xyz` world-camera endpoint direction is off by 120.37°. [Motion-capture reference](docs/reference-audit.md) · [Qualitative film review](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/world-track-results.md)
-
-[Historical source and Blender proxy comparisons](docs/film-preview.jpg)
+Historical evaluation results are available in the [reference audit](docs/reference-audit.md).

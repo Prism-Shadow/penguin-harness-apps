@@ -285,73 +285,17 @@ function scoreChart(timeline, detail) {
   return node("div", { className: "evolution-scroll" }, chart);
 }
 
-function roundTable(rows) {
-  const headings = [
-    t("Method", "方法"),
-    "ATE (cm)",
-    "RotErr (°)",
-    "RPE",
-    "ms",
-    t("Raw Score", "原始 Score"),
-    t("Capability", "综合分"),
-    t("Decision", "取舍"),
-  ].map((label) => node("th", { scope: "col" }, label));
-  return node(
-    "div",
-    { className: "evolution-table" },
-    node(
-      "table",
-      {},
-      node("thead", {}, node("tr", {}, headings)),
-      node(
-        "tbody",
-        {},
-        rows.map((row) =>
-          node(
-            "tr",
-            { className: "evolution-" + statusOf(row) },
-            node("th", { scope: "row", title: describe(row) }, method(row)),
-            ...[row.ATE, row.RotErr, row.RPE, row.latency].map((n) =>
-              node("td", {}, fixed(n)),
-            ),
-            node(
-              "td",
-              {},
-              (row.parent_score == null
-                ? ""
-                : fixed(row.parent_score, 3) + " → ") +
-                fixed(row.candidate_score, 3),
-            ),
-            node("td", {}, fixed(row.total)),
-            node(
-              "td",
-              {},
-              row.decision + (row.reason ? " · " + row.reason : ""),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 export function evolutionPanel() {
   const body = node(
     "div",
     { className: "evolution-content" },
-    hintText(t("Loading optimization history…", "正在读取优化记录…")),
+    hintText(t("Loading evolution history…", "正在读取进化记录…")),
   );
-  const panel = node(
-    "section",
-    { className: "camera-card camera-evolution" },
-    node("h2", {}, t("Optimization history", "优化记录")),
-    body,
-  );
+  const panel = node("section", { className: "camera-evolution" }, body);
   void fetch("./evolution.json")
     .then(async (response) => {
       if (!response.ok) throw new Error("evolution_missing");
       const { timeline, weights } = await response.json();
-      const rows = timeline.filter((row) => row.kind === "round");
       const detail = node(
         "p",
         { className: "evolution-detail", role: "status" },
@@ -388,18 +332,12 @@ export function evolutionPanel() {
           ),
         ),
         detail,
-        node(
-          "details",
-          {},
-          node("summary", {}, t("Round measurements", "逐轮指标")),
-          roundTable(rows),
-        ),
       );
     })
     .catch(() => {
       body.textContent = t(
-        "Could not load optimization history.",
-        "无法读取优化记录。",
+        "Could not load evolution history.",
+        "无法读取进化记录。",
       );
     });
   return panel;

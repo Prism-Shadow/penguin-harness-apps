@@ -38,6 +38,7 @@ export function worldPreview(data) {
       subjectPosition: world.subject_positions?.[i],
     })),
     isWorld: true,
+    standingGround: world.frame0_anchor?.origin === "ground_contact_pair",
     hasSubject: Boolean(world.subject_positions),
     relativeScale: world.unit === "relative",
     lengthUnit:
@@ -56,13 +57,19 @@ export function worldPreview(data) {
       world.diagnostics.world_subject_jumps ?? [],
     ),
     ground:
-      world.unit === "relative" || !world.subject_positions
+      world.frame0_anchor?.origin === "ground_contact_pair" ||
+      world.unit === "relative" ||
+      !world.subject_positions
         ? 0
         : -0.53 * data.subject_height_m,
   };
 }
 
 const warnings = {
+  standing_contact_unavailable: t(
+    "No verified standing contact. The origin is the first supported camera position.",
+    "未确认站立接触，原点取首个可跟踪的机位。",
+  ),
   relative_scale: t(
     "Camera translation is in relative units. Motion across unsupported intervals is unresolved.",
     "机位平移使用相对单位。缺少约束的区间位移未知。",
@@ -151,25 +158,9 @@ const percent = (value) =>
   value == null ? "—" : (100 * value).toFixed(0) + "%";
 
 export function unavailableWorld(data) {
-  const world = data.world;
-  if (!world)
-    return t(
-      "This job predates world tracking. Track the clip again to check world motion.",
-      "这份历史任务缺少世界系数据。重新反求可检查世界运动。",
-    );
-  const d = world.diagnostics;
-  const reasons =
-    world.reason_codes ??
-    d.warnings.filter((key) => key !== "estimated_intrinsics");
-  const evidence = t(
-    `Weak-texture area ${percent(d.weak_texture_fraction)}, usable ground coverage ${percent(d.ground_coverage)}, median static features ${fixed(d.static_feature_count_p50, 0)} per interval.`,
-    `低纹理面积 ${percent(d.weak_texture_fraction)}，地面约束覆盖 ${percent(d.ground_coverage)}，每区间静态点中位数 ${fixed(d.static_feature_count_p50, 0)}。`,
-  );
-  return [
-    t("World motion is unobservable.", "世界系不可解。"),
-    ...reasons.map((key) => warnings[key]).filter(Boolean),
-    evidence,
-  ].join(" ");
+  return data.world
+    ? t("Scene trajectory unavailable", "场景轨迹不可解")
+    : t("Pelvis-relative poses only", "仅有骨盆相对位姿");
 }
 
 export function worldDiagnostics(seek) {
@@ -178,26 +169,61 @@ export function worldDiagnostics(seek) {
     hidden: true,
   });
   const title = node("strong");
-  const summary = node("p");
+  const summary = node("summary");
   const notices = node("ul");
   const values = node("dl");
   const markers = node("div", { className: "camera-jumps" });
-  element.append(title, summary, notices, values, markers);
+  const diagnostics = node("details", {}, summary, notices, values);
+  element.append(diagnostics, markers);
 
   function update(data) {
     const d = data?.world?.diagnostics;
     element.hidden = !d;
     if (!d) return;
-    title.textContent = confidence[d.confidence] ?? "—";
+    title.textContent = confidence[d.confidence] ?? "";
     title.dataset.confidence = d.confidence;
-    summary.textContent = states[d.camera_state] ?? "";
+    summary.replaceChildren(
+      t("Scene diagnostics", "场景诊断"),
+      title.textContent ? " · " : "",
+      title,
+      states[d.camera_state] ? " · " + states[d.camera_state] : "",
+    );
     notices.replaceChildren(
-      ...[...new Set([...d.warnings, ...(data.world.reason_codes ?? [])])].map(
-        (key) => node("li", {}, warnings[key] ?? key),
-      ),
+      ...[
+        ...new Set([...(d.warnings ?? []), ...(data.world.reason_codes ?? [])]),
+      ].map((key) => node("li", {}, warnings[key] ?? key)),
     );
     notices.hidden = !notices.children.length;
-    const distribution = d.feature_band_counts;
+    if (typeof d.ground_registered === "boolean") {
+      const support = data.world.metric_reference?.ground_contact_pair?.frames;
+      const rows = [
+        [
+          t("Supported camera frames", "有背景支持的机位帧"),
+          percent(d.pose_coverage ?? d.metric_coverage),
+        ],
+        [
+          t("Registered floor keyframes", "成功定位地面的关键帧"),
+          percent(d.ground_coverage),
+        ],
+        [
+          t("Standing contact interval", "站立原点观测区间"),
+          support ? support.join(" – ") : "—",
+        ],
+        [
+          t("Background residual P90", "背景残差 P90"),
+          fixed(d.background_reprojection_px?.p90) + " px",
+        ],
+      ];
+      values.replaceChildren(
+        ...rows.flatMap(([label, value]) => [
+          node("dt", {}, label),
+          node("dd", {}, value),
+        ]),
+      );
+      markers.replaceChildren();
+      return;
+    }
+    const distribution = d.feature_band_counts ?? {};
     const total = distribution.upper + distribution.middle + distribution.lower;
     const models = d.model_counts;
     const intervals = models
@@ -216,7 +242,7 @@ export function worldDiagnostics(seek) {
           ? [
               [
                 t("Connected pose coverage", "可连接位姿覆盖"),
-                percent(d.metric_coverage),
+                percent(d.pose_coverage ?? d.metric_coverage),
               ],
             ]
           : []),
@@ -269,7 +295,7 @@ export function worldDiagnostics(seek) {
         ],
         [
           t("Background residual P50/P90", "背景残差 P50/P90"),
-          `${fixed(d.background_reprojection_px.p50)} / ${fixed(d.background_reprojection_px.p90)} px`,
+          `${fixed(d.background_reprojection_px?.p50)} / ${fixed(d.background_reprojection_px?.p90)} px`,
         ],
         [
           t("High freq. motion · world / pelvis", "位移高频 · 世界／骨盆"),
@@ -298,19 +324,10 @@ export function worldDiagnostics(seek) {
     markers.replaceChildren(
       ...(jumps.length
         ? [
-            node("span", {}, t("Jumps · zero-based frame", "跳变 · 从 0 编号")),
+            node("span", {}, t("Jump frames (from 0)", "跳变帧（从 0 编号）")),
             ...jumps,
           ]
-        : [
-            node(
-              "span",
-              {},
-              t(
-                "No jumps detected in the available paths",
-                "可用轨迹未检出跳变",
-              ),
-            ),
-          ]),
+        : []),
     );
   }
   return { element, update };

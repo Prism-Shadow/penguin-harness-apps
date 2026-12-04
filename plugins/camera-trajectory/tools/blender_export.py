@@ -171,7 +171,10 @@ def world_export_indices(positions):
 
 
 def build(payload,profile,progress=False,*,mode="world"):
-    if payload.get("coordinate_system")!="blender_z_up_camera_to_subject_root_quaternion_wxyz":
+    ground = payload.get("primary_output") == "fixed_ground"
+    if ground and (mode != "world" or payload.get("coordinate_system") != "blender_z_up_camera_to_ground_quaternion_wxyz"):
+        raise ValueError("Use the separately exported subject trajectory for subject mode")
+    if not ground and payload.get("coordinate_system")!="blender_z_up_camera_to_subject_root_quaternion_wxyz":
         raise ValueError("Unsupported trajectory convention")
     frames = payload["frames"]
     if mode == "world":
@@ -214,6 +217,7 @@ def build(payload,profile,progress=False,*,mode="world"):
     scene["camera_trajectory_mode"] = mode
     scene["camera_trajectory_unit"] = world.get("unit", "m") if mode == "world" else "m"
     if mode == "world":
+        scene["camera_trajectory_origin"] = world.get("frame0_anchor", {}).get("origin", "unknown")
         confidence = world.get("diagnostics", {}).get("confidence")
         if isinstance(confidence, str):
             scene["camera_trajectory_confidence"] = confidence
@@ -232,6 +236,7 @@ def build(payload,profile,progress=False,*,mode="world"):
     data.shift_y = (k["cy"]-h/2)*ratio/w
     data.clip_start = .025
     data.clip_end = 1000
+    any_missing_subject = subjects is not None and None in subjects
     previous = -1
     last_percent = -1
     for index,(f, xyz, rotation) in enumerate(zip(frames, positions, rotations)):
@@ -245,10 +250,15 @@ def build(payload,profile,progress=False,*,mode="world"):
         camera.keyframe_insert(data_path="rotation_quaternion",frame=at)
         if subjects is not None:
             point = subjects[index]
-            if len(point) != 3 or not all(math.isfinite(value) for value in point):
-                raise ValueError(f"Invalid subject position at frame {at}")
-            subject_root.location = point
-            subject_root.keyframe_insert(data_path="location",frame=at)
+            if any_missing_subject:
+                subject_root.hide_viewport = subject_root.hide_render = point is None
+                subject_root.keyframe_insert(data_path="hide_viewport",frame=at)
+                subject_root.keyframe_insert(data_path="hide_render",frame=at)
+            if point is not None:
+                if len(point) != 3 or not all(math.isfinite(value) for value in point):
+                    raise ValueError(f"Invalid subject position at frame {at}")
+                subject_root.location = point
+                subject_root.keyframe_insert(data_path="location",frame=at)
         previous = at
         percent = index*18//len(frames)*5
         if percent != last_percent:
@@ -280,7 +290,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--trajectory",type=Path,default=trajectory_path())
     p.add_argument("--blend",type=Path)
-    p.add_argument("--mode",choices=("world","subject"),default="world")
+    p.add_argument("--mode",choices=("world","subject"))
     p.add_argument("--proxy",choices=("none","human","motorcycle","aircraft","swing"))
     p.add_argument("--render-dir",type=Path)
     p.add_argument("--start",type=int)
@@ -290,6 +300,8 @@ def main():
     p.add_argument("--progress",action="store_true")
     args = p.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
     payload = json.loads(args.trajectory.read_text())
+    if args.mode is None:
+        args.mode = "subject" if payload.get("primary_output") == "subject_relative" else "world"
     if bpy.app.background:
         bpy.ops.wm.read_factory_settings(use_empty=True)
     profile = args.proxy or ("none" if args.mode == "world" else "human")

@@ -1,87 +1,9 @@
 import { execFile } from "node:child_process";
-import { accessSync, constants, statSync } from "node:fs";
-import { lstat, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { accessSync, constants, existsSync, statSync } from "node:fs";
+import { access } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import type { WorkbenchHost } from "@prismshadow/penguin-server/plugin";
-import { atomicJson, readJson } from "./storage.js";
-
 const run = promisify(execFile);
-const modules = ["numpy", "cv2"] as const;
-type ModuleName = (typeof modules)[number];
-type ModuleCheck = { version?: string; error?: string };
-type PythonCheck = {
-  executable: string;
-  version?: string;
-  modules?: Record<ModuleName, ModuleCheck>;
-  error?: "missing" | "unusable";
-};
-type Preparation = {
-  status: "preparing" | "failed";
-  step: "checking" | "creating" | "installing" | "verifying" | "saving";
-  error?:
-    | "python_missing"
-    | "venv_failed"
-    | "install_failed"
-    | "imports_failed"
-    | "configuration_failed";
-  installer?: "uv" | "pip";
-};
-type Configuration = { python: string; installer: "uv" | "pip" };
-
-// Independently compiled copies of the workbench share the project install in this host process.
-const preparationKey = Symbol.for(
-  "@penguinharness/camera-trajectory/preparations",
-);
-const processState = globalThis as typeof globalThis & {
-  [preparationKey]?: Map<string, Preparation>;
-};
-const preparations = (processState[preparationKey] ??= new Map());
-
-const probe = `
-import importlib
-import json
-import platform
-import re
-import sys
-
-def check(name):
-    try:
-        version = importlib.import_module(name).__version__
-        if name == "cv2":
-            match = re.match(r"^(\\d+)\\.(\\d+)", version)
-            if not match or tuple(map(int, match.groups())) < (4, 10):
-                return {"version": version, "error": "opencv_version"}
-        return {"version": version}
-    except Exception as error:
-        return {"error": str(error)[:200]}
-
-print(json.dumps({
-    "executable": sys.executable,
-    "version": platform.python_version(),
-    "error": "unusable" if sys.version_info < (3, 10) else None,
-    "modules": {name: check(name) for name in ("numpy", "cv2")},
-}))
-`;
-
-function projectConfigDir(host: WorkbenchHost, agentData: string) {
-  // The host places agent data at <project>/agents/<agent>/app/data/<workbench>.
-  const agentDir = path.resolve(agentData, "../../..");
-  const agentsDir = path.dirname(agentDir);
-  if (path.basename(agentsDir) !== "agents") return;
-  try {
-    const projectId = path.basename(path.dirname(agentsDir));
-    return path.join(host.dataPaths("server").dataDir, projectId);
-  } catch {
-    // An in-place (non-plugin) workbench has no writable server-level storage.
-    return;
-  }
-}
-
-const venvExecutable = (dir: string) =>
-  process.platform === "win32"
-    ? path.join(dir, "Scripts", "python.exe")
-    : path.join(dir, "bin", "python");
 
 export function windowsBlenderCandidates(env: NodeJS.ProcessEnv) {
   const roots = new Set(
@@ -104,14 +26,6 @@ export function windowsBlenderCandidates(env: NodeJS.ProcessEnv) {
   );
 }
 
-export function pythonCandidates(
-  env: NodeJS.ProcessEnv,
-  platform = process.platform,
-) {
-  if (env.PENGUIN_CAMERA_PYTHON) return [env.PENGUIN_CAMERA_PYTHON];
-  return platform === "win32" ? ["python", "python3"] : ["python3", "python"];
-}
-
 function blenderExecutable(env: NodeJS.ProcessEnv) {
   if (env.PENGUIN_CAMERA_BLENDER) return env.PENGUIN_CAMERA_BLENDER;
   const candidates =
@@ -121,6 +35,14 @@ function blenderExecutable(env: NodeJS.ProcessEnv) {
           .split(path.delimiter)
           .filter((entry) => path.isAbsolute(entry))
           .map((entry) => path.join(entry, "blender-5.3"));
+  if (env.PENGUIN_HOME)
+    candidates.unshift(
+      path.join(
+        env.PENGUIN_HOME,
+        "bin",
+        process.platform === "win32" ? "blender.exe" : "blender",
+      ),
+    );
   for (const candidate of candidates) {
     try {
       if (!statSync(candidate).isFile()) continue;
@@ -133,218 +55,188 @@ function blenderExecutable(env: NodeJS.ProcessEnv) {
   return "blender";
 }
 
+type Check = {
+  status: "ok" | "warning" | "skipped" | "error";
+  detail?: string;
+  expected?: string;
+};
+
+export type ManagedPaths = Partial<
+  Record<"python" | "video" | "blender" | "tools", string>
+>;
+
 export function cameraEnvironment(
-  host: WorkbenchHost,
-  agentData: string,
-  tools: string,
   env: NodeJS.ProcessEnv,
+  bundledTools: string,
+  paths: ManagedPaths = {},
 ) {
-  const projectDir = projectConfigDir(host, agentData);
-  const bootstrap = pythonCandidates(env);
-  const blender = () => blenderExecutable(env);
-  function command(
-    program: string,
-    args: string[],
-    timeout = 10_000,
-    cwd?: string,
-  ) {
-    return run(program, args, {
-      cwd,
-      env,
-      timeout,
-      encoding: "utf8",
-      maxBuffer: 512 * 1024,
-    });
-  }
-
-  async function configuration(): Promise<Configuration | undefined> {
-    if (!projectDir) return;
-    try {
-      if (!(await lstat(projectDir)).isDirectory()) return;
-      const config: Configuration = await readJson(
-        path.join(projectDir, "environment.json"),
+  const tools = () => paths.tools ?? bundledTools;
+  const commandEnv = () =>
+    paths.video
+      ? {
+          ...env,
+          PATH: [paths.video, env.PATH].filter(Boolean).join(path.delimiter),
+        }
+      : env;
+  const blender = () => paths.blender ?? blenderExecutable(env);
+  function python() {
+    if (paths.python) return paths.python;
+    if (env.PENGUIN_CAMERA_PYTHON) return env.PENGUIN_CAMERA_PYTHON;
+    if (env.PENGUIN_HOME) {
+      const venv = path.join(
+        env.PENGUIN_HOME,
+        "camera-venv",
+        process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
       );
-      if (
-        typeof config.python !== "string" ||
-        !["uv", "pip"].includes(config.installer)
-      )
-        return;
-      const venvDir = path.resolve(config.python, "../..");
-      if (
-        path.dirname(venvDir) === projectDir &&
-        path.basename(venvDir).startsWith("venv-") &&
-        config.python === venvExecutable(venvDir)
-      ) {
-        return config;
+      try {
+        accessSync(venv, constants.X_OK);
+        return venv;
+      } catch {
+        // A server can also provide its camera dependencies on PATH.
       }
-    } catch {
-      // A project with no saved environment uses its server's configured interpreter.
     }
+    return process.platform === "win32" ? "python" : "python3";
   }
 
-  async function checkPython(executable: string): Promise<PythonCheck> {
+  async function version(executable: string, flag: string, pattern: RegExp) {
     try {
-      const { stdout } = await command(executable, ["-I", "-B", "-c", probe]);
-      return JSON.parse(stdout);
-    } catch (error) {
-      return {
-        executable,
-        error:
-          (error as NodeJS.ErrnoException).code === "ENOENT"
-            ? "missing"
-            : "unusable",
-      };
-    }
-  }
-
-  async function checkBootstrap() {
-    let check = await checkPython(bootstrap[0]);
-    for (const executable of bootstrap.slice(1)) {
-      if (!check.error) break;
-      const alternative = await checkPython(executable);
-      if (!alternative.error || check.error === "missing") check = alternative;
-    }
-    return check;
-  }
-
-  async function checkBlender() {
-    const executable = blender();
-    try {
-      const { stdout } = await command(executable, ["--version"]);
-      const version = stdout.match(/^Blender (.+)$/m)?.[1];
-      return { executable, version };
+      const { stdout, stderr } = await run(executable, [flag], {
+        env: commandEnv(),
+        timeout: 10_000,
+        maxBuffer: 128 * 1024,
+        encoding: "utf8",
+      });
+      return (stdout + stderr).match(pattern)?.[1]?.trim();
     } catch {
-      return { executable };
+      return undefined;
     }
   }
 
-  function ready(check: PythonCheck) {
-    return (
-      !check.error &&
-      !!check.modules &&
-      modules.every(
-        (name) => check.modules?.[name].version && !check.modules[name].error,
-      )
+  async function inspectPython() {
+    const executable = python();
+    const detected = await version(
+      executable,
+      "--version",
+      /^Python ([^\r\n]+)/m,
     );
+    const checks: Record<
+      "python" | "numpy" | "opencv" | "solver" | "models" | "decoder",
+      Check
+    > = {
+      python: { status: detected ? "ok" : "error", detail: detected },
+      numpy: { status: "skipped" },
+      opencv: { status: "skipped" },
+      solver: { status: "skipped" },
+      models: { status: "skipped" },
+      decoder: { status: "skipped" },
+    };
+    if (detected) {
+      if (!detected.startsWith("3.11.")) {
+        checks.python = {
+          status: "warning",
+          detail: detected,
+          expected: "3.11",
+        };
+      }
+      try {
+        const { stdout } = await run(
+          executable,
+          ["-B", path.join(tools(), "check_environment.py")],
+          {
+            env: {
+              ...commandEnv(),
+              OPENBLAS_NUM_THREADS: "1",
+              OMP_NUM_THREADS: "1",
+            },
+            timeout: 20_000,
+            maxBuffer: 128 * 1024,
+            encoding: "utf8",
+          },
+        );
+        Object.assign(checks, JSON.parse(stdout));
+      } catch (error) {
+        const e = error as { stderr?: string; message?: string };
+        checks.solver = {
+          status: "error",
+          detail: (e.stderr?.trim().split("\n").at(-1) || e.message)?.slice(
+            0,
+            350,
+          ),
+        };
+      }
+    }
+    // These files can be repaired before an interpreter is available.
+    const missing = [
+      "check_environment.py",
+      "requirements.txt",
+      "ground_solver.py",
+      "verify_trajectory.py",
+    ].filter((file) => !existsSync(path.join(tools(), file)));
+    if (missing.length)
+      checks.solver = { status: "error", detail: missing.join(", ") };
+    return { executable, checks };
   }
 
   async function inspect() {
-    const preparation = projectDir ? preparations.get(projectDir) : undefined;
-    const config = await configuration();
-    const [python, renderer] = await Promise.all([
-      config ? checkPython(config.python) : checkBootstrap(),
-      checkBlender(),
-    ]);
+    const executable = blender();
+    const [py, ffmpeg, ffprobe, blenderVersion, exportScript] =
+      await Promise.all([
+        inspectPython(),
+        version("ffmpeg", "-version", /^ffmpeg version (\S+)/m),
+        version("ffprobe", "-version", /^ffprobe version (\S+)/m),
+        version(executable, "--version", /^Blender ([^\r\n]+)/m),
+        access(path.join(tools(), "blender_export.py"), constants.R_OK).then(
+          () => true,
+          () => false,
+        ),
+      ]);
+    const binary = (detail?: string): Check => ({
+      status: detail ? "ok" : "error",
+      detail,
+    });
+    const checks = {
+      ...py.checks,
+      ffmpeg: binary(ffmpeg),
+      ffprobe: binary(ffprobe),
+      blender: binary(blenderVersion),
+      exportScript: { status: exportScript ? "ok" : "error" } as Check,
+    };
+    const usable = (c: Check) => c.status === "ok" || c.status === "warning";
+    const png = [
+      checks.python,
+      checks.numpy,
+      checks.opencv,
+      checks.solver,
+      checks.models,
+    ].every(usable);
     return {
-      python: { ...python, ready: ready(python), installer: config?.installer },
-      blender: renderer,
-      preparation,
-      canPrepare: !!projectDir && (!!config || !python.error),
+      checks,
+      python: { executable: py.executable },
+      blender: { executable, version: blenderVersion },
+      ready: {
+        png,
+        video: png && usable(checks.decoder) && !!ffmpeg && !!ffprobe,
+        blend: !!blenderVersion && exportScript,
+      },
     };
   }
 
-  async function install(dir: string, preparation: Preparation) {
-    let venvDir: string | undefined;
-    let success = false;
-    let error: NonNullable<Preparation["error"]> = "configuration_failed";
-    try {
-      const current = await configuration();
-      const base = await checkBootstrap();
-      if (ready(current ? await checkPython(current.python) : base)) {
-        success = true;
-        return;
-      }
-      error = "python_missing";
-      if (base.error) throw new Error(error);
-      error = "configuration_failed";
-      const directory = { recursive: true as const, mode: 0o700 };
-      await mkdir(dir, directory);
-      if (!(await lstat(dir)).isDirectory()) throw new Error(error);
-      const hasUv = await command("uv", ["--version"]).then(
-        () => true,
-        () => false,
-      );
-      preparation.installer = hasUv ? "uv" : "pip";
-      preparation.step = "creating";
-      venvDir = await mkdtemp(path.join(dir, "venv-"));
-      const python = venvExecutable(venvDir);
-      const requirements = path.join(tools, "requirements.txt");
-      error = "venv_failed";
-      await command(
-        base.executable,
-        ["-m", "venv", ...(hasUv ? ["--without-pip"] : []), venvDir],
-        45_000,
-        dir,
-      );
-      preparation.step = "installing";
-      error = "install_failed";
-      if (hasUv) {
-        await command(
-          "uv",
-          ["pip", "install", "--python", python, "-r", requirements],
-          180_000,
-          dir,
-        );
-      } else {
-        await command(
-          python,
-          [
-            "-m",
-            "pip",
-            "install",
-            "--disable-pip-version-check",
-            "--no-input",
-            "-r",
-            requirements,
-          ],
-          180_000,
-          dir,
-        );
-      }
-      preparation.step = "verifying";
-      error = "imports_failed";
-      if (!ready(await checkPython(python))) throw new Error(error);
-      preparation.step = "saving";
-      error = "configuration_failed";
-      await atomicJson(path.join(dir, "environment.json"), {
-        python,
-        installer: preparation.installer,
+  type Report = Awaited<ReturnType<typeof inspect>>;
+  let cached: { report: Report; expires: number } | undefined;
+  let pending: Promise<Report> | undefined;
+  function check(force = false) {
+    if (pending) return pending;
+    if (!force && cached && cached.expires > Date.now())
+      return Promise.resolve(cached.report);
+    pending = inspect()
+      .then((report) => {
+        cached = { report, expires: Date.now() + 60_000 };
+        return report;
+      })
+      .finally(() => {
+        pending = undefined;
       });
-      host.log(
-        `Camera trajectory environment prepared with ${preparation.installer}: ${python}`,
-      );
-      success = true;
-    } catch {
-      preparation.error = error;
-      host.log(`Camera trajectory environment preparation failed: ${error}`);
-    } finally {
-      if (success) {
-        preparations.delete(dir);
-      } else {
-        if (venvDir)
-          await rm(venvDir, { recursive: true, force: true }).catch(
-            () => undefined,
-          );
-        preparation.status = "failed";
-      }
-    }
+    return pending;
   }
-
-  function prepare() {
-    if (!projectDir) return false;
-    if (preparations.get(projectDir)?.status === "preparing") return true;
-    const preparation: Preparation = { status: "preparing", step: "checking" };
-    preparations.set(projectDir, preparation);
-    void install(projectDir, preparation);
-    return true;
-  }
-
-  return {
-    inspect,
-    prepare,
-    blender,
-    checkBlender,
-    python: async () =>
-      (await configuration())?.python ?? (await checkBootstrap()).executable,
-  };
+  return { blender, python, tools, commandEnv, check };
 }

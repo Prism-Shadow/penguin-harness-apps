@@ -2,86 +2,72 @@
 
 [English](README.md)
 
-从单目视频或 PNG 序列反求世界系机位与人物路径，导出 Blender 动画。默认与验收使用最新正式版 Blender 5.3，兼容 4.2 和 4.5 LTS。工作台不依赖任何模型服务。反求使用 OpenCV DNN、包内权重和 CPU，在宿主本地离线执行。
+新任务使用固定地面作为相机参考系，在本地 CPU 上处理视频或PNG 序列。地面原点取首个有效相机中心在地面上的投影，Z 轴向上。人物移动、转身或离开画面都不会重新定义坐标轴。
+
+## 使用固定地面（0.9.23）
+
+工作台会根据画面自动定位地面。地面位移使用相对单位。
+
+求解器内部使用的地面 JSON 的 `primary_output` 为 `fixed_ground`。根级 `frames` 逐帧存储相机在地面系的位置及 wxyz 四元数。单位见 `unit`，缺少实测尺寸时为相对单位。关键帧、短间隔插值、缺测分别标为 `observed`、`interpolated`、`missing`。地面定位失败时位姿为空。
+
+点击一次「反求轨迹」会依次生成固定地面 JSON 和相机相对骨盆 JSON。在顶部「导出」可下载相机相对骨盆 JSON，也可生成相机相对人物的 Blender 动画。骨盆结果就绪后，工作台自动显示相机相对人物的轨迹。骨盆求解失败或中断可单独重试，0.9.0 的地面任务可按需补算。米制地面有效时，两套位姿在同一地面系中换算。地面缺测或只有相对尺度时，使用相机坐标中的人体估计，并在 `relative_pose_source` 中标明。0.9.2 创建的骨盆任务仍按骨盆坐标回放和重试。
+
+展开「进化记录」可查看截至实验第 37 轮（holdout-v9「自动视频」）的综合能力分黑色折线。点击或聚焦节点可查看当轮的指标和取舍。
 
 ## 安装
 
-1. 从插件 tarball 解压，或在本仓库用 Node 24 执行 `npm ci` 和 `npm run build:desks`，得到 `plugins/camera-trajectory`。使用 `penguin plugin install /absolute/path/to/package` 将解压目录或源码包目录注册到 PenguinHarness 的插件库。在宿主的插件库中启用相机轨迹反求，应用中心随后显示工作台。
-2. 在应用中心打开工作台，查看「环境自检」。服务端优先使用 `PENGUIN_CAMERA_PYTHON`。默认在 Windows 查找 `python` 再找 `python3`，其他平台顺序相反。支持 Python 3.10 或更高版本。缺少 `numpy` 或 `cv2`，或 OpenCV 低于 4.10 时，点「一键准备环境」。这一步只做一次，只在装依赖时联网。服务端建立该项目的虚拟环境，优先用 `uv`，没有时用 `pip`。通过导入检查后自动保存并启用解释器路径。
-3. 如需直接下载 `.blend`，在服务端安装 Blender 5.3。Linux 等平台从服务端 `PATH` 先查找 `blender-5.3`，再查找 `blender`。Windows 依次检查 Program Files 下 Blender 5.3、4.5、4.2 的官方安装目录，再查询 `PATH`。可用 `PENGUIN_CAMERA_BLENDER` 指定可执行文件的绝对路径，修改服务端环境后需重启服务。安装后点「重新检查」。如需在 4.2 或 4.5 LTS 中使用，可用对应版本从同一份轨迹 JSON 导出。
+在仓库根目录运行 `npm ci` 和 `npm run build:desks`，然后执行 `penguin plugin install /absolute/path/to/package` 注册插件，在宿主插件库中启用工作台。
 
-## 使用
+在「新建任务」展开「环境自检」，可查看服务实际使用的 Python、NumPy、OpenCV、求解脚本、模型权重、视频解码工具和 Blender。缺项旁可按需安装 Python 3.11 和反求依赖、FFmpeg 和 ffprobe，或 Blender。工作台联网下载到自己的数据目录，验证成功后自动启用，重启后继续使用。随包脚本和权重可从本地恢复包离线修复。安装失败会显示原因，可以重试。平台没有对应安装包时会显示手动配置提示。仅缺视频解码工具时仍可提交 PNG 序列；仅缺 Blender 时仍可反求和下载 JSON。与已验证版本有差异但能通过功能检查的依赖会显示提醒。
 
-打开应用中心中的「相机轨迹反求」，选择「视频」或「PNG 序列 + 内参」。视频支持 MP4、MOV、WebM，上传上限 48 MiB。PNG 序列按文件名的数字顺序处理，需上传 `intrinsics.json`，总上限 1 GiB。两种输入最多 3,000 帧。序列可选「标定 · 动态朝向」「标定 · 历史对照」或「电影跟踪」。填写主体身高，按需勾选「生成 .blend」。
+## 直接用视频反求
 
-- 点击「反求轨迹」可离线直跑。
+0.7.12 起，默认求解器在人物可见时复用头、髋和足部的图像特征估计骨盆方位。相机和躯干持续静止、只有头部区域发生变化时，同一时间段共用一个骨盆系机位。遇到持续遮挡时沿用原有的跨遮挡解算。逐帧的 `stationary_root_weight` 记录静止约束的权重，整段的 `diagnostics.part_heading_enabled` 记录方位融合是否启用。
 
-任务完成后可播放视频或拖动序列帧进度条、点击曲线选时，对照世界系和骨盆系，查看背景残差与主体覆盖，再下载轨迹 JSON、Blender 脚本和已生成的 `.blend`。执行脚本时将 `trajectory.json` 放在 `build_camera_in_blender.py` 旁边。[本地工具说明](skills/camera-trajectory/SKILL.md)
+0.7.5 起，人物横穿画面时，求解器可用原图双髋的位置校正骨盆视线。当多帧躯干纹理支持平移时，它也会校正相对旋转。检测之间的插值帧标为预测。0.7.6 起，朝向检测会在原图和镜像中寻找同一对已跟踪的髋部，并使用该人物的实际视线计算机位方位。
 
-工作台底部默认显示 0–100 综合能力分。精度、世界系、鲁棒性、效率的权重分别是 45%、20%、20%、15%。主线累计有证据且保留的能力，悬停查看折名、逐轮原始指标和淘汰原因。产品里程碑以竖线标出。[原始轮次数据](docs/evolution.json)
+0.7.4 起，默认求解器用原图与镜像中的髋部像素、肩髋尺度和关节相对深度重建两髋连线。连续观测一致时，它约束骨盆竖直轴与该连线垂直，并保留绕两髋连线的倾斜估计。每帧的 `anatomical_tilt_weight` 给出此约束的权重，0 表示该帧沿用已有倾斜估计。Z 表示沿骨盆竖直轴的位移。
 
-### 第一次使用
+在「新建轨迹反求任务」选择单镜头 MP4、MOV 或 WebM，点击「反求轨迹」。服务端使用 FFmpeg 和 ffprobe，按播放时间统一采样到 25 fps，提取长边最多 640 像素的 PNG。每段最长 120 秒，原视频及解码帧各限 1 GiB。
 
-空状态可点「用示例片段试试」，本地反求内置合成环绕并提供 3D 和 JSON 下载。发生错误时状态区显示阶段、进程退出码或信号以及错误摘要。[示例布局与导出](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/workbench-sample-layout.png)上传框支持拖入视频，或拖入 PNG 与内参文件，并显示文件大小、分辨率及可读时长。顶部「操作引导」可重新打开三步提示。本地任务展示解码、前景、几何、时序及按需导出的进度，运行中可取消。3D 图例可点「这是什么？」查看。空格播放或暂停，左右键逐帧，R 复位视角。
+工作台按画面中心和长边 60° 视角估算相机内参，轨迹 JSON 的 `intrinsics.estimated` 标记为 `true`。
 
-[初次使用](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/workbench-onboarding.png) · [深色预览](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/workbench-dark.png) · [统一分数曲线](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/workbench-score.png)
+## 反求 PNG 序列
 
-### 查看 3D 轨迹
+在服务端创建 Python 3.11 虚拟环境，执行 `python -m pip install -r tools/requirements.txt`，将 `PENGUIN_CAMERA_PYTHON` 设为该环境的 Python 绝对路径，再启动工作台。在「新建轨迹反求任务」将输入类型切换为「PNG 序列」，选择同一镜头中至少两张尺寸一致的 PNG 帧，点击「反求轨迹」。序列按 25 fps 处理，内参根据首帧尺寸估算。帧文件按名称中的数字排序，可使用 `00000.png` 起连续编号。任务可取消，失败或取消后可复用已上传的文件重新反求。
 
-工作台默认打开「3D 视图」的世界系。青线和小点是根据静态背景估计的机位，橙色虚线是人物骨盆路径。切到「相机相对人物」后，骨盆固定在原点，人物运动也会表现为相机相对运动。视锥使用相应坐标系的四元数。世界系底部曲线显示机位相对首帧的位移和仰角，骨盆系显示距离骨盆的距离和仰角。
+命令行可使用已标定的内参，以输入图像像素为单位，整段固定。下例对应 320 × 180、25 fps 的图像。镜头去畸变后，应提供对应的内参。
 
-左键拖动旋转，滚轮缩放，右键或中键拖动平移。双击复位，点轨迹小点或诊断中的跳变帧可同步选时。「俯视图」用同一坐标系展示。诊断面板显示背景特征、遮罩、残差、单向速度和同采样率的高频对照。世界系不可解时显示低可信，工作台自动显示「相机相对人物」，并保留该模式的导出。
+```json
+{"width":320,"height":180,"fx":311.111111,"fy":311.111111,"cx":160,"cy":90,"fps":25}
+```
 
-| 片段／对照帧（从 0 编号） | 世界系路程及单位 | 世界系截图 |
-|---|---:|---|
-| `02_rocky_dock` · 100 | 机位累计 26.29 相对单位，米制未知 | [相对尺度](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/world-model-rocky.png) |
-| `04_lalaland_pier` · 153 | 机位累计 2.18 m，人物 8.28 m | [历史截图](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/world-model-pier.png) |
-
-十段真片现有三段米制、七段相对尺度，其中六段相对轨迹有缺测。工作台为缺测帧断开路径。总路程和覆盖率见复核表。[逐片结果](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/world-track-results.md)
-
-### Blender 导出
-
-默认 `--mode world`。相机按世界位姿动画，独立空物体 `Subject path` 按每帧骨盆世界位置移动。「相机相对人物」对应 `--mode subject`，相机挂在 `Subject root` 下，适合任务验收和替换虚拟人物重拍。工作台可在提交时选模式，也可在结果区分别生成和下载。世界系图例显示机位、人物累计路程、两者比值和首尾净位移。[下载按钮](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/world-primary-downloads.png)
-
-### 命令行
-
-命令行运行可复用自检中显示的解释器，或在独立虚拟环境用 `python -m pip install -r tools/requirements.txt` 安装两个依赖。`cv2` 由 `opencv-python-headless` 提供。
+在插件目录运行以下命令。第一次构建会安装依赖，之后推理可完全断网。将 `/data/shot` 换成输入目录，内含 `images/` 和 `intrinsics.json`。
 
 ```bash
-CUDA_VISIBLE_DEVICES="" python tools/track.py \
-  --images /path/images --intrinsics /path/intrinsics.json --out /path/trajectory.json
-python tools/verify_trajectory.py /path/trajectory.json
+docker build -t penguin-camera-ground tools
+mkdir -p output
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  -v /data/shot/images:/input/images:ro \
+  -v /data/shot/intrinsics.json:/input/intrinsics.json:ro \
+  -v "$PWD/output:/output" penguin-camera-ground \
+  --images /input/images --intrinsics /input/intrinsics.json --out /output/trajectory.json
+```
+
+本机运行 `python tools/ground_solver.py --images /data/shot/images --intrinsics /data/shot/intrinsics.json --out output/trajectory.json`。可用 `--ground-calibration floor.json` 指定标定。方砖文件包含 `tile_size_m`；矩形文件包含四个按边缘顺序排列的归一化图像点 `corners`、第一条边长 `width_m` 和第二条边长 `depth_m`。使用同一输入，增加 `--subject-from output/trajectory.json` 并将 `--out` 指向单独的骨盆 JSON，可重建相机相对骨盆的位姿。
+
+## 回放与导出
+
+点击顶部「历史任务」选择素材。原片和轨迹共用时间线，窄屏可在同一帧切换两者。展开「轨迹曲线与求解详情」，可查看当前帧的仰角、距离和本次求解指标。点击曲线可跳到对应帧。固定地面任务的3D 视图、俯视图和曲线均以当帧骨盆为参考。空格键控制播放，方向键逐帧查看，R 键复位视角。
+
+可下载轨迹 JSON 和 Blender 脚本并放在同一目录，也可直接在工作台生成相机相对人物的 `.blend`。工作台使用服务端的 Blender，可通过 `PENGUIN_CAMERA_BLENDER` 指定可执行文件，支持 4.2 LTS、4.5 LTS 和 5.3。仅查看结果、下载 JSON 或脚本无需安装 Blender。
+
+校验下载的骨盆轨迹并导出相对人物动画：
+
+```bash
+python3 tools/verify_trajectory.py /path/to/subject-trajectory.json
 blender -b --python-exit-code 1 -P tools/blender_export.py -- \
-  --mode world --trajectory /path/trajectory.json --blend /path/camera-world.blend
+  --mode subject --trajectory /path/to/subject-trajectory.json --blend /path/to/camera-subject.blend
 ```
 
-视频输入使用 `--video /path/shot.mp4`。固定焦距且已知当前画幅的 35 mm 等效焦距时，可在工作台视频表单填写（8–250 mm），或在命令行加 `--focal-mm 70`。留空自动估计。该选项使用画面中心主点。可用 `--intrinsics` 提供完整标定。内参包括像素尺寸、`fx/fy/cx/cy` 和 `fps`。`primary_output` 将 `world` 标为主输出，包含米制机位、`wxyz` 四元数和人物轨迹。首帧可靠骨盆锚定原点，其水平前向为 −Y。两套坐标都采用 Blender Z 向上、相机局部 −Z 朝前。世界系证据不足时，`status` 为 `unobservable`，路径为 `null`。`subject_relative` 说明历史 `frames` 的任务验收与重拍用途，以每帧骨盆为原点。
-
-标定输入默认使用 `views-review`，结合人体地标与背景的完整旋转估计朝向，以动态头胸目标作弱约束。地面几何和足部接触提供米制尺度证据。无内参视频默认使用 `movie`。地标模型在程序化人形上训练。标定帧的默认身高为 1.65 m，可用 `--subject-height` 覆盖。
-
-CPU 容器可在构建完成后断网运行：
-
-```bash
-docker build -t camera-trajectory-cpu tools
-docker run --rm --network none -v /path/job:/job camera-trajectory-cpu \
-  --images /job/images --intrinsics /job/intrinsics.json --out /job/trajectory.json
-```
-
-## 指标
-
-在全新 holdout-v25 核验 Blender 位姿与帧时间后，对冻结的 v24 和 v25 做同批配对。20 段、2,500 帧使用合成人物的 1.65 m 标定身高，CPU 固定单逻辑核和 OpenCV 单线程。ATE 允许整段刚体对齐，原坐标位置 RMSE 直接比较骨盆系。
-
-| 入口 | 对齐 ATE cm | 原坐标 RMSE cm | RotErr ° | RPE | CPU ms/帧 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 正式 · PNG + 内参 | 10.90 → 10.88 | 20.34 → 20.33 | 2.36 → 2.36 | 2.28 → 2.26 | 12.82 → 12.59 |
-| 默认 · 自动视频 | 18.64 → 18.64 | 30.77 → 30.77 | 3.58 → 3.58 | 3.19 → 3.14 | 15.10 → 15.11 |
-| 视频 · 提供正确等效焦距 | 20.10 → 20.09 | 30.44 → 30.43 | 3.92 → 3.92 | 3.20 → 3.15 | 11.91 → 11.88 |
-
-正式入口为 10.88 cm／2.36°，默认视频为 18.64 cm／3.58°，最慢单段均值为 17.21 ms/帧。标定入口约束航向和骨盆射线的帧间一致性。同一镜头内，地面高度修正随观测支持逐步退出。Blender 世界系导出保存轨迹可信度字段。 [真值核验与配对结果](docs/reference-audit.md#v25-同批配对结果)
-
-## 局限
-
-- 精度来自程序化人物。独立同动 `018` 的正式 ATE 为 12.63 cm、RotErr 为 1.44°。历史难片仍有 27.78 cm／3.29° 的标定误差。
-- 十段参考电影保持同一通用路径与输出。两段有独立动捕的 TUM 真片只有相对尺度，`walking_xyz` 的世界机位末端方向仍偏 120.37°。 [动捕对照](docs/reference-audit.md#真实相机的独立参考) · [电影定性复核](https://github.com/Prism-Shadow/penguin-harness-apps/blob/feat/camera-trajectory/plugins/camera-trajectory/docs/world-track-results.md)
-
-[历史原片与 Blender 代理对照](docs/film-preview.jpg)
+旧求解器的评测结果见[历史核验记录](docs/reference-audit.md)。

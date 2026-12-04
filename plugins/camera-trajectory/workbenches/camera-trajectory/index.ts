@@ -2,7 +2,6 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { constants, existsSync } from "node:fs";
 import {
-  copyFile,
   lstat,
   mkdir,
   open,
@@ -20,24 +19,22 @@ import type {
   WorkbenchResponse,
 } from "@prismshadow/penguin-server/plugin";
 type Command = [program: string, ...args: string[]];
-import { cameraEnvironment } from "./environment.js";
+import { cameraInstallation } from "./installation.js";
 import { atomicJson, readJson } from "./storage.js";
 
 const run = promisify(execFile);
 const handlerDir = path.dirname(fileURLToPath(import.meta.url));
 const sourceTools = path.join(handlerDir, "tools");
-const tools = existsSync(sourceTools)
+const bundledTools = existsSync(sourceTools)
   ? sourceTools
   : path.resolve(handlerDir, "..", "..", "tools");
 const maxUpload = 48 * 1024 * 1024;
 const maxFrames = 3000;
 const maxSequenceBytes = 1024 * 1024 * 1024;
-const variants = ["views-review", "views-metric", "movie"] as const;
-type Variant = (typeof variants)[number];
 type Intrinsics = Record<
   "width" | "height" | "fx" | "fy" | "cx" | "cy" | "fps",
   number
->;
+> & { estimated?: boolean };
 const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const idPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const media = {
@@ -48,8 +45,10 @@ const media = {
 type Container = keyof typeof media;
 type Status =
   | "queued"
+  | "decoding"
   | "tracking"
   | "checking"
+  | "estimating_pelvis"
   | "exporting"
   | "completed"
   | "cancelled"
@@ -58,16 +57,11 @@ type BlendStatus = "available" | "queued" | "failed" | "absent";
 const blendModes = ["world", "subject"] as const;
 type BlendMode = (typeof blendModes)[number];
 
-function readBlendMode(value: string | undefined) {
-  const mode = value ?? "world";
+function readBlendMode(value: string | undefined, summary?: Summary) {
+  const mode =
+    value ??
+    (summary?.primary_output === "subject_relative" ? "subject" : "world");
   return blendModes.find((candidate) => candidate === mode);
-}
-
-function newBlends(mode?: BlendMode): Record<BlendMode, BlendStatus> {
-  return {
-    world: mode === "world" ? "queued" : "absent",
-    subject: mode === "subject" ? "queued" : "absent",
-  };
 }
 
 function blendFile(mode: BlendMode) {
@@ -76,6 +70,7 @@ function blendFile(mode: BlendMode) {
 
 interface Summary {
   frames: number;
+  primary_output?: "world" | "subject_relative" | "fixed_ground";
   world_status?: "observable" | "unobservable";
   fps: number;
   duration_s: number;
@@ -109,7 +104,8 @@ interface Job {
   height: number;
   focalMm?: number;
   container: Container | "png";
-  variant?: Variant;
+  variant?: string;
+  videoUpload?: boolean;
   frameCount?: number;
   status: Status;
   blends: Record<BlendMode, BlendStatus>;
@@ -118,34 +114,47 @@ interface Job {
   blendError?: string;
   failure?: Failure;
   exportFailure?: Failure;
+  subjectExport?: BlendStatus;
+  subjectFailure?: Failure;
   canCancel?: boolean;
+  canDelete?: boolean;
   progress?: Progress;
 }
 
-type Work = { job: Job; exportOnly: boolean };
-const stages = [
-  "decode",
-  "foreground",
-  "geometry",
-  "temporal",
-  "export",
-] as const;
-type Stage = (typeof stages)[number];
-type Progress = Partial<Record<Stage, number | null>>;
+type Work = { job: Job; mode?: BlendMode; relativeOnly?: boolean };
+type Progress = { export?: number | null; tracking?: number | null };
+
 type Upload = {
   job: Job;
-  intrinsics: Intrinsics;
+  intrinsics?: Intrinsics;
+  expected: number;
   next: number;
   bytes: number;
   busy: boolean;
   touched: number;
 };
 
+function validDimensions(width: number, height: number, video: boolean) {
+  return (
+    Number.isInteger(width) &&
+    Number.isInteger(height) &&
+    width >= 16 &&
+    height >= 16 &&
+    width * height <= (video ? 8192 * 4320 : 3840 * 2160)
+  );
+}
+
 function parseIntrinsics(
-  bytes: Uint8Array | undefined,
+  request: WorkbenchRequest,
+  video: boolean,
 ): Intrinsics | undefined {
-  if (!bytes?.length || bytes.length > 16384) return;
-  const parsed = JSON.parse(new TextDecoder().decode(bytes));
+  const { bytes, body } = request;
+  if (bytes && bytes.length > 16384) return;
+  const input: unknown = bytes?.length
+    ? JSON.parse(new TextDecoder().decode(bytes))
+    : body;
+  if (!input || typeof input !== "object" || Array.isArray(input)) return;
+  const parsed = { fps: 25, ...input } as Record<string, unknown>;
   const keys = ["width", "height", "fx", "fy", "cx", "cy", "fps"] as const;
   if (!parsed || keys.some((key) => !Number.isFinite(parsed[key]))) return;
   const result = Object.fromEntries(
@@ -153,11 +162,7 @@ function parseIntrinsics(
   ) as Intrinsics;
   const { width, height, fx, fy, cx, cy, fps } = result;
   if (
-    !Number.isInteger(width) ||
-    !Number.isInteger(height) ||
-    width < 16 ||
-    height < 16 ||
-    width * height > 3840 * 2160 ||
+    !validDimensions(width, height, video) ||
     fx <= 0 ||
     fy <= 0 ||
     cx < 0 ||
@@ -175,29 +180,33 @@ function frameName(index: number) {
   return String(index).padStart(5, "0") + ".png";
 }
 
-function pngMatches(bytes: Uint8Array, { width, height }: Intrinsics) {
+function pngDimensions(bytes: Uint8Array) {
   const header = Buffer.from(bytes.subarray(0, 24));
-  return (
-    header.length === 24 &&
-    header.subarray(0, 8).equals(pngSignature) &&
-    header.readUInt32BE(8) === 13 &&
-    header.toString("ascii", 12, 16) === "IHDR" &&
-    header.readUInt32BE(16) === width &&
-    header.readUInt32BE(20) === height
-  );
+  if (
+    header.length !== 24 ||
+    !header.subarray(0, 8).equals(pngSignature) ||
+    header.readUInt32BE(8) !== 13 ||
+    header.toString("ascii", 12, 16) !== "IHDR"
+  )
+    return;
+  const width = header.readUInt32BE(16),
+    height = header.readUInt32BE(20);
+  if (validDimensions(width, height, false)) return { width, height };
 }
 
-function containerOf(bytes: Uint8Array, name: string): Container | undefined {
-  const header = Buffer.from(bytes.subarray(0, 16));
-  if (header.length < 12) return;
-  if (header.readUInt32BE(0) === 0x1a45dfa3) return "webm";
-  if (
-    ["ftyp", "moov", "mdat", "wide", "free"].includes(
-      header.toString("ascii", 4, 8),
-    )
-  ) {
-    return name.toLowerCase().endsWith(".mov") ? "mov" : "mp4";
-  }
+function estimatePngIntrinsics(width: number, height: number): Intrinsics {
+  // Match the video decoder's 60° field of view on the long image edge.
+  const focal = Math.max(width, height) / (2 * Math.tan(Math.PI / 6));
+  return {
+    width,
+    height,
+    fx: focal,
+    fy: focal,
+    cx: width / 2,
+    cy: height / 2,
+    fps: 25,
+    estimated: true,
+  };
 }
 
 async function sendFile(
@@ -261,7 +270,8 @@ async function sendFile(
 }
 
 type Failure = {
-  stage: "environment" | "tracking" | "checking" | "export";
+  stage:
+    "environment" | "decoding" | "tracking" | "checking" | "export" | "pelvis";
   detail: string;
   exitCode?: number;
   signal?: string;
@@ -304,17 +314,16 @@ export default {
         const host = ctx.use.host;
         const { dataDir } = host.dataPaths();
         const root = path.join(dataDir, "jobs");
-        const environment = {
-          ...process.env,
-          CUDA_VISIBLE_DEVICES: "",
-          OPENBLAS_NUM_THREADS: "1",
-          OMP_NUM_THREADS: "1",
-          PYTHONDONTWRITEBYTECODE: "1",
-        };
-        const runtime = cameraEnvironment(host, dataDir, tools, environment);
+        const installation = cameraInstallation(
+          dataDir,
+          bundledTools,
+          process.env,
+          handlerDir,
+        );
+        const runtime = installation.runtime;
         const queue: Work[] = [];
-        const owned = new Set<string>();
         const uploads = new Map<string, Upload>();
+        const owned = new Set<string>();
         let active = false;
         let disposed = false;
         let controller: AbortController | undefined;
@@ -329,8 +338,21 @@ export default {
           await atomicJson(path.join(jobDir(job.id), "job.json"), job);
         }
 
+        // Rename first so readers see either the complete job or no job. The
+        // reserved name also lets a later history read finish interrupted cleanup.
+        const deletedPrefix = ".deleted-";
+        async function purgeDeleted(id: string) {
+          await rm(jobDir(deletedPrefix + id), {
+            recursive: true,
+            force: true,
+          }).catch((error) =>
+            host.log("Camera job cleanup: " + describe(error)),
+          );
+        }
+
         async function find(id: string): Promise<Job | undefined> {
           if (!idPattern.test(id)) return;
+          const ownedBeforeRead = owned.has(id);
           try {
             if (!(await lstat(jobDir(id))).isDirectory()) return;
             const {
@@ -352,6 +374,8 @@ export default {
                 subject: blend ?? "absent",
               },
             };
+            // A worker can atomically replace job.json and finish while the old file is open.
+            if (ownedBeforeRead && !owned.has(id)) return find(id);
             if (
               job.id !== id ||
               (job.container !== "png" && !Object.hasOwn(media, job.container))
@@ -361,7 +385,12 @@ export default {
               !owned.has(id) &&
               !["completed", "failed", "cancelled"].includes(job.status)
             ) {
-              return { ...job, status: "failed", error: "interrupted" };
+              if (job.status === "estimating_pelvis" && job.summary) {
+                job.status = "completed";
+              } else {
+                job.status = "failed";
+                job.error = "interrupted";
+              }
             }
             const interrupted = blendModes.find(
               (mode) => job.blends[mode] === "queued",
@@ -370,8 +399,13 @@ export default {
               job.blends[interrupted] = "failed";
               job.blendError = "interrupted";
             }
+            if (!owned.has(id) && job.subjectExport === "queued") {
+              job.subjectExport = "failed";
+              job.subjectFailure = { stage: "pelvis", detail: "interrupted" };
+            }
             return {
               ...job,
+              canDelete: !owned.has(id) && !uploads.has(id),
               canCancel:
                 queue.some((work) => work.job.id === id) ||
                 (current?.job.id === id && !controller?.signal.aborted),
@@ -385,43 +419,43 @@ export default {
         async function command(
           [program, ...args]: Command,
           cwd: string,
-          report = false,
+          timeout = 180_000,
         ) {
           const result = run(program, args, {
             cwd,
-            env: environment,
+            // The host watches installed workbench sources and reloads on new files.
+            env: { ...runtime.commandEnv(), PYTHONDONTWRITEBYTECODE: "1" },
             signal: controller?.signal,
-            timeout: 180_000,
+            timeout,
             maxBuffer: 512 * 1024,
             encoding: "utf8",
           });
-          if (report)
-            for (const stream of [result.child.stderr, result.child.stdout]) {
-              let pending = "";
-              stream?.setEncoding("utf8").on("data", (chunk: string) => {
-                const lines = (pending + chunk).split("\n");
-                pending = lines.pop()!.slice(-4096);
-                for (const line of lines) {
-                  if (!line.startsWith("CAMERA_PROGRESS ")) continue;
-                  try {
-                    const { phase, percent } = JSON.parse(line.slice(16)) as {
-                      phase: Stage;
-                      percent: number | null;
-                    };
-                    if (
-                      stages.includes(phase) &&
-                      (percent === null ||
-                        (Number.isInteger(percent) &&
-                          percent >= 0 &&
-                          percent <= 100))
-                    )
-                      progress[phase] = percent;
-                  } catch {
-                    /* Ignore incomplete or unrelated process output. */
-                  }
+          for (const stream of [result.child.stderr, result.child.stdout]) {
+            let pending = "";
+            stream?.setEncoding("utf8").on("data", (chunk: string) => {
+              const lines = (pending + chunk).split("\n");
+              pending = lines.pop()!.slice(-4096);
+              for (const line of lines) {
+                if (!line.startsWith("CAMERA_PROGRESS ")) continue;
+                try {
+                  const { phase, percent } = JSON.parse(line.slice(16)) as {
+                    phase: string;
+                    percent: number | null;
+                  };
+                  if (
+                    (phase === "export" || phase === "tracking") &&
+                    (percent === null ||
+                      (Number.isInteger(percent) &&
+                        percent >= 0 &&
+                        percent <= 100))
+                  )
+                    progress[phase] = percent;
+                } catch {
+                  /* Ignore incomplete or unrelated process output. */
                 }
-              });
-            }
+              }
+            });
+          }
           return result;
         }
 
@@ -432,50 +466,10 @@ export default {
           );
         }
 
-        function trackCommand(python: string, job: Job, dir: string): Command {
-          return [
-            python,
-            "-B",
-            path.join(tools, "track.py"),
-            ...(job.container === "png"
-              ? [
-                  "--images",
-                  path.join(dir, "images"),
-                  "--intrinsics",
-                  path.join(dir, "intrinsics.json"),
-                  "--variant",
-                  job.variant!,
-                ]
-              : [
-                  "--video",
-                  path.join(dir, "input." + job.container),
-                  ...(job.focalMm === undefined
-                    ? []
-                    : ["--focal-mm", String(job.focalMm)]),
-                ]),
-            "--subject-height",
-            String(job.height),
-            "--max-frames",
-            String(maxFrames + 1),
-            "--progress",
-            "--out",
-            path.join(dir, "trajectory.json"),
-          ];
-        }
-
-        function verifyCommand(python: string, dir: string): Command {
-          return [
-            python,
-            "-B",
-            path.join(tools, "verify_trajectory.py"),
-            path.join(dir, "trajectory.json"),
-          ];
-        }
-
         function blendCommand(
           dir: string,
           mode: BlendMode,
-          progress = false,
+          relativeFile: boolean,
         ): Command {
           return [
             runtime.blender(),
@@ -485,15 +479,18 @@ export default {
             "--python-exit-code",
             "1",
             "-P",
-            path.join(tools, "blender_export.py"),
+            path.join(runtime.tools(), "blender_export.py"),
             "--",
             "--trajectory",
-            path.join(dir, "trajectory.json"),
+            path.join(
+              dir,
+              relativeFile ? "subject-trajectory.json" : "trajectory.json",
+            ),
             "--mode",
             mode,
             "--blend",
             path.join(dir, blendFile(mode)),
-            ...(progress ? ["--progress"] : []),
+            "--progress",
           ];
         }
 
@@ -514,7 +511,14 @@ export default {
           await save(job);
           try {
             progress.export = 0;
-            await command(blendCommand(dir, mode, true), dir, true);
+            await command(
+              blendCommand(
+                dir,
+                mode,
+                mode === "subject" && job.variant === "fixed_ground",
+              ),
+              dir,
+            );
             await localArtifact(path.join(dir, blendFile(mode)));
             job.blends[mode] = "available";
           } catch (error) {
@@ -527,61 +531,149 @@ export default {
           await save(job);
         }
 
-        async function validateTrajectory(python: string, dir: string) {
-          await localArtifact(path.join(dir, "trajectory.json"));
-          const { stdout } = await command(verifyCommand(python, dir), dir);
-          const summary = JSON.parse(stdout) as Summary;
-          if (summary.frames > maxFrames) throw new Error("clip_too_long");
-          return summary;
+        async function exportSubject(job: Job) {
+          const dir = jobDir(job.id);
+          const output = path.join(dir, "subject-trajectory.json");
+          try {
+            await command(
+              [
+                runtime.python(),
+                path.join(runtime.tools(), "ground_solver.py"),
+                "--images",
+                path.join(dir, "images"),
+                "--intrinsics",
+                path.join(dir, "intrinsics.json"),
+                "--subject-from",
+                path.join(dir, "trajectory.json"),
+                "--out",
+                output,
+                "--progress",
+              ],
+              dir,
+              Math.max(180_000, 30_000 + (job.frameCount ?? maxFrames) * 1000),
+            );
+            await command(
+              [
+                runtime.python(),
+                path.join(runtime.tools(), "verify_trajectory.py"),
+                output,
+              ],
+              dir,
+            );
+            job.subjectExport = "available";
+          } catch (error) {
+            job.subjectExport = "failed";
+            job.subjectFailure = cancelled()
+              ? { stage: "pelvis", detail: "job_cancelled" }
+              : failure("pelvis", error);
+          }
+          job.status = "completed";
+          await save(job);
         }
 
-        async function runJob({ job, exportOnly }: Work) {
+        async function solve(job: Job) {
           const dir = jobDir(job.id);
-          const blendMode = blendModes.find(
-            (mode) => job.blends[mode] === "queued",
-          );
-          if (exportOnly && blendMode) {
-            await exportBlend(job, blendMode);
-            return;
-          }
-          let stage: Failure["stage"] = "environment";
+          const python = runtime.python();
+          let stage: Failure["stage"] = "tracking";
           try {
+            if (job.videoUpload && !job.frameCount) {
+              stage = "decoding";
+              job.status = "decoding";
+              await save(job);
+              const images = path.join(dir, "images");
+              await rm(images, { recursive: true, force: true });
+              await mkdir(images, { recursive: true });
+              try {
+                const supplied = path.join(dir, "source-intrinsics.json");
+                const result = await command(
+                  [
+                    python,
+                    path.join(runtime.tools(), "decode_video.py"),
+                    path.join(dir, "input." + job.container),
+                    images,
+                    "--max-frames",
+                    String(maxFrames),
+                    "--max-bytes",
+                    String(maxSequenceBytes),
+                    ...(existsSync(supplied) ? ["--intrinsics", supplied] : []),
+                  ],
+                  dir,
+                );
+                const decoded = JSON.parse(result.stdout);
+                await atomicJson(
+                  path.join(dir, "intrinsics.json"),
+                  decoded.intrinsics,
+                );
+                job.frameCount = decoded.frames;
+              } catch (error) {
+                await rm(images, { recursive: true, force: true });
+                throw error;
+              }
+            }
+            stage = "tracking";
             job.status = "tracking";
             await save(job);
-            const python = await runtime.python();
-            stage = "tracking";
-            await command(trackCommand(python, job, dir), dir, true);
-            controller!.signal.throwIfAborted();
+            const output = path.join(dir, "trajectory.json");
+            const tracking = await command(
+              [
+                python,
+                path.join(
+                  runtime.tools(),
+                  job.variant === "fixed_ground"
+                    ? "ground_solver.py"
+                    : "pelvis_solver.py",
+                ),
+                ...(job.variant === "subject_relative"
+                  ? ["--subject-only"]
+                  : []),
+                ...(job.variant === "fixed_ground" &&
+                existsSync(path.join(dir, "ground-calibration.json"))
+                  ? [
+                      "--ground-calibration",
+                      path.join(dir, "ground-calibration.json"),
+                    ]
+                  : []),
+                "--images",
+                path.join(dir, "images"),
+                "--intrinsics",
+                path.join(dir, "intrinsics.json"),
+                "--out",
+                output,
+                "--progress",
+              ],
+              dir,
+              Math.max(180_000, 30_000 + (job.frameCount ?? maxFrames) * 1000),
+            );
+            const timing = JSON.parse(tracking.stdout);
             stage = "checking";
             job.status = "checking";
             await save(job);
-            const summary = await validateTrajectory(python, dir);
-            await copyFile(
-              path.join(tools, "blender_export.py"),
-              path.join(dir, "build_camera_in_blender.py"),
-              constants.COPYFILE_EXCL,
+            const validated = await command(
+              [
+                python,
+                path.join(runtime.tools(), "verify_trajectory.py"),
+                output,
+              ],
+              dir,
             );
-            job.summary = summary;
-            if (
-              blendMode === "world" &&
-              summary.world_status !== "observable"
-            ) {
-              job.blends.world = "absent";
-            } else if (blendMode) {
-              job.status = "exporting";
-              await exportBlend(job, blendMode);
+            job.summary = {
+              ...JSON.parse(validated.stdout),
+              input_to_output_ms: timing.input_to_output_ms,
+            };
+            if (job.variant === "fixed_ground") {
+              job.status = "estimating_pelvis";
+              job.subjectExport = "queued";
+              progress.tracking = null;
+            } else {
+              job.status = "completed";
             }
-            job.status = "completed";
           } catch (error) {
             job.status = cancelled() ? "cancelled" : "failed";
-            if (!cancelled()) job.failure = failure(stage, error);
-            job.error = cancelled() ? "job_cancelled" : job.failure?.detail;
-            if (blendMode && job.blends[blendMode] === "queued") {
-              job.blends[blendMode] = "failed";
-              job.blendError = job.error;
-            }
+            job.failure = failure(stage, error);
+            job.error = cancelled() ? "job_cancelled" : job.failure.detail;
           }
           await save(job);
+          if (job.status === "estimating_pelvis") await exportSubject(job);
         }
 
         async function work() {
@@ -594,7 +686,9 @@ export default {
               progress = {};
               controller = new AbortController();
               try {
-                await runJob(next);
+                if (next.relativeOnly) await exportSubject(next.job);
+                else if (next.mode) await exportBlend(next.job, next.mode);
+                else await solve(next.job);
               } catch (error) {
                 host.log("Camera trajectory worker: " + describe(error));
               } finally {
@@ -610,18 +704,26 @@ export default {
 
         ctx.effect(() => {
           disposed = true;
+          installation.dispose();
           controller?.abort();
-          for (const id of uploads.keys())
-            void rm(jobDir(id), { recursive: true, force: true }).catch(
-              () => undefined,
-            );
+          for (const [id, upload] of uploads) {
+            if (!upload.busy)
+              void rm(jobDir(id), { recursive: true, force: true }).catch(
+                () => undefined,
+              );
+          }
           uploads.clear();
         });
 
-        async function handleSequence(
+        async function handleUpload(
           request: WorkbenchRequest,
         ): Promise<WorkbenchResponse> {
-          if (request.path === "/sequences" && request.method === "POST") {
+          const video =
+            request.path === "/videos" || request.path.startsWith("/videos/");
+          if (
+            request.path === (video ? "/videos" : "/sequences") &&
+            request.method === "POST"
+          ) {
             for (const [id, upload] of uploads) {
               if (
                 !upload.busy &&
@@ -633,52 +735,71 @@ export default {
             }
             if (uploads.size + owned.size >= 5 || disposed)
               return { status: 429, body: { error: "queue_full" } };
-            const frameCount = Number(request.query.count);
-            const height = Number(request.query.height);
-            const variant = (request.query.variant ||
-              "views-review") as Variant;
-            const blendMode = readBlendMode(request.query.blendMode);
-            if (!blendMode)
-              return { status: 400, body: { error: "invalid_blend_mode" } };
+            const expected = Number(
+              video ? request.query.size : request.query.count,
+            );
+            const hasCalibration =
+              request.query.calibrated === "1" ||
+              request.body != null ||
+              Boolean(request.bytes?.length);
             let intrinsics: Intrinsics | undefined;
-            try {
-              intrinsics = parseIntrinsics(request.bytes);
-            } catch {
-              /* Invalid JSON. */
+            if (hasCalibration) {
+              try {
+                intrinsics = parseIntrinsics(request, video);
+              } catch {
+                /* Invalid JSON. */
+              }
+              if (!intrinsics)
+                return {
+                  status: 400,
+                  body: {
+                    error: video ? "invalid_intrinsics" : "invalid_sequence",
+                  },
+                };
             }
             if (
-              !intrinsics ||
-              !Number.isInteger(frameCount) ||
-              frameCount < 2 ||
-              frameCount > maxFrames ||
-              !variants.includes(variant)
+              !Number.isSafeInteger(expected) ||
+              expected < (video ? 1 : 2) ||
+              expected > (video ? maxSequenceBytes : maxFrames)
             )
-              return { status: 400, body: { error: "invalid_sequence" } };
-            if (!Number.isFinite(height) || height < 0.5 || height > 2.5)
-              return { status: 400, body: { error: "invalid_height" } };
-            if (request.query.mode && request.query.mode !== "local")
-              return { status: 400, body: { error: "invalid_mode" } };
+              return {
+                status: 400,
+                body: {
+                  error: video ? "invalid_video_size" : "invalid_sequence",
+                },
+              };
             const name = (request.query.name ?? "")
               .replace(/[\x00-\x1f\x7f/\\]/g, " ")
               .trim()
               .slice(0, 140);
+            const ext = path.extname(name).slice(1).toLowerCase();
+            if (video && !Object.hasOwn(media, ext))
+              return { status: 400, body: { error: "unsupported_video" } };
+            const report = await runtime.check();
+            if (!report.ready[video ? "video" : "png"])
+              return {
+                status: 503,
+                body: { error: "tracking_environment_unavailable" },
+              };
+            if (uploads.size + owned.size >= 5 || disposed)
+              return { status: 429, body: { error: "queue_full" } };
             const job: Job = {
               id: randomUUID(),
               createdAt: new Date().toISOString(),
               name: name || "PNG sequence",
-              container: "png",
-              variant,
-              frameCount,
-              height,
+              container: video ? (ext as Container) : "png",
+              variant: "fixed_ground",
+              subjectExport: "absent",
+              ...(video ? { videoUpload: true } : { frameCount: expected }),
+              height: 1.65,
               status: "queued",
-              blends: newBlends(
-                request.query.blend === "1" ? blendMode : undefined,
-              ),
+              blends: { world: "absent", subject: "absent" },
             };
             const dir = jobDir(job.id);
             const upload = {
               job,
               intrinsics,
+              expected,
               next: 0,
               bytes: 0,
               busy: true,
@@ -686,11 +807,21 @@ export default {
             };
             uploads.set(job.id, upload);
             try {
-              await mkdir(path.join(dir, "images"), { recursive: true });
-              await atomicJson(path.join(dir, "intrinsics.json"), {
-                ...intrinsics,
-                estimated: false,
-              });
+              if (video) {
+                await mkdir(dir, { recursive: true });
+                await writeFile(
+                  path.join(dir, "input." + job.container),
+                  new Uint8Array(),
+                  { flag: "wx" },
+                );
+                if (intrinsics)
+                  await atomicJson(
+                    path.join(dir, "source-intrinsics.json"),
+                    intrinsics,
+                  );
+              } else {
+                await mkdir(path.join(dir, "images"), { recursive: true });
+              }
             } catch (error) {
               uploads.delete(job.id);
               await rm(dir, { recursive: true, force: true }).catch(
@@ -702,14 +833,16 @@ export default {
             }
             return { status: 201, body: { id: job.id } };
           }
-          const match = /^\/sequences\/([a-f0-9-]+)(?:\/(\d+))?$/.exec(
-            request.path,
-          );
+          const match =
+            /^\/(?:sequences|videos)\/([a-f0-9-]+)(?:\/(\d+))?$/.exec(
+              request.path,
+            );
           const upload =
             match && idPattern.test(match[1])
               ? uploads.get(match[1])
               : undefined;
-          if (!upload) return { status: 404, body: { error: "unknown_job" } };
+          if (!upload || Boolean(upload.job.videoUpload) !== video)
+            return { status: 404, body: { error: "unknown_job" } };
           if (upload.busy) return { status: 409, body: { error: "job_busy" } };
           const { job, intrinsics } = upload;
           const dir = jobDir(job.id);
@@ -722,11 +855,41 @@ export default {
           upload.touched = Date.now();
           try {
             if (request.method === "PUT" && match?.[2] !== undefined) {
+              if (video) {
+                const bytes = request.bytes;
+                if (
+                  !bytes?.length ||
+                  Number(match[2]) !== upload.next ||
+                  bytes.length > maxUpload ||
+                  upload.next + bytes.length > upload.expected
+                )
+                  return {
+                    status: 400,
+                    body: { error: "invalid_video_chunk" },
+                  };
+                // Length is the acknowledged offset, including after a partial write or a retry.
+                const file = await open(
+                  path.join(dir, "input." + job.container),
+                  "a",
+                );
+                try {
+                  await file.truncate(upload.next);
+                  await file.writeFile(bytes);
+                } finally {
+                  await file.close();
+                }
+                upload.next += bytes.length;
+                return { status: 200, body: { uploaded: upload.next } };
+              }
+              const dimensions = request.bytes && pngDimensions(request.bytes);
               if (
                 !request.bytes ||
+                !dimensions ||
                 Number(match[2]) !== upload.next ||
                 upload.next >= job.frameCount! ||
-                !pngMatches(request.bytes, intrinsics)
+                (intrinsics &&
+                  (dimensions.width !== intrinsics.width ||
+                    dimensions.height !== intrinsics.height))
               )
                 return { status: 400, body: { error: "invalid_png" } };
               if (
@@ -737,14 +900,74 @@ export default {
               const png = path.join(dir, "images", frameName(upload.next));
               await writeFile(png + ".part", request.bytes);
               await rename(png + ".part", png);
+              upload.intrinsics ??= estimatePngIntrinsics(
+                dimensions.width,
+                dimensions.height,
+              );
               upload.bytes += request.bytes.byteLength;
               upload.next += 1;
               return { status: 200, body: { uploaded: upload.next } };
             }
             if (request.method !== "POST" || match?.[2] !== undefined)
               return { status: 405, body: { error: "method_not_allowed" } };
-            if (upload.next !== job.frameCount)
+            if (upload.next !== upload.expected)
               return { status: 400, body: { error: "invalid_sequence" } };
+            if (request.body != null || request.bytes?.length) {
+              try {
+                if ((request.bytes?.length ?? 0) > 4096) throw new Error();
+                const options = request.bytes?.length
+                  ? JSON.parse(new TextDecoder().decode(request.bytes))
+                  : request.body;
+                if (options?.ground_calibration !== undefined) {
+                  const spec = options.ground_calibration;
+                  const positive = (n: unknown) =>
+                    typeof n === "number" && Number.isFinite(n) && n > 0;
+                  const rectangle =
+                    Array.isArray(spec?.corners) &&
+                    spec.corners.length === 4 &&
+                    spec.corners.every(
+                      (p: unknown) =>
+                        Array.isArray(p) &&
+                        p.length === 2 &&
+                        p.every(
+                          (n: unknown) =>
+                            typeof n === "number" &&
+                            Number.isFinite(n) &&
+                            n >= 0 &&
+                            n <= 1,
+                        ),
+                    ) &&
+                    positive(spec.width_m) &&
+                    positive(spec.depth_m);
+                  if (
+                    !(rectangle || positive(spec?.tile_size_m)) ||
+                    (rectangle && spec.tile_size_m !== undefined)
+                  )
+                    throw new Error();
+                  await atomicJson(
+                    path.join(dir, "ground-calibration.json"),
+                    rectangle
+                      ? {
+                          corners: spec.corners,
+                          width_m: spec.width_m,
+                          depth_m: spec.depth_m,
+                        }
+                      : { tile_size_m: spec.tile_size_m },
+                  );
+                }
+              } catch {
+                return {
+                  status: 400,
+                  body: { error: "invalid_ground_calibration" },
+                };
+              }
+            }
+            if (!video && intrinsics) {
+              await atomicJson(path.join(dir, "intrinsics.json"), {
+                estimated: false,
+                ...intrinsics,
+              });
+            }
             owned.add(job.id);
             try {
               await save(job);
@@ -754,7 +977,7 @@ export default {
             }
             uploads.delete(job.id);
             const answer = { ...job };
-            queue.push({ job, exportOnly: false });
+            queue.push({ job });
             void work();
             return { status: 202, body: answer };
           } finally {
@@ -765,28 +988,49 @@ export default {
         async function handle(
           request: WorkbenchRequest,
         ): Promise<WorkbenchResponse> {
-          if (/^\/sequences(?:\/|$)/.test(request.path))
-            return handleSequence(request);
-          if (request.path === "/environment" && request.method === "GET") {
+          if (/^\/(?:sequences|videos)(?:\/|$)/.test(request.path))
+            return handleUpload(request);
+          if (
+            (request.path === "/jobs" && request.method === "POST") ||
+            request.path === "/environment/prepare"
+          ) {
+            return { status: 410, body: { error: "solver_removed" } };
+          }
+          const install = /^\/environment\/install\/([^/]+)$/.exec(
+            request.path,
+          );
+          if (install && request.method === "POST")
+            return installation.start(install[1]);
+          if (
+            request.path === "/environment/installation" &&
+            request.method === "GET"
+          )
             return {
               headers: { "cache-control": "no-store" },
-              body: await runtime.inspect(),
+              body: installation.status(),
             };
-          }
-          if (
-            request.path === "/environment/prepare" &&
-            request.method === "POST"
-          ) {
-            if (!runtime.prepare())
-              return {
-                status: 409,
-                body: { error: "environment_unavailable" },
-              };
-            return { status: 202, body: { status: "preparing" } };
+          if (request.path === "/environment" && request.method === "GET") {
+            const report = await runtime.check(request.query.refresh === "1");
+            return {
+              headers: { "cache-control": "no-store" },
+              body: {
+                ...report,
+                installable: installation.available(report),
+                installation: installation.status(),
+              },
+            };
           }
           if (request.path === "/jobs" && request.method === "GET") {
             await mkdir(root, { recursive: true });
             const entries = await readdir(root, { withFileTypes: true });
+            for (const entry of entries) {
+              if (!entry.isDirectory() || !entry.name.startsWith(deletedPrefix))
+                continue;
+              const id = entry.name.slice(deletedPrefix.length);
+              if (idPattern.test(id) && !owned.has(id)) {
+                await purgeDeleted(id);
+              }
+            }
             const ids = entries
               .filter((entry) => entry.isDirectory())
               .map((entry) => entry.name);
@@ -798,74 +1042,8 @@ export default {
               .filter((job): job is Job => job !== undefined)
               .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
               .slice(0, 50);
-            return { body: { jobs: records, maxUpload, maxFrames } };
+            return { body: { jobs: records } };
           }
-          if (request.path === "/jobs" && request.method === "POST") {
-            if (!request.bytes?.byteLength)
-              return { status: 400, body: { error: "select_video" } };
-            if (request.bytes.byteLength > maxUpload)
-              return { status: 413, body: { error: "file_too_large" } };
-            if (owned.size + uploads.size >= 5 || disposed)
-              return { status: 429, body: { error: "queue_full" } };
-            const name = (request.query.name || "video")
-              .replace(/[\x00-\x1f\x7f/\\]/g, " ")
-              .trim()
-              .slice(0, 140);
-            const container = containerOf(request.bytes, name);
-            if (!container)
-              return { status: 415, body: { error: "unsupported_container" } };
-            const height = Number(request.query.height ?? 1.74);
-            if (!Number.isFinite(height) || height < 0.5 || height > 2.5) {
-              return { status: 400, body: { error: "invalid_height" } };
-            }
-            const focalMm =
-              request.query.focalMm === undefined
-                ? undefined
-                : Number(request.query.focalMm);
-            if (
-              focalMm !== undefined &&
-              (!Number.isFinite(focalMm) || focalMm < 8 || focalMm > 250)
-            )
-              return { status: 400, body: { error: "invalid_focal" } };
-            const blendMode = readBlendMode(request.query.blendMode);
-            if (!blendMode)
-              return { status: 400, body: { error: "invalid_blend_mode" } };
-            if (request.query.mode && request.query.mode !== "local")
-              return { status: 400, body: { error: "invalid_mode" } };
-            const job: Job = {
-              id: randomUUID(),
-              createdAt: new Date().toISOString(),
-              name: name || "video",
-              container,
-              height,
-              focalMm,
-              status: "queued",
-              blends: newBlends(
-                request.query.blend === "1" ? blendMode : undefined,
-              ),
-            };
-            owned.add(job.id);
-            try {
-              await mkdir(jobDir(job.id), { recursive: true });
-              await writeFile(
-                path.join(jobDir(job.id), "input." + container),
-                request.bytes,
-                {
-                  flag: "wx",
-                },
-              );
-              await save(job);
-            } catch (error) {
-              owned.delete(job.id);
-              host.log("Camera trajectory upload: " + describe(error));
-              return { status: 500, body: { error: "storage_error" } };
-            }
-            const answer = { ...job };
-            queue.push({ job, exportOnly: false });
-            void work();
-            return { status: 202, body: answer };
-          }
-
           const [id, artifact, extra] = request.path
             .replace(/^\/jobs\//, "")
             .split("/");
@@ -873,20 +1051,34 @@ export default {
           if (!job || !request.path.startsWith("/jobs/"))
             return { status: 404, body: { error: "unknown_job" } };
           const dir = jobDir(id);
+          if (request.method === "DELETE" && request.path === "/jobs/" + id) {
+            if (owned.has(id) || uploads.has(id))
+              return { status: 409, body: { error: "job_busy" } };
+            owned.add(id);
+            try {
+              await rename(dir, jobDir(deletedPrefix + id));
+              await purgeDeleted(id);
+              return { body: { deleted: true } };
+            } finally {
+              owned.delete(id);
+            }
+          }
           if (artifact === "cancel" && request.method === "POST") {
             const index = queue.findIndex((work) => work.job.id === id);
             if (index >= 0) {
               const [work] = queue.splice(index, 1);
-              if (!work.exportOnly) {
+              if (work.relativeOnly) {
+                work.job.subjectExport = "failed";
+                work.job.subjectFailure = {
+                  stage: "pelvis",
+                  detail: "job_cancelled",
+                };
+              } else if (work.mode) {
+                work.job.blends[work.mode] = "failed";
+                work.job.blendError = "job_cancelled";
+              } else {
                 work.job.status = "cancelled";
                 work.job.error = "job_cancelled";
-              }
-              const mode = blendModes.find(
-                (candidate) => work.job.blends[candidate] === "queued",
-              );
-              if (mode) {
-                work.job.blends[mode] = "failed";
-                work.job.blendError = "job_cancelled";
               }
               try {
                 await save(work.job);
@@ -900,14 +1092,81 @@ export default {
             }
             return { status: 202, body: { cancelled: true } };
           }
+          if (artifact === "retry" && request.method === "POST") {
+            if (
+              !["pelvis", "fixed_ground", "subject_relative"].includes(
+                job.variant ?? "",
+              ) ||
+              (job.container !== "png" && !job.videoUpload) ||
+              !["cancelled", "failed"].includes(job.status) ||
+              owned.has(id)
+            )
+              return { status: 409, body: { error: "job_busy" } };
+            if (disposed || uploads.size + owned.size >= 5)
+              return { status: 429, body: { error: "queue_full" } };
+            owned.add(id);
+            job.status = "queued";
+            delete job.failure;
+            delete job.error;
+            try {
+              await save(job);
+            } catch (error) {
+              owned.delete(id);
+              throw error;
+            }
+            const answer = { ...job };
+            queue.push({ job });
+            void work();
+            return { status: 202, body: answer };
+          }
+          if (
+            artifact === "subject" &&
+            request.method === "POST" &&
+            (job.variant === "fixed_ground" ||
+              job.variant === "subject_relative")
+          ) {
+            if (job.status !== "completed" || owned.has(id))
+              return { status: 409, body: { error: "job_busy" } };
+            if (
+              job.variant === "subject_relative" ||
+              job.subjectExport === "available"
+            )
+              return { body: job };
+            if (disposed || uploads.size + owned.size >= 5)
+              return { status: 429, body: { error: "queue_full" } };
+            owned.add(id);
+            job.subjectExport = "queued";
+            delete job.subjectFailure;
+            delete job.blendError;
+            delete job.exportFailure;
+            await save(job).catch((error) => {
+              owned.delete(id);
+              throw error;
+            });
+            queue.push({ job, relativeOnly: true });
+            void work();
+            return { status: 202, body: { ...job } };
+          }
           if (artifact === "blend" && request.method === "POST") {
-            const mode = readBlendMode(request.query.mode);
+            const mode = readBlendMode(request.query.mode, job.summary);
             if (!mode)
               return { status: 400, body: { error: "invalid_blend_mode" } };
-            if (!(await runtime.checkBlender()).version)
+            const report = await runtime.check();
+            if (!report.ready.blend && report.blender.version)
+              return { status: 409, body: { error: "export_script_missing" } };
+            if (!report.blender.version)
               return { status: 409, body: { error: "executable_missing" } };
             if (job.status !== "completed" || owned.has(id))
               return { status: 409, body: { error: "job_busy" } };
+            if (
+              mode === "subject" &&
+              job.variant === "fixed_ground" &&
+              job.subjectExport !== "available"
+            )
+              return {
+                status: 409,
+                body: { error: "subject_export_required" },
+              };
             if (mode === "world") {
               let worldStatus = job.summary?.world_status;
               if (worldStatus === undefined) {
@@ -933,7 +1192,7 @@ export default {
               owned.delete(id);
               throw error;
             });
-            queue.push({ job: latest, exportOnly: true });
+            queue.push({ job: latest, mode });
             void work();
             return { status: 202, body: latest };
           }
@@ -947,12 +1206,15 @@ export default {
               media[job.container],
               request,
             );
-          if (artifact === "frame" && job.container === "png") {
+          if (
+            artifact === "frame" &&
+            (job.container === "png" || job.videoUpload)
+          ) {
             const index = Number(request.query.index ?? 0);
             if (
               !Number.isInteger(index) ||
               index < 0 ||
-              index >= job.frameCount!
+              index >= (job.frameCount ?? 0)
             )
               return { status: 404, body: { error: "artifact_missing" } };
             return sendFile(
@@ -962,7 +1224,24 @@ export default {
             );
           }
           if (!job.summary) return { status: 409, body: { error: "job_busy" } };
-          if (artifact === "trajectory") {
+          if (
+            artifact === "subject" &&
+            job.variant === "fixed_ground" &&
+            job.subjectExport === "available"
+          ) {
+            return sendFile(
+              path.join(dir, "subject-trajectory.json"),
+              "application/json",
+              request,
+              request.query.download === "1"
+                ? "subject-trajectory.json"
+                : undefined,
+            );
+          }
+          if (
+            artifact === "trajectory" ||
+            (artifact === "subject" && job.variant === "subject_relative")
+          ) {
             return sendFile(
               path.join(dir, "trajectory.json"),
               "application/json",
@@ -972,14 +1251,14 @@ export default {
           }
           if (artifact === "script") {
             return sendFile(
-              path.join(tools, "blender_export.py"),
+              path.join(runtime.tools(), "blender_export.py"),
               "text/plain; charset=utf-8",
               request,
               "build_camera_in_blender.py",
             );
           }
           if (artifact === "blend") {
-            const mode = readBlendMode(request.query.mode);
+            const mode = readBlendMode(request.query.mode, job.summary);
             if (mode && job.blends[mode] === "available")
               return sendFile(
                 path.join(dir, blendFile(mode)),
