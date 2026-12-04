@@ -233,6 +233,45 @@ function normalizeState(raw: unknown): Required<PixCakeStateDoc> {
   };
 }
 
+function isSameStatePayload(
+  draft: Required<PixCakeStateDoc>,
+  body: Record<string, unknown>,
+  validatedParams: Record<string, number | string> | undefined,
+): boolean {
+  if (
+    typeof body.currentSampleId === "string" &&
+    body.currentSampleId.trim() &&
+    body.currentSampleId.trim() !== draft.currentSampleId
+  ) {
+    return false;
+  }
+  if (
+    (typeof body.activePresetId === "string" || body.activePresetId === null) &&
+    body.activePresetId !== draft.activePresetId
+  ) {
+    return false;
+  }
+  if (
+    typeof body.exportScale === "string" &&
+    body.exportScale !== draft.exportScale
+  ) {
+    return false;
+  }
+  if (validatedParams !== undefined) {
+    const draftKeys = Object.keys(draft.params);
+    const nextKeys = Object.keys(validatedParams);
+    if (draftKeys.length !== nextKeys.length) {
+      return false;
+    }
+    for (const k of nextKeys) {
+      if (draft.params[k] !== validatedParams[k]) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 export default {
   modules: {
     Workbench: {
@@ -256,15 +295,17 @@ export default {
         };
 
         const updateState = async (
-          mutator: (draft: Required<PixCakeStateDoc>) => void,
+          mutator: (draft: Required<PixCakeStateDoc>) => boolean | void,
         ): Promise<Required<PixCakeStateDoc>> => {
           return runSerialized(async () => {
             const current = normalizeState(host.getState());
             const clone = JSON.parse(
               JSON.stringify(current),
             ) as Required<PixCakeStateDoc>;
-            mutator(clone);
-            await host.setState(clone);
+            const shouldPersist = mutator(clone);
+            if (shouldPersist !== false) {
+              await host.setState(clone);
+            }
             return clone;
           });
         };
@@ -278,7 +319,10 @@ export default {
                   return { body: { ok: true, state: doc } };
                 }
 
-                if (req.path === "/state" && req.method === "POST") {
+                if (
+                  req.path === "/state" &&
+                  (req.method === "POST" || req.method === "PUT")
+                ) {
                   if (
                     !req.body ||
                     typeof req.body !== "object" ||
@@ -292,7 +336,8 @@ export default {
                   const body = req.body as Record<string, unknown>;
 
                   let validatedParams:
-                    Record<string, number | string> | undefined;
+                    | Record<string, number | string>
+                    | undefined;
                   if (body.params !== undefined) {
                     const pCheck = sanitizeParams(body.params);
                     if (!pCheck.ok) {
@@ -318,6 +363,7 @@ export default {
                   }
 
                   let staleIgnored = false;
+                  let duplicateIgnored = false;
                   const reqRev =
                     typeof body.stateRev === "number" &&
                     Number.isFinite(body.stateRev) &&
@@ -329,13 +375,34 @@ export default {
                     Number.isFinite(body.updatedAt) &&
                     body.updatedAt >= 0
                       ? Math.floor(body.updatedAt)
-                      : Date.now();
+                      : null;
 
                   const updated = await updateState((draft) => {
-                    if (reqRev !== null && reqRev < draft.stateRev) {
-                      staleIgnored = true;
-                      return;
+                    if (reqRev !== null) {
+                      if (reqRev < draft.stateRev) {
+                        staleIgnored = true;
+                        return false;
+                      }
+                      if (reqRev === draft.stateRev) {
+                        if (
+                          reqUpdatedAt === null ||
+                          reqUpdatedAt < draft.updatedAt
+                        ) {
+                          staleIgnored = true;
+                          return false;
+                        }
+                        if (reqUpdatedAt === draft.updatedAt) {
+                          duplicateIgnored = isSameStatePayload(
+                            draft,
+                            body,
+                            validatedParams,
+                          );
+                          staleIgnored = true;
+                          return false;
+                        }
+                      }
                     }
+
                     if (
                       typeof body.currentSampleId === "string" &&
                       body.currentSampleId.trim()
@@ -355,13 +422,20 @@ export default {
                       draft.params = validatedParams;
                     }
                     draft.stateRev =
-                      reqRev !== null
-                        ? Math.max(draft.stateRev, reqRev)
-                        : draft.stateRev + 1;
-                    draft.updatedAt = Math.max(draft.updatedAt, reqUpdatedAt);
+                      reqRev !== null ? reqRev : draft.stateRev + 1;
+                    draft.updatedAt =
+                      reqUpdatedAt !== null
+                        ? reqUpdatedAt
+                        : Math.max(Date.now(), draft.updatedAt + 1);
+                    return true;
                   });
                   return {
-                    body: { ok: true, staleIgnored, state: updated },
+                    body: {
+                      ok: true,
+                      staleIgnored,
+                      duplicateIgnored,
+                      state: updated,
+                    },
                   };
                 }
 

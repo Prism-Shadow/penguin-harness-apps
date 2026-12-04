@@ -812,13 +812,43 @@ function persistStateNow(keepalive = false) {
         return res;
       }
       const data = await res.json().catch(() => null);
+      const serverState = data && data.state ? data.state : null;
       const serverRev =
-        data && data.state && typeof data.state.stateRev === "number"
-          ? data.state.stateRev
+        serverState && typeof serverState.stateRev === "number"
+          ? serverState.stateRev
           : sentRev;
+      const serverUpdatedAt =
+        serverState && typeof serverState.updatedAt === "number"
+          ? serverState.updatedAt
+          : payload.updatedAt;
       state.syncedRev = Math.max(state.syncedRev || 0, sentRev, serverRev);
       if (state.stateRev < state.syncedRev) {
         state.stateRev = state.syncedRev;
+      }
+      if ((state.updatedAt || 0) < serverUpdatedAt) {
+        state.updatedAt = serverUpdatedAt;
+      }
+      if (data && data.staleIgnored && !data.duplicateIgnored && serverState) {
+        const localNotNewerThanServer =
+          state.stateRev < serverRev ||
+          (state.stateRev === serverRev &&
+            (state.updatedAt || 0) <= serverUpdatedAt);
+        if (localNotNewerThanServer) {
+          writeLocalMirror({
+            currentSampleId:
+              serverState.currentSampleId || state.currentSampleId,
+            activePresetId:
+              serverState.activePresetId !== undefined
+                ? serverState.activePresetId
+                : state.activePresetId,
+            exportScale: serverState.exportScale || state.exportScale,
+            params: { ...DEFAULT_PARAMS, ...(serverState.params || {}) },
+            stateRev: serverRev,
+            updatedAt: serverUpdatedAt,
+            syncedRev: state.syncedRev,
+          });
+          return res;
+        }
       }
       writeLocalMirror(buildPersistedPayload());
       return res;
@@ -3821,11 +3851,6 @@ async function restoreInitialWorkbenchSession() {
     localState && typeof localState.updatedAt === "number"
       ? localState.updatedAt
       : 0;
-  const localSyncedRev =
-    localState && typeof localState.syncedRev === "number"
-      ? localState.syncedRev
-      : 0;
-  const localHasUnsyncedChanges = localHasParams && localRev > localSyncedRev;
 
   let chosen = null;
   let chosenSource = "none";
@@ -3837,11 +3862,10 @@ async function restoreInitialWorkbenchSession() {
     chosen = serverState;
     chosenSource = "server";
   } else if (localHasParams && serverHasParams) {
-    // Prefer localState whenever its revision or timestamp is newer, or when it holds unsynced changes from an immediate refresh
+    // Lexicographical (stateRev, updatedAt) comparison: prefer localState only when its revision is higher, or same revision with newer timestamp
     const localIsNewer =
       localRev > serverRev ||
-      (localRev === serverRev && localTime > serverTime) ||
-      (localHasUnsyncedChanges && localTime >= serverTime);
+      (localRev === serverRev && localTime > serverTime);
     if (localIsNewer) {
       chosen = localState;
       chosenSource = "local";
@@ -3891,9 +3915,12 @@ async function restoreInitialWorkbenchSession() {
     // If localStorage had newer unsynced edits than the server (e.g. immediate refresh before debounce finished), sync them to server now
     if (
       chosenSource === "local" &&
-      (localRev > serverRev || !serverHasParams)
+      (localRev > serverRev ||
+        (localRev === serverRev && localTime > serverTime) ||
+        !serverHasParams)
     ) {
-      state.stateRev = Math.max(serverRev + 1, localRev);
+      state.stateRev = Math.max(serverRev, localRev);
+      state.updatedAt = Math.max(serverTime + 1, localTime);
       void persistStateNow(false);
     } else {
       writeLocalMirror(buildPersistedPayload());

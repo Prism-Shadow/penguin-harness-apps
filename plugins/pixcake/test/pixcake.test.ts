@@ -196,6 +196,210 @@ describe("PixCake Studio workbench handler", () => {
     });
   });
 
+  it("resolves same-revision (stateRev) conflicts by updatedAt without field tearing and handles duplicate requests idempotently", async () => {
+    const main = createMain();
+
+    // Base revision 1 shared by both Page A and Page B
+    await main.handle({
+      method: "POST",
+      path: "/state",
+      query: {},
+      body: {
+        currentSampleId: "sample_1",
+        activePresetId: "pixcake_pro",
+        exportScale: "original",
+        stateRev: 1,
+        updatedAt: 1000,
+        params: { exposure: 0, skinWhiten: 42 },
+      },
+      headers: {},
+    });
+
+    // Page B edits later (updatedAt: 2000) from base stateRev=1 -> stateRev=2, and arrives at the server FIRST
+    const pageBFirst = await main.handle({
+      method: "POST",
+      path: "/state",
+      query: {},
+      body: {
+        currentSampleId: "sample_2",
+        activePresetId: "cold_white",
+        exportScale: "2400",
+        stateRev: 2,
+        updatedAt: 2000,
+        params: { exposure: 35, skinWhiten: 78 },
+      },
+      headers: {},
+    });
+    expect(pageBFirst.body).toMatchObject({
+      ok: true,
+      staleIgnored: false,
+      duplicateIgnored: false,
+      state: {
+        currentSampleId: "sample_2",
+        activePresetId: "cold_white",
+        exportScale: "2400",
+        stateRev: 2,
+        updatedAt: 2000,
+        params: { exposure: 35, skinWhiten: 78 },
+      },
+    });
+
+    // Page A edited earlier (updatedAt: 1500) from the same base stateRev=1 -> stateRev=2, but arrives LATE
+    const pageALate = await main.handle({
+      method: "POST",
+      path: "/state",
+      query: {},
+      body: {
+        currentSampleId: "sample_1",
+        activePresetId: null,
+        exportScale: "1600",
+        stateRev: 2,
+        updatedAt: 1500,
+        params: { exposure: -40, skinWhiten: 10 },
+      },
+      headers: {},
+    });
+    expect(pageALate.body).toMatchObject({
+      ok: true,
+      staleIgnored: true,
+      duplicateIgnored: false,
+      state: {
+        currentSampleId: "sample_2",
+        activePresetId: "cold_white",
+        exportScale: "2400",
+        stateRev: 2,
+        updatedAt: 2000,
+        params: { exposure: 35, skinWhiten: 78 },
+      },
+    });
+
+    // Same stateRev=2 without explicit updatedAt must also be rejected as stale
+    const missingTimestampSameRev = await main.handle({
+      method: "POST",
+      path: "/state",
+      query: {},
+      body: {
+        stateRev: 2,
+        params: { exposure: -55 },
+      },
+      headers: {},
+    });
+    expect(missingTimestampSameRev.body).toMatchObject({
+      ok: true,
+      staleIgnored: true,
+      duplicateIgnored: false,
+      state: {
+        stateRev: 2,
+        updatedAt: 2000,
+        params: { exposure: 35, skinWhiten: 78 },
+      },
+    });
+
+    // Exact duplicate retry of Page B (same stateRev=2, updatedAt=2000, identical payload) is handled idempotently
+    const duplicatePageB = await main.handle({
+      method: "POST",
+      path: "/state",
+      query: {},
+      body: {
+        currentSampleId: "sample_2",
+        activePresetId: "cold_white",
+        exportScale: "2400",
+        stateRev: 2,
+        updatedAt: 2000,
+        params: { exposure: 35, skinWhiten: 78 },
+      },
+      headers: {},
+    });
+    expect(duplicatePageB.body).toMatchObject({
+      ok: true,
+      staleIgnored: true,
+      duplicateIgnored: true,
+      state: {
+        stateRev: 2,
+        updatedAt: 2000,
+        params: { exposure: 35, skinWhiten: 78 },
+      },
+    });
+
+    // Same-millisecond tie-break (same stateRev=2, updatedAt=2000, different payload) preserves first-committed state without tearing
+    const sameMsConflict = await main.handle({
+      method: "POST",
+      path: "/state",
+      query: {},
+      body: {
+        currentSampleId: "sample_4",
+        activePresetId: "male_texture",
+        exportScale: "preview",
+        stateRev: 2,
+        updatedAt: 2000,
+        params: { exposure: -25, skinWhiten: 0 },
+      },
+      headers: {},
+    });
+    expect(sameMsConflict.body).toMatchObject({
+      ok: true,
+      staleIgnored: true,
+      duplicateIgnored: false,
+      state: {
+        currentSampleId: "sample_2",
+        activePresetId: "cold_white",
+        exportScale: "2400",
+        stateRev: 2,
+        updatedAt: 2000,
+        params: { exposure: 35, skinWhiten: 78 },
+      },
+    });
+
+    // Verify GET /state confirms newer parameters and metadata are completely intact
+    const afterLateGet = await main.handle({
+      method: "GET",
+      path: "/state",
+      query: {},
+      body: undefined,
+      headers: {},
+    });
+    expect(afterLateGet.body).toMatchObject({
+      ok: true,
+      state: {
+        currentSampleId: "sample_2",
+        activePresetId: "cold_white",
+        exportScale: "2400",
+        stateRev: 2,
+        updatedAt: 2000,
+        params: { exposure: 35, skinWhiten: 78 },
+      },
+    });
+
+    // Same stateRev=2 with a strictly newer updatedAt (e.g. 2500) via PUT /state is accepted and updates atomically
+    const newerSameRev = await main.handle({
+      method: "PUT",
+      path: "/state",
+      query: {},
+      body: {
+        currentSampleId: "sample_3",
+        activePresetId: "long_legs",
+        exportScale: "original",
+        stateRev: 2,
+        updatedAt: 2500,
+        params: { exposure: 18, legLength: 75 },
+      },
+      headers: {},
+    });
+    expect(newerSameRev.body).toMatchObject({
+      ok: true,
+      staleIgnored: false,
+      duplicateIgnored: false,
+      state: {
+        currentSampleId: "sample_3",
+        activePresetId: "long_legs",
+        exportScale: "original",
+        stateRev: 2,
+        updatedAt: 2500,
+        params: { exposure: 18, legLength: 75 },
+      },
+    });
+  });
+
   it("manages custom presets and resets activePresetId when the active preset is deleted", async () => {
     const main = createMain();
 
