@@ -1,0 +1,38 @@
+{
+  "name": "@penguinharness/use-github",
+  "version": "0.1.0",
+  "description": "Browse, filter, comment on, close, reopen and create GitHub Issues and Pull Requests in a workbench beside your Agent.",
+  "keywords": [
+    "penguin-plugin",
+    "workbench",
+    "github",
+    "issues",
+    "pull-requests"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness-apps.git",
+    "directory": "plugins/use-github"
+  },
+  "scripts": {
+    "build": "penguin-gen-ifaces --project tsconfig.json --out ifaces.json"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "^0.2.20",
+    "typescript": "^5.6.0"
+  },
+  "files": [
+    "icon.svg",
+    "src",
+    "workbenches",
+    "ifaces.json",
+    "LICENSE",
+    "README.md",
+    "README.zh.md"
+  ]
+}

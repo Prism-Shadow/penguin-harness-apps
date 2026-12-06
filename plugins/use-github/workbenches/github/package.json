@@ -1,0 +1,44 @@
+{
+  "name": "github-workbench",
+  "version": "0.1.0",
+  "type": "module",
+  "penguin": {
+    "version": "2026.11.30.1",
+    "appCenter": {
+      "show": true,
+      "title": "GitHub Hub",
+      "titleZh": "GitHub 应用中心",
+      "icon": "ui/icon.svg",
+      "tab": "main"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "requires": {
+          "host": {
+            "iface": "@prismshadow/penguin-server#WorkbenchHost",
+            "from": "Host"
+          }
+        },
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "github.main",
+              "key": "main",
+              "title": "GitHub",
+              "titleZh": "GitHub",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
