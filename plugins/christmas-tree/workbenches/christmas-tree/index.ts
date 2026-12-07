@@ -317,23 +317,92 @@ function resolveUiDir(): string {
   return join(here, "ui");
 }
 
-function openExternalUrl(url: string): boolean {
-  try {
-    const env = (
-      process as unknown as { env?: Record<string, string | undefined> }
-    ).env;
-    if (env?.VITEST) return true;
-    const plat = process.platform;
-    const cmd =
-      plat === "darwin" ? "open" : plat === "win32" ? "cmd" : "xdg-open";
-    const args = plat === "win32" ? ["/c", "start", "", url] : [url];
-    const child = spawn(cmd, args, { stdio: "ignore", detached: true });
-    child.on("error", () => {});
-    child.unref();
-    return true;
-  } catch {
-    return false;
-  }
+function openExternalUrl(
+  url: string,
+): Promise<{ opened: boolean; error?: string }> {
+  return new Promise((resolveOpen) => {
+    try {
+      const env =
+        (
+          process as unknown as {
+            env?: Record<string, string | undefined>;
+          }
+        ).env ?? {};
+      const plat = process.platform;
+      const customLauncher = (env.PENGUIN_BROWSER_LAUNCHER ?? "").trim();
+
+      if (
+        !customLauncher &&
+        plat !== "darwin" &&
+        plat !== "win32" &&
+        !env.DISPLAY &&
+        !env.WAYLAND_DISPLAY &&
+        !env.MIR_SOCKET
+      ) {
+        resolveOpen({
+          opened: false,
+          error:
+            "当前环境未检测到图形桌面会话 (缺少 DISPLAY / WAYLAND_DISPLAY)",
+        });
+        return;
+      }
+
+      const cmd =
+        customLauncher ||
+        (plat === "darwin" ? "open" : plat === "win32" ? "cmd" : "xdg-open");
+      const args =
+        !customLauncher && plat === "win32" ? ["/c", "start", "", url] : [url];
+
+      let settled = false;
+      const finish = (res: { opened: boolean; error?: string }) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolveOpen(res);
+      };
+
+      const child = spawn(cmd, args, {
+        env,
+        stdio: ["ignore", "ignore", "ignore"],
+      });
+
+      const timer = setTimeout(() => {
+        try {
+          child.kill("SIGTERM");
+        } catch {
+          // ignore
+        }
+        finish({
+          opened: false,
+          error: `桌面启动器 (${cmd}) 响应超时`,
+        });
+      }, 2500);
+
+      child.on("error", (err: Error) => {
+        finish({
+          opened: false,
+          error: `未找到或无法执行系统桌面启动器 (${cmd}): ${err?.message || "spawn error"}`,
+        });
+      });
+
+      child.on("close", (code: number | null) => {
+        if (code === 0) {
+          finish({ opened: true });
+        } else {
+          finish({
+            opened: false,
+            error: `系统桌面启动器 (${cmd}) 未能打开窗口 (退出码 ${String(code)})`,
+          });
+        }
+      });
+    } catch (err) {
+      resolveOpen({
+        opened: false,
+        error:
+          err instanceof Error ? err.message : "无法调用系统桌面浏览器启动器",
+      });
+    }
+  });
 }
 
 async function readHttpBody(req: IncomingMessage): Promise<{
@@ -861,8 +930,15 @@ export default {
           if (req.path === "/open-browser" && req.method === "POST") {
             try {
               const url = await ensureStandaloneServer();
-              const opened = openExternalUrl(url);
-              return { body: { ok: true, url, opened } };
+              const launchRes = await openExternalUrl(url);
+              return {
+                body: {
+                  ok: true,
+                  url,
+                  opened: launchRes.opened,
+                  ...(launchRes.error ? { error: launchRes.error } : {}),
+                },
+              };
             } catch (err) {
               return {
                 status: 500,

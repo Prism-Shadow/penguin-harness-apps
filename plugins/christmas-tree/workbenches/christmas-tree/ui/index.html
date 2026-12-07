@@ -4337,17 +4337,24 @@
             const dlgWrap = el("dlgGcamWrap");
             if (dlgWrap) dlgWrap.hidden = true;
             const name = (err && err.name) || "";
-            const msg =
-              name === "NotAllowedError" ||
-              name === "PermissionDeniedError" ||
-              name === "SecurityError"
-                ? "当前内嵌窗口未授予摄像头权限，已为你尝试打开系统浏览器（也可点下方「在系统浏览器打开 →」）"
-                : name === "NotFoundError" || name === "DevicesNotFoundError"
-                  ? "未检测到可用摄像头设备，鼠标 / 触屏操作一样完整"
-                  : "当前内嵌窗口无法直接读取摄像头，已为你尝试打开系统浏览器（也可点下方「在系统浏览器打开 →」）";
-            setGestStat(msg, true);
-            openInSystemBrowser(true);
-            toast("已为你唤起系统浏览器以使用摄像头手势");
+            if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+              setGestStat(
+                "未检测到可用摄像头设备，鼠标 / 触屏操作一样完整",
+                true,
+              );
+              toast("未检测到可用摄像头设备");
+            } else {
+              const opened = await openInSystemBrowser(true);
+              if (opened) {
+                const msg =
+                  name === "NotAllowedError" ||
+                  name === "PermissionDeniedError" ||
+                  name === "SecurityError"
+                    ? "当前内嵌窗口未授予摄像头权限，已在系统浏览器中为你打开"
+                    : "当前内嵌窗口无法直接读取摄像头，已在系统浏览器中为你打开";
+                setGestStat(msg, true);
+              }
+            }
             store.set("gestOn", false);
             return false;
           } finally {
@@ -8898,6 +8905,8 @@
           });
         });
         async function openInSystemBrowser(autoFromCam) {
+          let fallbackUrl = "";
+          let serverError = "";
           try {
             const hdrs = buildApiHeaders(undefined);
             const r = await fetch(
@@ -8906,19 +8915,34 @@
             );
             if (r && r.ok) {
               const d = await r.json();
-              if (d && d.ok && d.url) {
-                toast(
-                  autoFromCam
-                    ? "已在系统浏览器打开，可在浏览器里直接用摄像头手势"
-                    : "已在系统浏览器中打开电子圣诞树",
-                );
+              if (d && typeof d.url === "string") {
+                fallbackUrl = d.url;
+              }
+              if (d && d.ok && d.url && d.opened === true) {
+                const okMsg = autoFromCam
+                  ? "已在系统浏览器打开，可在浏览器里直接用摄像头手势"
+                  : "已在系统浏览器中打开电子圣诞树";
+                setGestStat(okMsg, false);
+                toast(okMsg);
                 return true;
               }
+              serverError =
+                (d && d.error) || "当前环境未检测到可用的系统桌面启动器";
+            } else {
+              serverError = "打开系统浏览器请求失败";
             }
-          } catch (e) {}
-          const w = window.open(location.href, "_blank", "noopener");
-          if (!w && !autoFromCam) toast("浏览器拦下了新窗口，请允许弹出窗口");
-          return !!w;
+          } catch (e) {
+            serverError = "无法连接本地回退服务";
+          }
+          const failMsg = fallbackUrl
+            ? "无法自动打开系统浏览器（" +
+              (serverError || "缺少桌面启动器") +
+              "），请手动复制访问：" +
+              fallbackUrl
+            : "无法自动打开系统浏览器：" + (serverError || "缺少桌面启动器");
+          setGestStat(failMsg, true);
+          toast(failMsg);
+          return false;
         }
         document.querySelectorAll("[data-openwin]").forEach((b) => {
           b.addEventListener("click", () => {
@@ -9946,6 +9970,7 @@
           startGestures,
           stopGestures,
           toggleGestures,
+          openInSystemBrowser,
           gestAnalyze,
           gestFrame,
           setBloom(v) {

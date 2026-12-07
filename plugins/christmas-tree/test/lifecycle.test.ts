@@ -859,238 +859,364 @@ describe("christmas-tree lifecycle & anti-pattern regressions", () => {
   });
 
   it("reuses a single standalone browser server across concurrent /open-browser calls and closes it on dispose", async () => {
+    const prevLauncher = process.env.PENGUIN_BROWSER_LAUNCHER;
+    process.env.PENGUIN_BROWSER_LAUNCHER = "true";
     const { open, disposeAll } = await createTempHost();
     const api = open();
 
-    const [b1, b2, b3] = await Promise.all([
-      api.handle({
-        method: "POST",
-        path: "/open-browser",
+    try {
+      const [b1, b2, b3] = await Promise.all([
+        api.handle({
+          method: "POST",
+          path: "/open-browser",
+          query: {},
+          headers: {},
+          body: null,
+        }),
+        api.handle({
+          method: "POST",
+          path: "/open-browser",
+          query: {},
+          headers: {},
+          body: null,
+        }),
+        api.handle({
+          method: "POST",
+          path: "/open-browser",
+          query: {},
+          headers: {},
+          body: null,
+        }),
+      ]);
+
+      expect((b1.body as any).opened).toBe(true);
+      const url1 = (b1.body as any).url as string;
+      expect(url1).toMatch(
+        /^http:\/\/127\.0\.0\.1:\d+\/\?session=[A-Za-z0-9_-]+$/,
+      );
+      expect((b2.body as any).url).toBe(url1);
+      expect((b3.body as any).url).toBe(url1);
+
+      const parsedUrl = new URL(url1);
+      const baseOrigin = `${parsedUrl.protocol}//${parsedUrl.host}`;
+      const sessionToken = parsedUrl.searchParams.get("session")!;
+      expect(sessionToken.length).toBeGreaterThanOrEqual(36);
+
+      // Seed a photo and a snapshot via the workbench API so we can test unauthorized vs authorized access
+      const samplePng =
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+      await api.handle({
+        method: "PUT",
+        path: "/state",
         query: {},
         headers: {},
-        body: null,
-      }),
-      api.handle({
+        body: {
+          stateRev: 1,
+          updatedAt: 1000,
+          settings: { hue: 145 },
+          greeting: { title: "Secret Greeting", sub: "Private" },
+          photos: [samplePng],
+        },
+      });
+      const snapCreated = await api.handle({
         method: "POST",
-        path: "/open-browser",
+        path: "/snapshots",
         query: {},
         headers: {},
-        body: null,
-      }),
-      api.handle({
+        body: {
+          dataUrl: samplePng,
+          width: 320,
+          height: 180,
+          hue: 145,
+          mode: "tree",
+          greetingTitle: "Secret Snap",
+        },
+      });
+      const snapId = (snapCreated.body as any).snapshot.id as string;
+
+      // 1. Requests WITHOUT session credentials (or with forged token / forged Referer / malformed encoding) MUST be rejected with 401
+      const unauthPage = await fetch(`${baseOrigin}/`);
+      expect(unauthPage.status).toBe(401);
+
+      const unauthClassicPage = await fetch(`${baseOrigin}/classic.html`);
+      expect(unauthClassicPage.status).toBe(401);
+
+      const unauthStateGet = await fetch(`${baseOrigin}/api/state`);
+      expect(unauthStateGet.status).toBe(401);
+      const unauthStateBody = await unauthStateGet.json();
+      expect(unauthStateBody.ok).toBe(false);
+      expect(unauthStateBody.state).toBeUndefined();
+
+      const forgedStateGet = await fetch(`${baseOrigin}/api/state`, {
+        headers: {
+          "x-standalone-session": "forged-wrong-token",
+          authorization: "Bearer forged-wrong-token",
+          cookie: "xm_standalone_session=forged-wrong-token",
+          referer: `${baseOrigin}/?session=${sessionToken}`,
+        },
+      });
+      expect(forgedStateGet.status).toBe(401);
+
+      // Forged Referer alone (without Cookie or session header/query) must NOT bypass auth
+      const forgedRefererOnly = await fetch(`${baseOrigin}/api/state`, {
+        headers: {
+          referer: `${baseOrigin}/?session=${sessionToken}`,
+        },
+      });
+      expect(forgedRefererOnly.status).toBe(401);
+
+      // Malformed percent-encoding in query/cookie must NOT crash the server and must return 401
+      const malformedRes = await fetch(
+        `${baseOrigin}/api/state?session=%E0%A4%A`,
+        {
+          headers: { cookie: "xm_standalone_session=%E0%A4%A" },
+        },
+      );
+      expect(malformedRes.status).toBe(401);
+
+      const unauthStatePut = await fetch(`${baseOrigin}/api/state`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          stateRev: 99,
+          updatedAt: 99999,
+          settings: { hue: 0 },
+          greeting: { title: "Hacked", sub: "Hacked" },
+        }),
+      });
+      expect(unauthStatePut.status).toBe(401);
+
+      const unauthStatePost = await fetch(`${baseOrigin}/api/state`, {
         method: "POST",
-        path: "/open-browser",
-        query: {},
-        headers: {},
-        body: null,
-      }),
-    ]);
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ reset: true }),
+      });
+      expect(unauthStatePost.status).toBe(401);
 
-    const url1 = (b1.body as any).url as string;
-    expect(url1).toMatch(
-      /^http:\/\/127\.0\.0\.1:\d+\/\?session=[A-Za-z0-9_-]+$/,
-    );
-    expect((b2.body as any).url).toBe(url1);
-    expect((b3.body as any).url).toBe(url1);
+      const unauthOpenBrowser = await fetch(`${baseOrigin}/api/open-browser`, {
+        method: "POST",
+      });
+      expect(unauthOpenBrowser.status).toBe(401);
 
-    const parsedUrl = new URL(url1);
-    const baseOrigin = `${parsedUrl.protocol}//${parsedUrl.host}`;
-    const sessionToken = parsedUrl.searchParams.get("session")!;
-    expect(sessionToken.length).toBeGreaterThanOrEqual(36);
+      const unauthSnapsList = await fetch(`${baseOrigin}/api/snapshots`);
+      expect(unauthSnapsList.status).toBe(401);
 
-    // Seed a photo and a snapshot via the workbench API so we can test unauthorized vs authorized access
-    const samplePng =
-      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-    await api.handle({
-      method: "PUT",
-      path: "/state",
-      query: {},
-      headers: {},
-      body: {
-        stateRev: 1,
-        updatedAt: 1000,
-        settings: { hue: 145 },
-        greeting: { title: "Secret Greeting", sub: "Private" },
-        photos: [samplePng],
-      },
-    });
-    const snapCreated = await api.handle({
-      method: "POST",
-      path: "/snapshots",
-      query: {},
-      headers: {},
-      body: {
-        dataUrl: samplePng,
+      const unauthSnapGet = await fetch(
+        `${baseOrigin}/api/snapshots/${encodeURIComponent(snapId)}`,
+      );
+      expect(unauthSnapGet.status).toBe(401);
+
+      const unauthSnapPost = await fetch(`${baseOrigin}/api/snapshots`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ dataUrl: samplePng, width: 100, height: 100 }),
+      });
+      expect(unauthSnapPost.status).toBe(401);
+
+      const unauthSnapDel = await fetch(
+        `${baseOrigin}/api/snapshots/${encodeURIComponent(snapId)}`,
+        { method: "DELETE" },
+      );
+      expect(unauthSnapDel.status).toBe(401);
+
+      // 2. Opening the fallback page with the issued session URL succeeds and issues an HttpOnly session cookie
+      const htmlRes = await fetch(url1);
+      expect(htmlRes.status).toBe(200);
+      const fetchedHtml = await htmlRes.text();
+      expect(fetchedHtml).toContain("<!doctype html>");
+      const setCookieHeader = htmlRes.headers.get("set-cookie") || "";
+      expect(setCookieHeader).toContain(
+        `xm_standalone_session=${sessionToken}`,
+      );
+      expect(setCookieHeader).toContain("HttpOnly");
+      const cookiePair = setCookieHeader.split(";")[0]!;
+
+      // 3. Authenticated fallback session (via session Cookie or x-standalone-session header) can read & update state and snapshots
+      const apiStateRes = await fetch(`${baseOrigin}/api/state`, {
+        headers: { cookie: cookiePair },
+      });
+      expect(apiStateRes.status).toBe(200);
+      const stateJson = await apiStateRes.json();
+      expect(stateJson.ok).toBe(true);
+      expect(stateJson.state.settings.hue).toBe(145);
+      expect(stateJson.state.photos).toEqual([samplePng]);
+
+      // 4. End-to-end UI script execution inside the opened standalone page (even in a cookieless browser environment):
+      //    hydrates state, updates settings, exports snapshot, and preserves ?session=<token> on classic.html link
+      const standaloneSessionStore = new Map<string, string>();
+      const standaloneUi = createInteractiveSandbox(fetchedHtml, {
+        locationHref: url1,
+        sessionStorage: standaloneSessionStore,
+        fetchImpl: (relUrl: string, init?: any) => {
+          const resolved = new URL(relUrl, url1).toString();
+          return fetch(resolved, init);
+        },
+      });
+      // Wait for initial hydration (or trigger hydration and verify memory state)
+      await standaloneUi.tree.hydrateFromBackend();
+      expect(standaloneUi.tree.stateRev).toBe(1);
+      expect(standaloneUi.tree.settings.hue).toBe(145);
+      expect(standaloneUi.tree.getPhotos()).toEqual([samplePng]);
+      expect(standaloneSessionStore.get("xm2.standaloneSession")).toBe(
+        sessionToken,
+      );
+      expect(standaloneUi.getEl("linkClassic").getAttribute("href")).toBe(
+        `classic.html?session=${encodeURIComponent(sessionToken)}`,
+      );
+
+      standaloneUi.tree.setHue(210);
+      await standaloneUi.tree.flushSync();
+
+      const exportedSnap = await standaloneUi.tree.exportSnapshot({
         width: 320,
         height: 180,
-        hue: 145,
-        mode: "tree",
-        greetingTitle: "Secret Snap",
-      },
-    });
-    const snapId = (snapCreated.body as any).snapshot.id as string;
+        download: false,
+      });
+      expect(exportedSnap.ok).toBe(true);
+      expect(exportedSnap.snapshot?.id).toBeTruthy();
 
-    // 1. Requests WITHOUT session credentials (or with forged token / forged Referer / malformed encoding) MUST be rejected with 401
-    const unauthPage = await fetch(`${baseOrigin}/`);
-    expect(unauthPage.status).toBe(401);
+      // Verify classic.html is also accessible via the link href (or cookie)
+      const classicRes = await fetch(
+        `${baseOrigin}/${standaloneUi.getEl("linkClassic").getAttribute("href")}`,
+      );
+      expect(classicRes.status).toBe(200);
+      expect(await classicRes.text()).toContain("<!doctype html>");
 
-    const unauthClassicPage = await fetch(`${baseOrigin}/classic.html`);
-    expect(unauthClassicPage.status).toBe(401);
+      const authSnapRes = await fetch(
+        `${baseOrigin}/api/snapshots/${encodeURIComponent(snapId)}`,
+        { headers: { cookie: cookiePair } },
+      );
+      expect(authSnapRes.status).toBe(200);
+      expect(authSnapRes.headers.get("content-type")).toBe("image/png");
 
-    const unauthStateGet = await fetch(`${baseOrigin}/api/state`);
-    expect(unauthStateGet.status).toBe(401);
-    const unauthStateBody = await unauthStateGet.json();
-    expect(unauthStateBody.ok).toBe(false);
-    expect(unauthStateBody.state).toBeUndefined();
+      const verifyAfterUi = await fetch(`${baseOrigin}/api/state`, {
+        headers: { cookie: cookiePair },
+      });
+      const verifyJson = await verifyAfterUi.json();
+      expect(verifyJson.state.settings.hue).toBe(210);
+      expect(verifyJson.state.snapshots.length).toBeGreaterThanOrEqual(2);
+    } finally {
+      if (prevLauncher === undefined) {
+        delete process.env.PENGUIN_BROWSER_LAUNCHER;
+      } else {
+        process.env.PENGUIN_BROWSER_LAUNCHER = prevLauncher;
+      }
+      disposeAll();
+    }
+  });
 
-    const forgedStateGet = await fetch(`${baseOrigin}/api/state`, {
-      headers: {
-        "x-standalone-session": "forged-wrong-token",
-        authorization: "Bearer forged-wrong-token",
-        cookie: "xm_standalone_session=forged-wrong-token",
-        referer: `${baseOrigin}/?session=${sessionToken}`,
-      },
-    });
-    expect(forgedStateGet.status).toBe(401);
+  it("returns opened: false when no desktop launcher is available and shows explicit failure notice in UI without falsely claiming the browser opened", async () => {
+    const indexHtml = readAsset("../workbenches/christmas-tree/ui/index.html");
+    const prevLauncher = process.env.PENGUIN_BROWSER_LAUNCHER;
+    const prevPath = process.env.PATH;
+    const { open, disposeAll } = await createTempHost();
+    const api = open();
 
-    // Forged Referer alone (without Cookie or session header/query) must NOT bypass auth
-    const forgedRefererOnly = await fetch(`${baseOrigin}/api/state`, {
-      headers: {
-        referer: `${baseOrigin}/?session=${sessionToken}`,
-      },
-    });
-    expect(forgedRefererOnly.status).toBe(401);
+    try {
+      // 1. Environment with no desktop launcher in PATH (ENOENT)
+      delete process.env.PENGUIN_BROWSER_LAUNCHER;
+      process.env.PATH = "";
+      const resNoPath = await api.handle({
+        method: "POST",
+        path: "/open-browser",
+        query: {},
+        headers: {},
+        body: null,
+      });
+      const bodyNoPath = resNoPath.body as {
+        ok: boolean;
+        url: string;
+        opened: boolean;
+        error?: string;
+      };
+      expect(bodyNoPath.ok).toBe(true);
+      expect(bodyNoPath.opened).toBe(false);
+      expect(bodyNoPath.url).toMatch(
+        /^http:\/\/127\.0\.0\.1:\d+\/\?session=[A-Za-z0-9_-]+$/,
+      );
+      expect(bodyNoPath.error).toBeTruthy();
 
-    // Malformed percent-encoding in query/cookie must NOT crash the server and must return 401
-    const malformedRes = await fetch(
-      `${baseOrigin}/api/state?session=%E0%A4%A`,
-      {
-        headers: { cookie: "xm_standalone_session=%E0%A4%A" },
-      },
-    );
-    expect(malformedRes.status).toBe(401);
+      // 2. Environment where launcher command exits non-zero (e.g. headless xdg-open failure)
+      process.env.PATH = prevPath;
+      process.env.PENGUIN_BROWSER_LAUNCHER = "false";
+      const resExitFail = await api.handle({
+        method: "POST",
+        path: "/open-browser",
+        query: {},
+        headers: {},
+        body: null,
+      });
+      const bodyExitFail = resExitFail.body as {
+        ok: boolean;
+        url: string;
+        opened: boolean;
+        error?: string;
+      };
+      expect(bodyExitFail.ok).toBe(true);
+      expect(bodyExitFail.opened).toBe(false);
+      expect(bodyExitFail.error).toContain("退出码");
 
-    const unauthStatePut = await fetch(`${baseOrigin}/api/state`, {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        stateRev: 99,
-        updatedAt: 99999,
-        settings: { hue: 0 },
-        greeting: { title: "Hacked", sub: "Hacked" },
-      }),
-    });
-    expect(unauthStatePut.status).toBe(401);
+      // 3. UI check when desktop launcher fails (opened: false):
+      // Clicking "在系统浏览器打开" or camera fallback must show explicit failure notice and NEVER claim it opened!
+      const uiNoLauncher = createInteractiveSandbox(indexHtml, {
+        fetchImpl: async (url: string, init?: any) => {
+          const method = init?.method || "GET";
+          const path = url.replace(/^\.\.\/api/, "");
+          const res = await api.handle({
+            method,
+            path,
+            query: {},
+            headers: {},
+            body: null,
+          });
+          return {
+            ok: (res.status ?? 200) < 400,
+            status: res.status ?? 200,
+            json: async () => res.body,
+          };
+        },
+      });
 
-    const unauthStatePost = await fetch(`${baseOrigin}/api/state`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ reset: true }),
-    });
-    expect(unauthStatePost.status).toBe(401);
+      const openedResult = await uiNoLauncher.tree.openInSystemBrowser(false);
+      expect(openedResult).toBe(false);
+      const toastText = uiNoLauncher.getEl("toast").textContent;
+      const gstatText = uiNoLauncher.getEl("gStatTxt").textContent;
+      expect(toastText).toContain("无法自动打开系统浏览器");
+      expect(toastText).toContain(bodyExitFail.url);
+      expect(toastText).not.toContain("已在系统浏览器");
+      expect(gstatText).toContain("无法自动打开系统浏览器");
 
-    const unauthOpenBrowser = await fetch(`${baseOrigin}/api/open-browser`, {
-      method: "POST",
-    });
-    expect(unauthOpenBrowser.status).toBe(401);
+      // Also verify camera permission denial fallback when launcher fails does NOT falsely toast "已为你唤起系统浏览器"
+      uiNoLauncher.sandbox.navigator.mediaDevices.getUserMedia = async () => {
+        const err = new Error("Permission denied");
+        err.name = "NotAllowedError";
+        throw err;
+      };
+      const camStarted = await uiNoLauncher.tree.startGestures();
+      expect(camStarted).toBe(false);
+      expect(uiNoLauncher.getEl("toast").textContent).toContain(
+        "无法自动打开系统浏览器",
+      );
+      expect(uiNoLauncher.getEl("toast").textContent).not.toContain(
+        "已为你唤起系统浏览器",
+      );
 
-    const unauthSnapsList = await fetch(`${baseOrigin}/api/snapshots`);
-    expect(unauthSnapsList.status).toBe(401);
-
-    const unauthSnapGet = await fetch(
-      `${baseOrigin}/api/snapshots/${encodeURIComponent(snapId)}`,
-    );
-    expect(unauthSnapGet.status).toBe(401);
-
-    const unauthSnapPost = await fetch(`${baseOrigin}/api/snapshots`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ dataUrl: samplePng, width: 100, height: 100 }),
-    });
-    expect(unauthSnapPost.status).toBe(401);
-
-    const unauthSnapDel = await fetch(
-      `${baseOrigin}/api/snapshots/${encodeURIComponent(snapId)}`,
-      { method: "DELETE" },
-    );
-    expect(unauthSnapDel.status).toBe(401);
-
-    // 2. Opening the fallback page with the issued session URL succeeds and issues an HttpOnly session cookie
-    const htmlRes = await fetch(url1);
-    expect(htmlRes.status).toBe(200);
-    const fetchedHtml = await htmlRes.text();
-    expect(fetchedHtml).toContain("<!doctype html>");
-    const setCookieHeader = htmlRes.headers.get("set-cookie") || "";
-    expect(setCookieHeader).toContain(`xm_standalone_session=${sessionToken}`);
-    expect(setCookieHeader).toContain("HttpOnly");
-    const cookiePair = setCookieHeader.split(";")[0]!;
-
-    // 3. Authenticated fallback session (via session Cookie or x-standalone-session header) can read & update state and snapshots
-    const apiStateRes = await fetch(`${baseOrigin}/api/state`, {
-      headers: { cookie: cookiePair },
-    });
-    expect(apiStateRes.status).toBe(200);
-    const stateJson = await apiStateRes.json();
-    expect(stateJson.ok).toBe(true);
-    expect(stateJson.state.settings.hue).toBe(145);
-    expect(stateJson.state.photos).toEqual([samplePng]);
-
-    // 4. End-to-end UI script execution inside the opened standalone page (even in a cookieless browser environment):
-    //    hydrates state, updates settings, exports snapshot, and preserves ?session=<token> on classic.html link
-    const standaloneSessionStore = new Map<string, string>();
-    const standaloneUi = createInteractiveSandbox(fetchedHtml, {
-      locationHref: url1,
-      sessionStorage: standaloneSessionStore,
-      fetchImpl: (relUrl: string, init?: any) => {
-        const resolved = new URL(relUrl, url1).toString();
-        return fetch(resolved, init);
-      },
-    });
-    // Wait for initial hydration (or trigger hydration and verify memory state)
-    await standaloneUi.tree.hydrateFromBackend();
-    expect(standaloneUi.tree.stateRev).toBe(1);
-    expect(standaloneUi.tree.settings.hue).toBe(145);
-    expect(standaloneUi.tree.getPhotos()).toEqual([samplePng]);
-    expect(standaloneSessionStore.get("xm2.standaloneSession")).toBe(
-      sessionToken,
-    );
-    expect(standaloneUi.getEl("linkClassic").getAttribute("href")).toBe(
-      `classic.html?session=${encodeURIComponent(sessionToken)}`,
-    );
-
-    standaloneUi.tree.setHue(210);
-    await standaloneUi.tree.flushSync();
-
-    const exportedSnap = await standaloneUi.tree.exportSnapshot({
-      width: 320,
-      height: 180,
-      download: false,
-    });
-    expect(exportedSnap.ok).toBe(true);
-    expect(exportedSnap.snapshot?.id).toBeTruthy();
-
-    // Verify classic.html is also accessible via the link href (or cookie)
-    const classicRes = await fetch(
-      `${baseOrigin}/${standaloneUi.getEl("linkClassic").getAttribute("href")}`,
-    );
-    expect(classicRes.status).toBe(200);
-    expect(await classicRes.text()).toContain("<!doctype html>");
-
-    const authSnapRes = await fetch(
-      `${baseOrigin}/api/snapshots/${encodeURIComponent(snapId)}`,
-      { headers: { cookie: cookiePair } },
-    );
-    expect(authSnapRes.status).toBe(200);
-    expect(authSnapRes.headers.get("content-type")).toBe("image/png");
-
-    const verifyAfterUi = await fetch(`${baseOrigin}/api/state`, {
-      headers: { cookie: cookiePair },
-    });
-    const verifyJson = await verifyAfterUi.json();
-    expect(verifyJson.state.settings.hue).toBe(210);
-    expect(verifyJson.state.snapshots.length).toBeGreaterThanOrEqual(2);
-
-    disposeAll();
+      // 4. When desktop launcher succeeds (exit 0), API returns opened: true and UI shows success
+      process.env.PENGUIN_BROWSER_LAUNCHER = "true";
+      const openedSuccess = await uiNoLauncher.tree.openInSystemBrowser(false);
+      expect(openedSuccess).toBe(true);
+      expect(uiNoLauncher.getEl("toast").textContent).toContain(
+        "已在系统浏览器中打开电子圣诞树",
+      );
+    } finally {
+      process.env.PATH = prevPath;
+      if (prevLauncher === undefined) {
+        delete process.env.PENGUIN_BROWSER_LAUNCHER;
+      } else {
+        process.env.PENGUIN_BROWSER_LAUNCHER = prevLauncher;
+      }
+      disposeAll();
+    }
   });
 
   it("hydrates empty standalone-browser localStorage from backend /api/state while preventing stale GET responses from overwriting newer local edits", async () => {

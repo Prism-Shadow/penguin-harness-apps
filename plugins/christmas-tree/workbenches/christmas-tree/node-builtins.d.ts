@@ -2,18 +2,23 @@
 type Bytes = Uint8Array & { toString(encoding?: string): string };
 
 declare module "node:child_process" {
-  export type ChildProcess = {
-    unref(): void;
+  type Stream = { on(event: "data", listener: (chunk: Bytes) => void): void };
+  export type Child = {
+    stdout: Stream | null;
+    stderr: Stream | null;
     on(event: "error", listener: (error: Error) => void): void;
+    on(event: "close", listener: (code: number | null) => void): void;
+    kill(signal?: string): boolean;
   };
   export function spawn(
     command: string,
     args: readonly string[],
     options?: {
-      stdio?: "ignore";
-      detached?: boolean;
+      cwd?: string;
+      env?: Record<string, string | undefined>;
+      stdio?: readonly (string | number)[];
     },
-  ): ChildProcess;
+  ): Child;
 }
 
 declare module "node:crypto" {
