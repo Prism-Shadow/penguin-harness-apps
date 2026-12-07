@@ -816,6 +816,7 @@ describe("PixCake Studio workbench handler", () => {
       let nowMs = initialClockMs;
       const storage = new Map<string, string>();
       const sliderDomValues = new Map<string, number | string>();
+      const exportScaleDom = { value: "original" };
       let renderSlidersCount = 0;
 
       const ctx: Record<string, unknown> = {
@@ -841,9 +842,11 @@ describe("PixCake Studio workbench handler", () => {
           nowMs = ms;
         },
         getSliderDomValue: (k: string) => sliderDomValues.get(k),
+        getExportScaleDomValue: () => exportScaleDom.value,
         getRenderSlidersCount: () => renderSlidersCount,
         document: {
-          getElementById: () => ({ value: "original" }),
+          getElementById: (id: string) =>
+            id === "exportScaleSelect" ? exportScaleDom : { value: "original" },
         },
         showToast: () => {},
         showDetectionNotice: () => {},
@@ -935,6 +938,8 @@ function editExportScaleOnPage(scaleVal, immediate = true) {
               key: string,
             ) => number | string | undefined
           )(k),
+        getExportScaleDomValue: () =>
+          (ctx.getExportScaleDomValue as () => string)(),
         restore: () =>
           vm.runInContext(
             "restoreInitialWorkbenchSession()",
@@ -1177,5 +1182,52 @@ function editExportScaleOnPage(scaleVal, immediate = true) {
     await pageInFlightA.restore();
     expect(pageInFlightA.getState().params.exposure).toBe(35);
     expect(pageInFlightA.getState().params.contrast).toBe(38);
+
+    // 10. Scenario: Page B changes exportScale to "2400", while Page A (still on "original") ONLY adjusts contrast.
+    // Saving on Page A must preserve exportScale="2400" (both when accepted and when rejected) and sync Page A's UI to "2400"!
+    await main.handle({
+      method: "POST",
+      path: "/state",
+      query: {},
+      body: {
+        currentSampleId: "sample_1",
+        activePresetId: "pixcake_pro",
+        exportScale: "original",
+        stateRev: 40,
+        updatedAt: 15000,
+        params: { exposure: 12, contrast: 6, skinSmooth: 72 },
+      },
+      headers: {},
+    });
+    const pageMetaA = createClientPageVm(15000);
+    const pageMetaB = createClientPageVm(15000);
+    await pageMetaA.restore();
+    await pageMetaB.restore();
+    expect(pageMetaA.getState().exportScale).toBe("original");
+    expect(pageMetaB.getState().exportScale).toBe("original");
+
+    // Page B changes exportScale to "2400" at t=16000 (stateRev=41)
+    pageMetaB.setClock(16000);
+    await pageMetaB.editExportScale("2400", true);
+    expect(pageMetaB.getState().exportScale).toBe("2400");
+
+    // Page A (still sitting on exportScale="original", stateRev=40) ONLY adjusts contrast to 26 at t=16500 (stateRev=41, updatedAt=16500)
+    pageMetaA.setClock(16500);
+    await pageMetaA.editParam("contrast", 26, true);
+
+    // Page A's save must NOT overwrite exportScale back to "original"; both server and Page A must now have exportScale="2400" and contrast=26!
+    expect(pageMetaA.getState().exportScale).toBe("2400");
+    expect(pageMetaA.getExportScaleDomValue()).toBe("2400");
+    expect(pageMetaA.getState().params.contrast).toBe(26);
+    expect(pageMetaA.getState().params.exposure).toBe(12);
+
+    // Page A adjusts contrast a second time to 34 at t=17000 and reloads -> exportScale="2400" and contrast=34 remain intact
+    pageMetaA.setClock(17000);
+    await pageMetaA.editParam("contrast", 34, true);
+    await pageMetaA.restore();
+    expect(pageMetaA.getState().exportScale).toBe("2400");
+    expect(pageMetaA.getExportScaleDomValue()).toBe("2400");
+    expect(pageMetaA.getState().params.contrast).toBe(34);
+    expect(pageMetaA.getState().params.exposure).toBe(12);
   });
 });

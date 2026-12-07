@@ -369,11 +369,31 @@ export default {
                     validatedChangedParams = cCheck.value;
                   }
 
+                  const rawChangedMeta =
+                    body.changedMeta &&
+                    typeof body.changedMeta === "object" &&
+                    !Array.isArray(body.changedMeta)
+                      ? (body.changedMeta as Record<string, unknown>)
+                      : null;
+
                   if (
                     body.exportScale !== undefined &&
                     (typeof body.exportScale !== "string" ||
                       !ALLOWED_SCALES.has(
                         body.exportScale as ExportScaleOption,
+                      ))
+                  ) {
+                    return {
+                      status: 400,
+                      body: { ok: false, error: "无效的导出尺寸选项" },
+                    };
+                  }
+                  if (
+                    rawChangedMeta &&
+                    rawChangedMeta.exportScale !== undefined &&
+                    (typeof rawChangedMeta.exportScale !== "string" ||
+                      !ALLOWED_SCALES.has(
+                        rawChangedMeta.exportScale as ExportScaleOption,
                       ))
                   ) {
                     return {
@@ -424,26 +444,52 @@ export default {
                       }
                     }
 
-                    if (
-                      typeof body.currentSampleId === "string" &&
-                      body.currentSampleId.trim()
-                    ) {
-                      draft.currentSampleId = body.currentSampleId.trim();
-                    }
-                    const isEmptyChangedParamsWithExistingBase =
-                      validatedChangedParams !== undefined &&
-                      Object.keys(validatedChangedParams).length === 0 &&
+                    const hasExistingServerState =
+                      draft.stateRev > 0 ||
                       Object.keys(draft.params).length > 0;
 
-                    if (
-                      !isEmptyChangedParamsWithExistingBase &&
-                      (typeof body.activePresetId === "string" ||
-                        body.activePresetId === null)
-                    ) {
-                      draft.activePresetId = body.activePresetId;
-                    }
-                    if (typeof body.exportScale === "string") {
-                      draft.exportScale = body.exportScale as ExportScaleOption;
+                    if (rawChangedMeta && hasExistingServerState) {
+                      if (
+                        typeof rawChangedMeta.currentSampleId === "string" &&
+                        rawChangedMeta.currentSampleId.trim()
+                      ) {
+                        draft.currentSampleId =
+                          rawChangedMeta.currentSampleId.trim();
+                      }
+                      if (
+                        "activePresetId" in rawChangedMeta &&
+                        (typeof rawChangedMeta.activePresetId === "string" ||
+                          rawChangedMeta.activePresetId === null)
+                      ) {
+                        draft.activePresetId = rawChangedMeta.activePresetId;
+                      }
+                      if (typeof rawChangedMeta.exportScale === "string") {
+                        draft.exportScale =
+                          rawChangedMeta.exportScale as ExportScaleOption;
+                      }
+                    } else {
+                      if (
+                        typeof body.currentSampleId === "string" &&
+                        body.currentSampleId.trim()
+                      ) {
+                        draft.currentSampleId = body.currentSampleId.trim();
+                      }
+                      const isEmptyChangedParamsWithExistingBase =
+                        validatedChangedParams !== undefined &&
+                        Object.keys(validatedChangedParams).length === 0 &&
+                        Object.keys(draft.params).length > 0;
+
+                      if (
+                        !isEmptyChangedParamsWithExistingBase &&
+                        (typeof body.activePresetId === "string" ||
+                          body.activePresetId === null)
+                      ) {
+                        draft.activePresetId = body.activePresetId;
+                      }
+                      if (typeof body.exportScale === "string") {
+                        draft.exportScale =
+                          body.exportScale as ExportScaleOption;
+                      }
                     }
                     if (validatedChangedParams !== undefined) {
                       if (Object.keys(draft.params).length > 0) {

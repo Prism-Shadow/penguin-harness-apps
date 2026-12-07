@@ -759,6 +759,7 @@ function showDetectionNotice(msg, showUnlockBtn = false) {
 let saveStateTimer = null;
 let lastSavePromise = Promise.resolve();
 let lastAckedParamsSnapshot = null;
+let lastAckedMetaSnapshot = null;
 
 function buildPersistedPayload() {
   const currentParams = { ...state.params };
@@ -772,10 +773,27 @@ function buildPersistedPayload() {
   } else {
     Object.assign(changedParams, currentParams);
   }
+  const changedMeta = {};
+  if (lastAckedMetaSnapshot) {
+    if (lastAckedMetaSnapshot.currentSampleId !== state.currentSampleId) {
+      changedMeta.currentSampleId = state.currentSampleId;
+    }
+    if (lastAckedMetaSnapshot.activePresetId !== state.activePresetId) {
+      changedMeta.activePresetId = state.activePresetId;
+    }
+    if (lastAckedMetaSnapshot.exportScale !== state.exportScale) {
+      changedMeta.exportScale = state.exportScale;
+    }
+  } else {
+    changedMeta.currentSampleId = state.currentSampleId;
+    changedMeta.activePresetId = state.activePresetId;
+    changedMeta.exportScale = state.exportScale;
+  }
   return {
     currentSampleId: state.currentSampleId,
     activePresetId: state.activePresetId,
     exportScale: state.exportScale,
+    changedMeta,
     params: currentParams,
     changedParams,
     stateRev: state.stateRev || 0,
@@ -862,6 +880,23 @@ function syncMemoryAndUIFromServerState(serverState, inFlightSentPayload) {
     void loadSamplePhoto(serverState.currentSampleId, false, true);
   }
 
+  lastAckedMetaSnapshot = {
+    currentSampleId:
+      typeof serverState.currentSampleId === "string" &&
+      serverState.currentSampleId
+        ? serverState.currentSampleId
+        : state.currentSampleId,
+    activePresetId:
+      typeof serverState.activePresetId === "string" ||
+      serverState.activePresetId === null
+        ? serverState.activePresetId
+        : state.activePresetId,
+    exportScale:
+      typeof serverState.exportScale === "string" && serverState.exportScale
+        ? serverState.exportScale
+        : state.exportScale,
+  };
+
   renderSampleList();
   renderPresetList();
   renderSlidersPanel();
@@ -938,6 +973,11 @@ function persistStateNow(keepalive = false) {
         syncMemoryAndUIFromServerState(serverState, sentPayloadSnapshot);
       } else {
         lastAckedParamsSnapshot = sentPayloadSnapshot.params;
+        lastAckedMetaSnapshot = {
+          currentSampleId: sentPayloadSnapshot.currentSampleId,
+          activePresetId: sentPayloadSnapshot.activePresetId,
+          exportScale: sentPayloadSnapshot.exportScale,
+        };
       }
       writeLocalMirror(buildPersistedPayload());
       return res;
@@ -3993,6 +4033,16 @@ async function restoreInitialWorkbenchSession() {
     };
     state.activePresetId =
       chosen.activePresetId !== undefined ? chosen.activePresetId : null;
+    lastAckedMetaSnapshot = {
+      currentSampleId:
+        (serverState && serverState.currentSampleId) || targetSample,
+      activePresetId:
+        serverState && serverState.activePresetId !== undefined
+          ? serverState.activePresetId
+          : state.activePresetId,
+      exportScale:
+        (serverState && serverState.exportScale) || state.exportScale,
+    };
     state.preserveParamsOnUpload = true;
 
     if (targetSample === "custom") {
@@ -4027,6 +4077,12 @@ async function restoreInitialWorkbenchSession() {
       true,
       true,
     );
+    lastAckedParamsSnapshot = { ...DEFAULT_PARAMS, ...state.params };
+    lastAckedMetaSnapshot = {
+      currentSampleId: state.currentSampleId,
+      activePresetId: state.activePresetId,
+      exportScale: state.exportScale,
+    };
   }
 }
 
