@@ -1,0 +1,45 @@
+{
+  "name": "inklens-workbench",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "InkLens Workbench — a researcher's desk for documents, tables, coding and publication-ready charts.",
+  "penguin": {
+    "version": "2026.12.08.1",
+    "appCenter": {
+      "show": true,
+      "title": "InkLens Workbench",
+      "titleZh": "墨析工作台",
+      "icon": "ui/logo.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "requires": {
+          "host": {
+            "iface": "@prismshadow/penguin-server#WorkbenchHost",
+            "from": "Host"
+          }
+        },
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "inklens.main",
+              "key": "main",
+              "title": "InkLens Workbench",
+              "titleZh": "墨析工作台",
+              "shortName": "墨析",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
