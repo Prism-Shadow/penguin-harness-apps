@@ -11,7 +11,7 @@ version: 2026.12.10.1
 > 瑞士铁路 · 博朗功能主义 — 少即更好：严格数学网格与一抹信号红，穿越半世纪不衰。
 > (Swiss railways, Braun functionalism. Less but better: a strict mathematical grid and a touch of signal red, unfaded after half a century.)
 
-This style draws on two public design traditions: the **International Typographic Style** (Swiss Style: Müller-Brockmann, Hofmann, Ruder) and the **functionalism of Dieter Rams' work for Braun**, including the look of Swiss railway signage. Use it as a design approach only: never copy a company's logo, wordmark, product names, the trademarked Swiss railway clock face, illustrations or copy into the user's product, and never present the result as Braun's, SBB's or any other company's product. Trademarks belong to their owners.
+This style is inspired by the public design language of Braun and draws on two public design traditions: the **International Typographic Style** (Swiss Style: Müller-Brockmann, Hofmann, Ruder) and the **functionalism of Dieter Rams' work for Braun**, including the look of Swiss railway signage. Use it as a design approach only: never copy a company's logo, wordmark, product names, the trademarked Swiss railway clock face, illustrations or copy into the user's product, and never present the result as Braun's, SBB's or any other company's product. Trademarks belong to their owners.
 
 ## When to use
 
