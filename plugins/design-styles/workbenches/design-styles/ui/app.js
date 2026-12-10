@@ -135,28 +135,30 @@ async function change(kind, agentId, names, force = false) {
   try {
     const res = await call(`/${kind}`, { agentId, skills: names, force });
     data.installs[agentId] = res.installs;
-    const refused = res.results.filter((r) => r.refused);
-    busy = false;
-    if (refused.length && !force) {
-      if (await confirmReplace(kind, refused)) {
-        return change(
-          kind,
-          agentId,
-          refused.map((r) => r.name),
-          true,
-        );
-      }
-    } else if (kind === "install") {
-      message = {
-        tone: "success",
-        text: t(
-          "Installed. The Agent uses it from its next new Session.",
-          "已安装，该 Agent 从下一个新会话起可用。",
-        ),
-      };
-    }
-    if (kind === "install")
+    // A same-name Skill from elsewhere is never removed; only an edited copy asks.
+    const refused = res.results.filter(
+      (r) => r.refused && (kind === "install" || r.refused === "edited"),
+    );
+    if (kind === "install") {
       for (const r of res.results) if (!r.refused) selected.delete(r.name);
+      if (res.results.some((r) => !r.refused))
+        message = {
+          tone: "success",
+          text: t(
+            "Installed. The Agent uses it from its next new Session.",
+            "已安装，该 Agent 从下一个新会话起可用。",
+          ),
+        };
+    }
+    busy = false;
+    if (refused.length && !force && (await confirmReplace(kind, refused))) {
+      return change(
+        kind,
+        agentId,
+        refused.map((r) => r.name),
+        true,
+      );
+    }
   } catch (err) {
     message = { tone: "danger", text: err.message };
   } finally {
