@@ -42,7 +42,7 @@ Card keywords: `SF PRO` · `SQUIRCLE` · `SOFT BLUR` · `GALLERY` · `SPATIAL`.
 | Border | 雾面细边 Frosted fine edge | `#E5E5EA` | 229 229 234 |
 | Accent | 苹果智蓝 Clear blue | `#0071E3` | 0 113 227 |
 
-### Derived values (not on the card — chosen to fit it)
+### Sampled and derived values (not in the card's palette; `tokens.json` tags each as sampled or derived)
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ Card keywords: `SF PRO` · `SQUIRCLE` · `SOFT BLUR` · `GALLERY` · `SPATIAL`.
 | `--shadow-card` | `0 2px 6px rgba(0,0,0,0.03), 0 12px 40px rgba(0,0,0,0.06)` | Bento cards |
 | `--shadow-raised` | `0 4px 12px rgba(0,0,0,0.05), 0 24px 64px rgba(0,0,0,0.10)` | Hover lift, sheets, popovers |
 
-All values ship in [`tokens.json`](tokens.json). As CSS variables:
+All values ship in [`tokens.json`](tokens.json), where each colour is tagged `card`, `sampled` or `derived`. As CSS variables:
 
 ```css
 :root {
@@ -192,4 +192,4 @@ English gloss: Apple-style spatial white space — gallery light-grey #F5F5F7 ba
 
 - `preview.webp` — the reference card (palette, typography, sample component, prompt). View it with an image-capable file reader, or open it in a browser.
 - `example.html` — a self-contained offline page applying the style: a glass navigation bar, a hero with a soft light wash, the card's bento cluster (metric tile, toggle tile, capsule row), a grouped settings list, a form, a segmented control, button states and an empty state. Open it directly in a browser; it loads no network resources.
-- `tokens.json` — every token above, machine-readable; derived values carry `"source": "derived"`.
+- `tokens.json` — every token above, machine-readable, in the layout shared by all design-styles Skills; each value under `color` is tagged `"source": "card"`, `"sampled"` (measured from the card's sample component) or `"derived"`.

@@ -42,7 +42,7 @@ Card keywords: `JAKARTA SANS` · `BLUEPRINT` · `AURORA MESH` · `SOFT ELEV` · 
 | Border | 蓝灰细线 Blue-grey hairline | `#E3E8EE` | 227 232 238 |
 | Accent | 条纹靛紫 Stripe indigo-violet | `#635BFF` | 99 91 255 |
 
-### Derived values (not on the card — chosen to fit it)
+### Sampled and derived values (not in the card's palette; `tokens.json` tags each as sampled or derived)
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ Card keywords: `JAKARTA SANS` · `BLUEPRINT` · `AURORA MESH` · `SOFT ELEV` · 
 | `--shadow-sm` | `0 2px 5px -1px rgba(50,50,93,0.25), 0 1px 3px -1px rgba(0,0,0,0.30)` | Buttons, small popovers |
 | `--shadow-accent` | `0 10px 24px -8px rgba(99,91,255,0.55)` | Under the primary button |
 
-All values ship in [`tokens.json`](tokens.json). As CSS variables:
+All values ship in [`tokens.json`](tokens.json), where each colour is tagged `card`, `sampled` or `derived`. As CSS variables:
 
 ```css
 :root {
@@ -195,4 +195,4 @@ English gloss: Stripe-style fintech — light ice-blue #F6F9FC base with very fa
 
 - `preview.webp` — the reference card (palette, typography, sample component, prompt). View it with an image-capable file reader, or open it in a browser.
 - `example.html` — a self-contained offline page applying the style: top navigation, the slanted aurora hero with blueprint lines, the card's gross-volume and pay component, a payments table, a payment-link form, button states and an empty state. Open it directly in a browser; it loads no network resources.
-- `tokens.json` — every token above, machine-readable; derived values carry `"source": "derived"`.
+- `tokens.json` — every token above, machine-readable, in the layout shared by all design-styles Skills; each value under `color` is tagged `"source": "card"`, `"sampled"` (measured from the card's sample component) or `"derived"`.

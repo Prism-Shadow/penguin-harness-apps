@@ -43,7 +43,7 @@ Card keywords: `INTER + SERIF` · `WARM STONE` · `BLOCK FLOW` · `ZERO CHROME` 
 | Accent | 笔记钴蓝 Notebook cobalt | `#2383E2` | 35 131 226 |
 | Text (named on the card) | 暖墨 Warm ink | `#37352F` | 55 53 47 |
 
-### Derived values (not on the card — chosen to fit it)
+### Sampled and derived values (not in the card's palette; `tokens.json` tags each as sampled or derived)
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ Card keywords: `INTER + SERIF` · `WARM STONE` · `BLOCK FLOW` · `ZERO CHROME` 
 | `--shadow-card` | `0 1px 2px rgba(15,15,15,0.04), 0 8px 24px rgba(15,15,15,0.06)` | Embedded cards, the slash-input |
 | `--shadow-pop` | `0 0 0 1px rgba(15,15,15,0.05), 0 3px 6px rgba(15,15,15,0.10), 0 9px 24px rgba(15,15,15,0.20)` | Menus, popovers, dialogs |
 
-All values ship in [`tokens.json`](tokens.json). As CSS variables:
+All values ship in [`tokens.json`](tokens.json), where each colour is tagged `card`, `sampled` or `derived`. As CSS variables:
 
 ```css
 :root {
@@ -200,4 +200,4 @@ English gloss: Notion-style document minimalism — pure white #FFFFFF base, cal
 
 - `preview.webp` — the reference card (palette, typography, sample component, prompt). View it with an image-capable file reader, or open it in a browser.
 - `example.html` — a self-contained offline page applying the style: a warm sidebar, the card's document block with callout, to-dos and slash input, a database table, a property form, a slash-command menu, button states and an empty state. Open it directly in a browser; it loads no network resources.
-- `tokens.json` — every token above, machine-readable; derived values carry `"source": "derived"`.
+- `tokens.json` — every token above, machine-readable, in the layout shared by all design-styles Skills; each value under `color` is tagged `"source": "card"`, `"sampled"` (measured from the card's sample component) or `"derived"`.

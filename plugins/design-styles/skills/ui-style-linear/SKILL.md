@@ -42,7 +42,7 @@ Card keywords: `INTER + MONO` · `1PX SPECULAR` · `0 SHADOW` · `8PX GRID` · `
 | Border | 微光描边 Specular edge | `#26272B` | 38 39 43 |
 | Accent | 线性靛蓝 Linear indigo | `#5E6AD2` | 94 106 210 |
 
-### Derived values (not on the card — chosen to fit it)
+### Sampled and derived values (not in the card's palette; `tokens.json` tags each as sampled or derived)
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ Card keywords: `INTER + MONO` · `1PX SPECULAR` · `0 SHADOW` · `8PX GRID` · `
 | `--warning` | `#F0BF4C` | At risk, pending review |
 | `--danger` | `#EB5757` | Error, destructive |
 
-All values ship in [`tokens.json`](tokens.json). As CSS variables:
+All values ship in [`tokens.json`](tokens.json), where each colour is tagged `card`, `sampled` or `derived`. As CSS variables:
 
 ```css
 :root {
@@ -216,4 +216,4 @@ English gloss: Linear-style dark — background #08090A, cards #141517, zero sha
 
 - `preview.webp` — the reference card (palette, typography, sample component, prompt). View it with an image-capable file reader, or open it in a browser.
 - `example.html` — a self-contained offline page applying the style: sidebar navigation, the card's cycle panel, an issue table, a form, buttons in every state, an empty state and the command bar. Open it directly in a browser (`file://…/example.html`); it loads no network resources.
-- `tokens.json` — every token above, machine-readable; derived values carry `"source": "derived"`.
+- `tokens.json` — every token above, machine-readable, in the layout shared by all design-styles Skills; each value under `color` is tagged `"source": "card"`, `"sampled"` (measured from the card's sample component) or `"derived"`.

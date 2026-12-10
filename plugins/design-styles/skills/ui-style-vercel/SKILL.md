@@ -42,7 +42,7 @@ Card keywords: `GEIST SANS` · `PURE #000` · `1PX HAIRLINE` · `CROSSHAIR` · `
 | Border | 发丝灰线 Hairline grey | `#262626` | 38 38 38 |
 | Accent | 锐白主钮 Sharp white primary | `#FFFFFF` | 255 255 255 |
 
-### Derived values (not on the card — chosen to fit it)
+### Sampled and derived values (not in the card's palette; `tokens.json` tags each as sampled or derived)
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ Card keywords: `GEIST SANS` · `PURE #000` · `1PX HAIRLINE` · `CROSSHAIR` · `
 | `--warning` | `#F5A623` | Building, queued, degraded |
 | `--danger` | `#FF4D4F` | Error, failed, destructive |
 
-All values ship in [`tokens.json`](tokens.json). As CSS variables:
+All values ship in [`tokens.json`](tokens.json), where each colour is tagged `card`, `sampled` or `derived`. As CSS variables:
 
 ```css
 :root {
@@ -198,4 +198,4 @@ English gloss: Vercel-style monochrome minimal — pure #000000 background, #0A0
 
 - `preview.webp` — the reference card (palette, typography, sample component, prompt). View it with an image-capable file reader, or open it in a browser.
 - `example.html` — a self-contained offline page applying the style: top navigation with tabs, the card's deployment panel with crosshair corners, metric grid and log box, a deployments table, an environment-variable form, button states and an empty state. Open it directly in a browser; it loads no network resources.
-- `tokens.json` — every token above, machine-readable; derived values carry `"source": "derived"`.
+- `tokens.json` — every token above, machine-readable, in the layout shared by all design-styles Skills; each value under `color` is tagged `"source": "card"`, `"sampled"` (measured from the card's sample component) or `"derived"`.
