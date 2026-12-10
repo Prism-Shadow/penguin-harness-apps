@@ -1,8 +1,8 @@
+/* The base stylesheet pads the body by 16px, as on the other workbenches. */
 .ds-page {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px;
   max-width: 1480px;
   margin: 0 auto;
   box-sizing: border-box;
@@ -15,9 +15,14 @@
   flex-wrap: wrap;
 }
 
+/* The glyph draws in currentColor, which an <img> cannot inherit: paint it through a mask. */
 .ds-logo {
   width: 24px;
   height: 24px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: url("./icon.svg") center / contain no-repeat;
+  mask: url("./icon.svg") center / contain no-repeat;
 }
 
 .ds-head h1 {
@@ -60,7 +65,7 @@
 
 .ds-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 16px;
 }
 
@@ -137,12 +142,15 @@
 }
 
 .ds-name strong {
+  flex: none;
+  max-width: 100%;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .ds-tag {
+  min-width: 0;
   color: var(--wb-muted);
   font-size: 0.8rem;
   font-weight: 400;

@@ -1,10 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <g fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round">
-    <path d="M14.5 50.5 7.6 14.4a3 3 0 0 1 2.4-3.5l10.3-2a3 3 0 0 1 3.5 2.4l3.5 18.3" opacity="0.55"/>
-    <path d="M24.8 18.4 33.8 13.2a3 3 0 0 1 4.1 1.1l15.7 27.2a3 3 0 0 1-1.1 4.1l-18.9 10.9" opacity="0.8"/>
-    <rect x="14" y="20" width="18" height="38" rx="3"/>
+  <defs>
+    <mask id="front">
+      <rect width="64" height="64" fill="#fff"/>
+      <rect x="20.5" y="6.5" width="23" height="53" rx="5" fill="#000"/>
+    </mask>
+  </defs>
+  <g fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" mask="url(#front)">
+    <rect x="25" y="10" width="14" height="44" rx="3" transform="rotate(-30 32 50)"/>
+    <rect x="25" y="10" width="14" height="44" rx="3" transform="rotate(30 32 50)"/>
   </g>
-  <circle cx="23" cy="51" r="3" fill="currentColor"/>
-  <rect x="18" y="25" width="10" height="6" rx="1.5" fill="currentColor"/>
-  <path d="M18 36h10M18 41h10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+  <rect x="24" y="10" width="16" height="46" rx="3" fill="none" stroke="currentColor" stroke-width="3"/>
+  <rect x="28" y="15" width="8" height="7" rx="1.5" fill="currentColor"/>
+  <path d="M28 28h8M28 33h8" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="32" cy="49" r="2.5" fill="currentColor"/>
 </svg>

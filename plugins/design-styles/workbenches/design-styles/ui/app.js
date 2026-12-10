@@ -426,7 +426,7 @@ function render() {
     node(
       "header",
       { class: "ds-head" },
-      node("img", { src: "./icon.svg", alt: "", class: "ds-logo" }),
+      node("span", { class: "ds-logo", "aria-hidden": "true" }),
       node("h1", {}, t("Design Style Library", "设计风格库")),
       node(
         "label",
