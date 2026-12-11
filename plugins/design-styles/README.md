@@ -27,8 +27,9 @@ Each Skill holds:
 ## Use
 
 1. Install the plugin and add **Design Style Library** to an Agent from the plugin library, then open it in the App Center.
-2. Choose the target Agent under **Install to**. Every Agent of the Project is listed.
-3. Install one style with its download button, or tick several and choose **Install selected**. Open a card to read the full reference card, open the example page, and see which Agents have the style.
+2. Choose a style's install button, or tick several and choose **Install selected**. The dialog lists every Agent of the Project with its state of those styles; pick one, read what will happen, and confirm. Nothing is chosen in advance, and Cancel changes nothing.
+3. To remove a style, choose its uninstall button: the dialog lists only the Agents that hold a copy this app made.
+4. Copy the style's startup prompt, shown after an install and in the style's detail view, and send it in a new Session of that Agent. Open a card to read the full reference card, open the example page, and see which Agents have the style.
 
 The Agent reads its Skills when a model context starts, so an installed style takes effect from the Agent's next new Session.
 

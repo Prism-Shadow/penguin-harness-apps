@@ -21,7 +21,7 @@ import type {
  *
  * Every copy carries `.design-styles.json`: the package and a SHA-256 per file. A folder of the
  * same name without it is someone else's Skill, and one whose files no longer match it was
- * edited; either is replaced only when the person confirms (`force`). Uninstall removes only a
+ * edited; either is replaced only when the person confirms it (`replace`). Uninstall removes only a
  * folder with the marker.
  */
 
@@ -428,11 +428,20 @@ export function createWorkbench(
     });
   }
 
-  type Body = { agentId?: unknown; skills?: unknown; force?: unknown };
+  /**
+   * `replace` names the styles the person confirmed in the dialog that showed their state: on
+   * install, a same-name Skill from elsewhere or an edited copy to overwrite; on uninstall, an
+   * edited copy to remove. Any other such style is refused and reported.
+   */
+  type Body = { agentId?: unknown; skills?: unknown; replace?: unknown };
 
   async function change(body: Body, install: boolean) {
     const agentId = targetAgent(body.agentId);
-    const force = body.force === true;
+    const confirmed = new Set(
+      Array.isArray(body.replace)
+        ? body.replace.filter((name): name is string => typeof name === "string")
+        : [],
+    );
     const picked = pickStyles(body.skills, await styles());
     const dir = await skillsDir(agentId, install);
     const results: {
@@ -442,6 +451,7 @@ export function createWorkbench(
     }[] = [];
     for (const style of picked) {
       const before = await stateOf(dir, style);
+      const force = confirmed.has(style.name);
       const refuse = install
         ? (before === "foreign" || before === "edited") && !force
         : before === "foreign" || (before === "edited" && !force);

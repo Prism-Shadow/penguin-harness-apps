@@ -31,20 +31,6 @@
   margin-inline-end: auto;
 }
 
-.ds-target {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--wb-muted);
-  font-size: 0.875rem;
-}
-
-.ds-target select {
-  min-width: 180px;
-  max-width: 280px;
-  color: var(--wb-fg);
-}
-
 .ds-hint {
   margin: 0;
   font-size: 0.85rem;
@@ -222,7 +208,7 @@ button.ds-icon:hover:not(:disabled) {
 }
 
 .ds-detail::backdrop,
-.ds-confirm::backdrop {
+.ds-flow::backdrop {
   background: rgb(0 0 0 / 0.45);
 }
 
@@ -322,18 +308,180 @@ button.ds-icon:hover:not(:disabled) {
   font-size: 0.78rem;
 }
 
-.ds-confirm {
-  width: min(420px, calc(100vw - 32px));
-  padding: 18px;
+.ds-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ds-detail-actions .ds-link {
+  margin-inline-start: 4px;
+}
+
+/* --- startup prompt --- */
+
+.ds-prompt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--wb-border);
+  border-radius: var(--wb-radius);
+  background: var(--wb-surface);
+}
+
+.ds-prompt .ds-prompt-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding-top: 3px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  user-select: all;
+}
+
+button.ds-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--wb-muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+button.ds-copy:hover:not(:disabled) {
+  background: var(--wb-hover);
+  color: var(--wb-fg);
+}
+
+/* --- install and uninstall dialog --- */
+
+.ds-flow {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 16px 18px 18px;
   border: 1px solid var(--wb-border);
   border-radius: calc(var(--wb-radius) + 4px);
   background: var(--wb-canvas);
   color: var(--wb-fg);
+  box-sizing: border-box;
 }
 
-.ds-confirm p {
-  margin: 0 0 16px;
+.ds-flow[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ds-flow p {
+  margin: 0;
   line-height: 1.5;
+}
+
+.ds-flow-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ds-flow h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.05rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-flow h3 {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.ds-muted {
+  color: var(--wb-muted);
+  font-size: 0.875rem;
+}
+
+.ds-choices {
+  margin: 0;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.ds-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  cursor: pointer;
+}
+
+.ds-choice input {
+  margin: 0;
+  flex: none;
+}
+
+.ds-choice-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-choice-state {
+  flex: none;
+  color: var(--wb-muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.ds-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+}
+
+.ds-summary:empty {
+  display: none;
+}
+
+.ds-flow [data-tone="muted"] {
+  color: var(--wb-muted);
+}
+
+.ds-flow [data-tone="attention"] {
+  color: var(--wb-tone-attention-fg);
+}
+
+.ds-flow [data-tone="danger"] {
+  color: var(--wb-tone-danger-fg);
+}
+
+.ds-next {
+  display: flex;
+  flex-direction: column;
+}
+
+button.ds-danger {
+  border-color: var(--wb-tone-danger-line);
+  background: var(--wb-tone-danger-bg);
+  color: var(--wb-tone-danger-fg);
+}
+
+button.ds-danger:hover:not(:disabled) {
+  border-color: var(--wb-tone-danger-fg);
+  background: var(--wb-tone-danger-bg);
 }
 
 .ds-actions {

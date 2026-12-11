@@ -8,6 +8,12 @@ import type {
   WorkbenchResponse,
 } from "@prismshadow/penguin-server/plugin";
 import { createWorkbench, STYLES } from "../workbenches/design-styles/index";
+import {
+  planInstall,
+  planUninstall,
+  startupPrompt,
+  uninstallTargets,
+} from "../workbenches/design-styles/ui/plan.js";
 
 const project = "studio";
 const cleanup: string[] = [];
@@ -185,13 +191,35 @@ describe("installing a style on an Agent", () => {
       await post(wb, "/install", {
         agentId: "designer",
         skills: [LINEAR],
-        force: true,
+        replace: [LINEAR],
       }),
     );
     expect(forced.installs[LINEAR]).toBe("installed");
     expect(await fs.readFile(path.join(theirs, "SKILL.md"), "utf8")).toContain(
       "# ui-style-linear",
     );
+  });
+
+  it("replaces only the styles the person confirmed", async () => {
+    const { open, skills } = await fixture();
+    for (const name of [LINEAR, VERCEL]) {
+      await fs.mkdir(path.join(skills("designer"), name), { recursive: true });
+      await fs.writeFile(path.join(skills("designer"), name, "SKILL.md"), "Mine\n");
+    }
+    const res = json(
+      await post(open(), "/install", {
+        agentId: "designer",
+        skills: [LINEAR, VERCEL],
+        replace: [LINEAR],
+      }),
+    );
+    expect(res.results).toEqual([
+      { name: LINEAR, state: "installed" },
+      { name: VERCEL, state: "foreign", refused: "foreign" },
+    ]);
+    expect(
+      await fs.readFile(path.join(skills("designer"), VERCEL, "SKILL.md"), "utf8"),
+    ).toBe("Mine\n");
   });
 
   it("reports an edited copy and keeps the edit unless the person confirms", async () => {
@@ -217,7 +245,7 @@ describe("installing a style on an Agent", () => {
     await post(wb, "/install", {
       agentId: "designer",
       skills: [LINEAR],
-      force: true,
+      replace: [LINEAR],
     });
     expect(await fs.readFile(tokens, "utf8")).toContain("2026.12.10.1");
   });
@@ -282,7 +310,7 @@ describe("uninstalling a style", () => {
       await post(wb, "/uninstall", {
         agentId: "designer",
         skills: [LINEAR, VERCEL],
-        force: true,
+        replace: [LINEAR, VERCEL],
       }),
     );
     expect(res.results).toEqual([
@@ -298,5 +326,118 @@ describe("uninstalling a style", () => {
       await post(open(), "/uninstall", { agentId: "owner", skills: [LINEAR] }),
     );
     expect(res.results).toEqual([{ name: LINEAR, state: "absent" }]);
+  });
+});
+
+/** Every file under `dir` with its contents, to compare a tree before and after. */
+async function snapshot(dir: string): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const walk = async (at: string) => {
+    for (const entry of await fs.readdir(at, { withFileTypes: true }).catch(() => [])) {
+      const full = path.join(at, entry.name);
+      if (entry.isDirectory()) await walk(full);
+      else out[path.relative(dir, full)] = await fs.readFile(full, "base64");
+    }
+  };
+  await walk(dir);
+  return out;
+}
+
+describe("the install dialog", () => {
+  it("offers every Agent, with nothing chosen, and changes nothing until confirmed", async () => {
+    const { root, open, skills } = await fixture();
+    const wb = open();
+    await post(wb, "/install", { agentId: "designer", skills: [LINEAR] });
+    await fs.mkdir(path.join(skills("owner"), VERCEL), { recursive: true });
+    await fs.writeFile(path.join(skills("owner"), VERCEL, "SKILL.md"), "Mine\n");
+    const before = await snapshot(root);
+
+    const view = json(await get(wb, "/overview"));
+    expect(view.agents.map((a: { agentId: string }) => a.agentId)).toEqual([
+      "owner",
+      "designer",
+    ]);
+    const onOwner = planInstall(view.installs.owner, [LINEAR, VERCEL]);
+    const onDesigner = planInstall(view.installs.designer, [LINEAR, VERCEL]);
+    expect(onOwner).toMatchObject({ copy: [LINEAR, VERCEL], taken: [VERCEL] });
+    expect(onDesigner).toMatchObject({ copy: [VERCEL], already: [LINEAR] });
+
+    // Working out what each Agent would get, and cancelling, sends nothing.
+    expect(await snapshot(root)).toEqual(before);
+
+    const res = json(await post(wb, "/install", { agentId: "owner", ...onOwner.request }));
+    expect(res.installs).toMatchObject({ [LINEAR]: "installed", [VERCEL]: "installed" });
+    expect(res.results.some((r: { refused?: string }) => r.refused)).toBe(false);
+  });
+
+  it("has nothing to send when every chosen style is already installed", async () => {
+    const { open } = await fixture();
+    const wb = open();
+    await post(wb, "/install", { agentId: "designer", skills: [LINEAR] });
+    const view = json(await get(wb, "/overview"));
+    expect(planInstall(view.installs.designer, [LINEAR])).toMatchObject({
+      already: [LINEAR],
+      request: null,
+    });
+  });
+
+  it("confirms an update and an edited copy, naming only the edited one to overwrite", async () => {
+    const { root, open, skills } = await fixture();
+    await post(open(), "/install", { agentId: "designer", skills: [LINEAR, VERCEL] });
+    await fs.writeFile(path.join(skills("designer"), VERCEL, "tokens.json"), "{}\n");
+    await writeStyles(path.join(root, "styles-newer"), "2026.12.24.1");
+    const newer = open(path.join(root, "styles-newer"));
+    const view = json(await get(newer, "/overview"));
+    const plan = planInstall(view.installs.designer, [LINEAR, VERCEL]);
+    expect(plan).toMatchObject({ updates: [LINEAR], edited: [VERCEL] });
+    expect(plan.request).toEqual({ skills: [LINEAR, VERCEL], replace: [VERCEL] });
+  });
+});
+
+describe("the uninstall dialog", () => {
+  it("lists only the Agents holding a copy this app made, and changes nothing until confirmed", async () => {
+    const { root, open, skills } = await fixture();
+    const wb = open();
+    await post(wb, "/install", { agentId: "designer", skills: [LINEAR] });
+    await fs.mkdir(path.join(skills("owner"), LINEAR), { recursive: true });
+    await fs.writeFile(path.join(skills("owner"), LINEAR, "SKILL.md"), "Mine\n");
+    const before = await snapshot(root);
+
+    const view = json(await get(wb, "/overview"));
+    const targets = uninstallTargets(view.agents, view.installs, LINEAR);
+    expect(targets.map((a: { name: string }) => a.name)).toEqual(["Design Lead"]);
+    expect(uninstallTargets(view.agents, view.installs, VERCEL)).toEqual([]);
+    expect(planUninstall(view.installs.owner, LINEAR).request).toBeNull();
+    expect(await snapshot(root)).toEqual(before);
+
+    const plan = planUninstall(view.installs.designer, LINEAR);
+    expect(plan).toEqual({
+      losesEdits: false,
+      request: { skills: [LINEAR], replace: [] },
+    });
+    const res = json(await post(wb, "/uninstall", { agentId: "designer", ...plan.request }));
+    expect(res.installs[LINEAR]).toBe("absent");
+    expect(await fs.readFile(path.join(skills("owner"), LINEAR, "SKILL.md"), "utf8")).toBe(
+      "Mine\n",
+    );
+  });
+
+  it("warns that an edited copy loses its changes and removes it once confirmed", async () => {
+    const { open, skills } = await fixture();
+    const wb = open();
+    await post(wb, "/install", { agentId: "designer", skills: [LINEAR] });
+    await fs.writeFile(path.join(skills("designer"), LINEAR, "tokens.json"), "{}\n");
+    const view = json(await get(wb, "/overview"));
+    const plan = planUninstall(view.installs.designer, LINEAR);
+    expect(plan.losesEdits).toBe(true);
+    const res = json(await post(wb, "/uninstall", { agentId: "designer", ...plan.request }));
+    expect(res.installs[LINEAR]).toBe("absent");
+  });
+});
+
+describe("the startup prompt", () => {
+  it("names the Skill in the language of the page", () => {
+    expect(startupPrompt(LINEAR, true)).toMatch(/^请使用 ui-style-linear 设计风格 Skill/);
+    expect(startupPrompt(LINEAR, false)).toMatch(/^Use the ui-style-linear design style Skill/);
   });
 });
