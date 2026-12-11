@@ -2,6 +2,12 @@
 
 Release tags group the plugin versions listed in each section. A GitHub prerelease uses `vYYYY.MM.DD-rc.N`, a stable release `vYYYY.MM.DD`. Both attach the installable tarballs and their SHA-512 catalog.
 
+## [Unreleased]
+
+### @penguinharness/design-styles 0.1.0
+
+A new Design Style Library app. Browse ten UI design styles, each a Skill with tokens, typography, component rules, a reference card and an offline example page. Select styles and choose Install: a dialog asks which Agent of the Project to install them on, shows that Agent's state of each style, and says what confirming will do. Uninstalling asks the same way, listing only the Agents that hold a copy the app made. A same-name Skill the app did not install, or a copy edited on the Agent, is replaced or removed only when that dialog says so and you confirm. Each style has a startup prompt to copy and send in a new Session, shown in its detail view and after an install.
+
 ## [2026.11.28]
 
 ### @penguinharness/use-firecrawl 0.2.20
