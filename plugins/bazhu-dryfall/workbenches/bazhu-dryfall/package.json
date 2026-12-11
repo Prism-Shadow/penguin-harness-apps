@@ -1,0 +1,38 @@
+{
+  "name": "bazhu-dryfall-workbench",
+  "version": "0.1.0-rc.1",
+  "type": "module",
+  "penguin": {
+    "version": "2026.12.11.1",
+    "appCenter": {
+      "show": true,
+      "title": "Operation Dryfall",
+      "titleZh": "断流行动",
+      "icon": "ui/icon.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "bazhu-dryfall.game",
+              "key": "game",
+              "title": "Operation Dryfall",
+              "titleZh": "断流行动",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html",
+                  "pointerLock": true
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

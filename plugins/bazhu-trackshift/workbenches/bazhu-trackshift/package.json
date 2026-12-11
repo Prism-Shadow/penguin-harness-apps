@@ -1,0 +1,37 @@
+{
+  "name": "bazhu-trackshift-workbench",
+  "version": "0.1.0-rc.1",
+  "type": "module",
+  "penguin": {
+    "version": "2026.12.11.1",
+    "appCenter": {
+      "show": true,
+      "title": "Trackshift",
+      "titleZh": "越轨",
+      "icon": "ui/icon.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "bazhu-trackshift.game",
+              "key": "game",
+              "title": "Trackshift",
+              "titleZh": "越轨",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

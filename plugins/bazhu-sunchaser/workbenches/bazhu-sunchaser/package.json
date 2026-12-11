@@ -1,0 +1,37 @@
+{
+  "name": "bazhu-sunchaser-workbench",
+  "version": "0.1.0-rc.1",
+  "type": "module",
+  "penguin": {
+    "version": "2026.12.11.1",
+    "appCenter": {
+      "show": true,
+      "title": "Sunchaser · Ship in a Bottle",
+      "titleZh": "逐日号 · 瓶中远航",
+      "icon": "ui/icon.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "bazhu-sunchaser.animation",
+              "key": "animation",
+              "title": "Sunchaser · Ship in a Bottle",
+              "titleZh": "逐日号 · 瓶中远航",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

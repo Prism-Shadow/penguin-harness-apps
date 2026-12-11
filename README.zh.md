@@ -22,6 +22,8 @@
 
 [口袋街机厅](plugins/pocket-arcade/README.zh.md)收录十款原创键盘与触屏小游戏，每款均可离线打开。
 
+[粑猪游戏厅](bazhu/README.md)收录白龙娘的 13 款游戏与动画，每款一个插件，离线运行原始单文件 HTML，并附生成它的提示词与署名。这些作品注明作者后再分发，不适用 Apache-2.0 许可。
+
 [企鹅午夜节拍](plugins/midnight-rhythm/README.zh.md)是一款原创双轨音乐游戏，支持键盘和触屏。
 
 [从 GitHub Releases 下载工作台安装包](https://github.com/Prism-Shadow/penguin-harness-apps/releases)。
