@@ -164,7 +164,10 @@ function promptBox(style) {
     {
       type: "button",
       class: "ds-copy",
-      "aria-label": t(`Copy the startup prompt for ${style.brand}`, `复制 ${style.brand} 的启动提示词`),
+      "aria-label": t(
+        `Copy the startup prompt for ${style.brand}`,
+        `复制 ${style.brand} 的启动提示词`,
+      ),
       onclick: () => copyPrompt(text, textEl, button),
     },
     icon("copy"),
@@ -230,7 +233,9 @@ async function confirmFlow() {
   try {
     const res = await call(`/${kind}`, { agentId, ...plan.request });
     data.installs[agentId] = res.installs;
-    const refused = res.results.filter((r) => r.refused).map((r) => brandOf(r.name));
+    const refused = res.results
+      .filter((r) => r.refused)
+      .map((r) => brandOf(r.name));
     if (kind === "install") {
       for (const r of res.results) if (!r.refused) selected.delete(r.name);
       flow.step = "done";
@@ -239,7 +244,13 @@ async function confirmFlow() {
       renderFlow();
     } else {
       message = refused.length
-        ? { tone: "danger", text: t(`Not removed: ${list(refused)}`, `未移除：${list(refused)}`) }
+        ? {
+            tone: "danger",
+            text: t(
+              `Not removed: ${list(refused)}`,
+              `未移除：${list(refused)}`,
+            ),
+          }
         : {
             tone: "success",
             text: t(
@@ -259,7 +270,8 @@ async function confirmFlow() {
 
 function flowTitle() {
   const { kind, names } = flow;
-  if (kind === "uninstall") return t(`Uninstall ${brandOf(names[0])}`, `卸载 ${brandOf(names[0])}`);
+  if (kind === "uninstall")
+    return t(`Uninstall ${brandOf(names[0])}`, `卸载 ${brandOf(names[0])}`);
   return names.length === 1
     ? t(`Install ${brandOf(names[0])}`, `安装 ${brandOf(names[0])}`)
     : t(`Install ${names.length} styles`, `安装 ${names.length} 种风格`);
@@ -269,9 +281,15 @@ function flowTitle() {
 function flowSummary(plan) {
   const agent = agentOf(flow.agentId)?.name ?? "";
   const lines = [];
-  const line = (text, tone) => lines.push(node("p", { "data-tone": tone }, text));
+  const line = (text, tone) =>
+    lines.push(node("p", { "data-tone": tone }, text));
   if (flow.kind === "uninstall") {
-    line(t(`Remove ${flow.names[0]} from ${agent}.`, `从 ${agent} 移除 ${flow.names[0]}。`));
+    line(
+      t(
+        `Remove ${flow.names[0]} from ${agent}.`,
+        `从 ${agent} 移除 ${flow.names[0]}。`,
+      ),
+    );
     if (plan.losesEdits)
       line(
         t(
@@ -284,7 +302,12 @@ function flowSummary(plan) {
   }
   const n = plan.copy.length;
   if (n === 0) {
-    line(t(`Already installed on ${agent}. Nothing to do.`, `已安装在 ${agent} 上，无需操作。`));
+    line(
+      t(
+        `Already installed on ${agent}. Nothing to do.`,
+        `已安装在 ${agent} 上，无需操作。`,
+      ),
+    );
     return lines;
   }
   line(
@@ -300,9 +323,21 @@ function flowSummary(plan) {
   );
   const names = (list_) => list(list_.map(brandOf));
   if (plan.updates.length)
-    line(t(`Updated to this version: ${names(plan.updates)}`, `更新到当前版本：${names(plan.updates)}`), "muted");
+    line(
+      t(
+        `Updated to this version: ${names(plan.updates)}`,
+        `更新到当前版本：${names(plan.updates)}`,
+      ),
+      "muted",
+    );
   if (plan.already.length)
-    line(t(`Already installed, left as is: ${names(plan.already)}`, `已安装，保持不变：${names(plan.already)}`), "muted");
+    line(
+      t(
+        `Already installed, left as is: ${names(plan.already)}`,
+        `已安装，保持不变：${names(plan.already)}`,
+      ),
+      "muted",
+    );
   if (plan.taken.length)
     line(
       t(
@@ -313,7 +348,10 @@ function flowSummary(plan) {
     );
   if (plan.edited.length)
     line(
-      t(`Overwrites changes made on this Agent: ${names(plan.edited)}`, `覆盖在该 Agent 上做的修改：${names(plan.edited)}`),
+      t(
+        `Overwrites changes made on this Agent: ${names(plan.edited)}`,
+        `覆盖在该 Agent 上做的修改：${names(plan.edited)}`,
+      ),
       "attention",
     );
   return lines;
@@ -336,7 +374,12 @@ function renderFlow() {
   if (flow.step === "done") {
     const agent = agentOf(flow.agentId)?.name ?? "";
     flowDialog.replaceChildren(
-      node("header", { class: "ds-flow-head" }, node("h2", {}, t(`Installed on ${agent}`, `已安装到 ${agent}`)), closeButton),
+      node(
+        "header",
+        { class: "ds-flow-head" },
+        node("h2", {}, t(`Installed on ${agent}`, `已安装到 ${agent}`)),
+        closeButton,
+      ),
       node(
         "p",
         {},
@@ -347,19 +390,35 @@ function renderFlow() {
       ),
       ...flow.installed.map((name) => {
         const style = styleOf(name);
-        return node("section", { class: "ds-next" }, node("h3", {}, style.brand), promptBox(style));
+        return node(
+          "section",
+          { class: "ds-next" },
+          node("h3", {}, style.brand),
+          promptBox(style),
+        );
       }),
       flow.refused.length
         ? node(
             "p",
             { "data-tone": "danger" },
-            t(`Not installed: ${list(flow.refused)}`, `未安装：${list(flow.refused)}`),
+            t(
+              `Not installed: ${list(flow.refused)}`,
+              `未安装：${list(flow.refused)}`,
+            ),
           )
         : null,
       node(
         "div",
         { class: "ds-actions" },
-        node("button", { type: "button", class: "wb-primary", onclick: () => flowDialog.close() }, t("Done", "完成")),
+        node(
+          "button",
+          {
+            type: "button",
+            class: "wb-primary",
+            onclick: () => flowDialog.close(),
+          },
+          t("Done", "完成"),
+        ),
       ),
     );
     return;
@@ -387,27 +446,51 @@ function renderFlow() {
             renderFlow();
           },
         }),
-        node("span", { class: "ds-choice-name", title: agentLabel(agent) }, agentLabel(agent)),
-        node("span", { class: "ds-choice-state" }, summary(agent.agentId, flow.names)),
+        node(
+          "span",
+          { class: "ds-choice-name", title: agentLabel(agent) },
+          agentLabel(agent),
+        ),
+        node(
+          "span",
+          { class: "ds-choice-state" },
+          summary(agent.agentId, flow.names),
+        ),
       ),
     ),
   );
   flowDialog.replaceChildren(
-    node("header", { class: "ds-flow-head" }, node("h2", {}, flowTitle()), closeButton),
+    node(
+      "header",
+      { class: "ds-flow-head" },
+      node("h2", {}, flowTitle()),
+      closeButton,
+    ),
     node(
       "p",
       { class: "ds-muted" },
       uninstall
-        ? t("Choose the Agent to remove it from.", "选择要从哪个 Agent 上移除。")
+        ? t(
+            "Choose the Agent to remove it from.",
+            "选择要从哪个 Agent 上移除。",
+          )
         : t("Choose the Agent to install on.", "选择要安装到的 Agent。"),
     ),
     node("ul", { class: "wb-rows ds-choices" }, ...choices),
-    node("div", { class: "ds-summary", "aria-live": "polite" }, ...(plan ? flowSummary(plan) : [])),
+    node(
+      "div",
+      { class: "ds-summary", "aria-live": "polite" },
+      ...(plan ? flowSummary(plan) : []),
+    ),
     flow.error ? node("p", { "data-tone": "danger" }, flow.error) : null,
     node(
       "div",
       { class: "ds-actions" },
-      node("button", { type: "button", disabled: busy, onclick: () => flowDialog.close() }, t("Cancel", "取消")),
+      node(
+        "button",
+        { type: "button", disabled: busy, onclick: () => flowDialog.close() },
+        t("Cancel", "取消"),
+      ),
       node(
         "button",
         {
@@ -433,7 +516,13 @@ function installedMark(style) {
   );
   return node(
     "span",
-    { class: "ds-state", "data-tone": "success", title: text, role: "img", "aria-label": text },
+    {
+      class: "ds-state",
+      "data-tone": "success",
+      title: text,
+      role: "img",
+      "aria-label": text,
+    },
     icon("check"),
   );
 }
@@ -456,7 +545,9 @@ function actionButtons(style) {
     );
   return [
     holders(style.name).length
-      ? button("remove", t("Uninstall…", "卸载…"), () => openUninstall(style.name))
+      ? button("remove", t("Uninstall…", "卸载…"), () =>
+          openUninstall(style.name),
+        )
       : null,
     button("install", t("Install…", "安装…"), () => openInstall([style.name])),
   ];
@@ -492,7 +583,10 @@ function card(style) {
       }),
       node(
         "span",
-        { class: "ds-name", title: `${style.brand} · ${zh() ? style.zh : style.en}` },
+        {
+          class: "ds-name",
+          title: `${style.brand} · ${zh() ? style.zh : style.en}`,
+        },
         node("strong", {}, style.brand),
         node("span", { class: "ds-tag" }, zh() ? style.zh : style.en),
       ),
@@ -525,14 +619,26 @@ function renderDetail() {
     return node(
       "li",
       { class: "ds-agent" },
-      node("span", { class: "ds-agent-name", title: agentLabel(agent) }, agentLabel(agent)),
-      node("span", { class: "ds-agent-state", "data-state": state }, label(state)),
+      node(
+        "span",
+        { class: "ds-agent-name", title: agentLabel(agent) },
+        agentLabel(agent),
+      ),
+      node(
+        "span",
+        { class: "ds-agent-state", "data-state": state },
+        label(state),
+      ),
     );
   });
   detailDialog.replaceChildren(
     node(
       "div",
-      { class: "ds-full", tabindex: "0", "aria-label": t("Reference card", "参考卡片") },
+      {
+        class: "ds-full",
+        tabindex: "0",
+        "aria-label": t("Reference card", "参考卡片"),
+      },
       node("img", {
         src: previewUrl(style),
         alt: t(`${style.brand} reference card`, `${style.brand} 参考卡片`),
@@ -544,7 +650,12 @@ function renderDetail() {
       node(
         "header",
         { class: "ds-info-head" },
-        node("h2", {}, style.brand, node("span", { class: "ds-tag" }, zh() ? style.zh : style.en)),
+        node(
+          "h2",
+          {},
+          style.brand,
+          node("span", { class: "ds-tag" }, zh() ? style.zh : style.en),
+        ),
         node(
           "button",
           {
@@ -563,15 +674,28 @@ function renderDetail() {
         { class: "ds-detail-actions" },
         node(
           "button",
-          { type: "button", class: "wb-primary", onclick: () => openInstall([style.name]) },
+          {
+            type: "button",
+            class: "wb-primary",
+            onclick: () => openInstall([style.name]),
+          },
           t("Install…", "安装…"),
         ),
         holders(style.name).length
-          ? node("button", { type: "button", onclick: () => openUninstall(style.name) }, t("Uninstall…", "卸载…"))
+          ? node(
+              "button",
+              { type: "button", onclick: () => openUninstall(style.name) },
+              t("Uninstall…", "卸载…"),
+            )
           : null,
         node(
           "a",
-          { href: exampleUrl(style), target: "_blank", rel: "noopener", class: "ds-link" },
+          {
+            href: exampleUrl(style),
+            target: "_blank",
+            rel: "noopener",
+            class: "ds-link",
+          },
           t("Open the example page", "打开示例页"),
           icon("external"),
         ),
@@ -609,7 +733,10 @@ function render() {
           type: "button",
           class: "wb-primary",
           disabled: count === 0,
-          onclick: () => openInstall(data.styles.map((s) => s.name).filter((n) => selected.has(n))),
+          onclick: () =>
+            openInstall(
+              data.styles.map((s) => s.name).filter((n) => selected.has(n)),
+            ),
         },
         count
           ? t(`Install selected (${count})…`, `安装所选（${count}）…`)

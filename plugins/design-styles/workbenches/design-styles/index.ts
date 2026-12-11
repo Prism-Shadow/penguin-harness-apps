@@ -439,7 +439,9 @@ export function createWorkbench(
     const agentId = targetAgent(body.agentId);
     const confirmed = new Set(
       Array.isArray(body.replace)
-        ? body.replace.filter((name): name is string => typeof name === "string")
+        ? body.replace.filter(
+            (name): name is string => typeof name === "string",
+          )
         : [],
     );
     const picked = pickStyles(body.skills, await styles());
