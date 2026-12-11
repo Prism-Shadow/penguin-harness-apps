@@ -54,9 +54,10 @@ after(async () => {
 
 for (const work of works) {
   test(`${work.slug} starts offline in its workbench page`, async () => {
+    // No `serviceWorkers: "block"`: Playwright implements it with a script that reads
+    // navigator.serviceWorker in every frame, which throws in the opaque-origin frame.
     const context = await browser.newContext({
       viewport: { width: 1280, height: 760 },
-      serviceWorkers: "block",
     });
     const outside = [];
     const errors = [];
