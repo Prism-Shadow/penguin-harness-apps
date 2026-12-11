@@ -2,6 +2,23 @@
 
 Release tags group the plugin versions listed in each section. A GitHub prerelease uses `vYYYY.MM.DD-rc.N`, a stable release `vYYYY.MM.DD`. Both attach the installable tarballs and their SHA-512 catalog.
 
+## [Unreleased]
+
+The plugin descriptions shown on a plugin's detail page are one or two sentences in both languages. Humanizer, Remote Claude Code and Firecrawl Search gain a Chinese description where they showed the English one. The LaTeX paper desk's Chinese description matches its English one. The Skills, hooks and workbenches are unchanged.
+
+`npm test` now holds every plugin's descriptions (`description` in package.json, and the card's `descriptionZh`, `shortDescription` and `shortDescriptionZh`) to 300 characters, a CJK character counting as 2.5, as PenguinHarness does for its own copy.
+
+| Package | Version |
+| --- | --- |
+| `@penguinharness/a2ui` | 0.2.20 |
+| `@penguinharness/character-chat` | 0.2.22 |
+| `@penguinharness/continual-learning` | 0.2.21 |
+| `@penguinharness/humanizer` | 0.2.19-rc.2 |
+| `@penguinharness/latex-desk` | 0.1.4 |
+| `@penguinharness/skill-porting` | 0.2.20 |
+| `@penguinharness/use-claude-code` | 0.2.19-rc.2 |
+| `@penguinharness/use-firecrawl` | 0.2.21 |
+
 ## [2026.11.28]
 
 ### @penguinharness/use-firecrawl 0.2.20
