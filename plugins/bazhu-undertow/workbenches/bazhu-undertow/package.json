@@ -1,0 +1,38 @@
+{
+  "name": "bazhu-undertow-workbench",
+  "version": "0.1.0-rc.1",
+  "type": "module",
+  "penguin": {
+    "version": "2026.12.11.1",
+    "appCenter": {
+      "show": true,
+      "title": "Undertow",
+      "titleZh": "暗潮",
+      "icon": "ui/icon.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "bazhu-undertow.game",
+              "key": "game",
+              "title": "Undertow",
+              "titleZh": "暗潮",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html",
+                  "pointerLock": true
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

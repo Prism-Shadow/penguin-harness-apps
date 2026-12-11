@@ -22,6 +22,8 @@ The linked source revisions retain contributor history, including Yaowei Zheng (
 
 [Pocket Arcade](plugins/pocket-arcade) includes ten original keyboard and touch games that also open offline.
 
+[粑猪游戏厅 · BAZHU ARCADE](bazhu/README.md) packages 13 games and animations by 白龙娘, one plugin each. Each runs its original single-file HTML offline, with the prompt that produced it and its credit. The works are redistributed with credit and are not covered by Apache-2.0.
+
 [Midnight Rhythm](plugins/midnight-rhythm) is an original two-lane rhythm game with keyboard and touch controls.
 
 [Download the workbench packages from GitHub Releases](https://github.com/Prism-Shadow/penguin-harness-apps/releases).

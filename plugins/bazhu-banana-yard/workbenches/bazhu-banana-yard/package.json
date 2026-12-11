@@ -1,0 +1,37 @@
+{
+  "name": "bazhu-banana-yard-workbench",
+  "version": "0.1.0-rc.1",
+  "type": "module",
+  "penguin": {
+    "version": "2026.12.11.1",
+    "appCenter": {
+      "show": true,
+      "title": "Banana Yard Defense",
+      "titleZh": "蕉园保卫战",
+      "icon": "ui/icon.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "bazhu-banana-yard.game",
+              "key": "game",
+              "title": "Banana Yard Defense",
+              "titleZh": "蕉园保卫战",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
