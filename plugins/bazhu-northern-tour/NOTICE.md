@@ -2,7 +2,7 @@
 
 ## Original work and licence
 
-**北巡 · 秦始皇骑北极熊** was made by **白龙娘** with **GPT-6.3 Astra (gray-release test)** (reasoning effort Max, 1 round, 21 min 34 s) and first published on 粑猪游戏厅 (play.gros-michel.com) on 2026-12-06 15:23:42 (UTC+8): https://play.gros-michel.com/animations/a02d541adc0853ba/details/ · original HTML: https://play.gros-michel.com/animations/a02d541adc0853ba/source.bin.
+**北巡 · 秦始皇骑北极熊** was made by **白龙娘** with **GPT-6.3 Astra** (gray-release test; reasoning effort Max; 1 round; 21 min 34 s) and first published on 粑猪游戏厅 (play.gros-michel.com) on 2026-12-06 15:23:42 (UTC+8): https://play.gros-michel.com/animations/a02d541adc0853ba/details/ · original HTML: https://play.gros-michel.com/animations/a02d541adc0853ba/source.bin.
 
 `workbenches/bazhu-northern-tour/ui/original/source.html` is the author’s file, byte for byte (sha256 `05cbbc4f26d3e29170aef253463bf879c19534c08ab2a79608b57e3716be3573`). Its prompt is in [original/PROMPT.md](original/PROMPT.md). The work is redistributed here with credit to its author. The site publishes no licence for it, so it is **not** covered by this package’s Apache-2.0 licence, which applies only to the PenguinHarness workbench wrapper.
 

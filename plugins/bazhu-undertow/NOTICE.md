@@ -2,7 +2,7 @@
 
 ## Original work and licence
 
-**暗潮 · UNDERTOW** was made by **白龙娘** with **GPT-6.3 Astra (gray-release test)** (reasoning effort Max, 1 round, 30 min 4 s) and first published on 粑猪游戏厅 (play.gros-michel.com) on 2026-12-06 15:22:53 (UTC+8): https://play.gros-michel.com/games/ce7ae077f8e05f7f/details/ · original HTML: https://play.gros-michel.com/games/ce7ae077f8e05f7f/source.bin.
+**暗潮 · UNDERTOW** was made by **白龙娘** with **GPT-6.3 Astra** (gray-release test; reasoning effort Max; 1 round; 30 min 4 s) and first published on 粑猪游戏厅 (play.gros-michel.com) on 2026-12-06 15:22:53 (UTC+8): https://play.gros-michel.com/games/ce7ae077f8e05f7f/details/ · original HTML: https://play.gros-michel.com/games/ce7ae077f8e05f7f/source.bin.
 
 `workbenches/bazhu-undertow/ui/original/source.html` is the author’s file, byte for byte (sha256 `0d1044a3a0f0fa78aa71d0cc53eed7a3f9cdd62579ff76f4722ce0cb23fafb7b`). Its prompt is in [original/PROMPT.md](original/PROMPT.md). The work is redistributed here with credit to its author. The site publishes no licence for it, so it is **not** covered by this package’s Apache-2.0 licence, which applies only to the PenguinHarness workbench wrapper.
 

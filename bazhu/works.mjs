@@ -159,7 +159,7 @@ export const works = [
     icon: tile(
       "bazhu-undertow",
       "#142034",
-      '<path d="M41 13h10l10 34H31Z" fill="#ffb347" opacity=".22"/><path d="M46 12v38" stroke="#33435b" stroke-width="3"/><path d="M40 10h12v3H40Z" fill="#ffb347"/><path d="M10 27h22v11H10Z" fill="#3e6e8f"/><path d="M5 38h28v12H5Z" fill="#b5503a"/><path d="M14 27v11m6-11v11m6-11v11M10 38v12m6-12v12m6-12v12m6-12v12" stroke="#00000033" stroke-width="1.5"/><path d="M0 50h64v14H0Z" fill="#0c1523"/><path d="M43 54h6m-8 4h10" stroke="#ffb347" stroke-width="2" stroke-linecap="round" opacity=".75"/><path d="m8 6-3 9m17-11-3 9m40-3-3 9" stroke="#8ea6c4" stroke-width="1.5" stroke-linecap="round"/>',
+      '<path d="M42 13h8l9 37H33Z" fill="#ffc46b" fill-opacity=".3"/><path d="M46 12v38" stroke="#33435b" stroke-width="3"/><path d="M40 10h12v3H40Z" fill="#ffb347"/><path d="M10 27h22v11H10Z" fill="#3e6e8f"/><path d="M5 38h28v12H5Z" fill="#b5503a"/><path d="M14 27v11m6-11v11m6-11v11M10 38v12m6-12v12m6-12v12m6-12v12" stroke="#00000033" stroke-width="1.5"/><path d="M0 50h64v14H0Z" fill="#0c1523"/><path d="M43 54h6m-8 4h10" stroke="#ffb347" stroke-width="2" stroke-linecap="round" opacity=".75"/><path d="m8 6-3 9m17-11-3 9m40-3-3 9" stroke="#8ea6c4" stroke-width="1.5" stroke-linecap="round"/>',
     ),
   },
   {

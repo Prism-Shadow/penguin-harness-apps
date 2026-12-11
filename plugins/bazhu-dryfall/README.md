@@ -8,7 +8,7 @@ The workbench runs the author’s single HTML file, unchanged and offline. The w
 
 ## Original work and licence
 
-**断流行动 · OPERATION DRYFALL** was made by **白龙娘** with **GPT-6.3 Astra (gray-release test)** (reasoning effort Max, 1 round, 29 min 28 s) and first published on 粑猪游戏厅 (play.gros-michel.com) on 2026-12-06 23:17:55 (UTC+8): https://play.gros-michel.com/games/e6521666e79dde71/details/ · original HTML: https://play.gros-michel.com/games/e6521666e79dde71/source.bin.
+**断流行动 · OPERATION DRYFALL** was made by **白龙娘** with **GPT-6.3 Astra** (gray-release test; reasoning effort Max; 1 round; 29 min 28 s) and first published on 粑猪游戏厅 (play.gros-michel.com) on 2026-12-06 23:17:55 (UTC+8): https://play.gros-michel.com/games/e6521666e79dde71/details/ · original HTML: https://play.gros-michel.com/games/e6521666e79dde71/source.bin.
 
 `workbenches/bazhu-dryfall/ui/original/source.html` is the author’s file, byte for byte (sha256 `8c4becc4b8435fe502ffcdc9f99ed9336840eb71b06b1db66e07afdd8c041b4d`). Its prompt is in [original/PROMPT.md](original/PROMPT.md). The work is redistributed here with credit to its author. The site publishes no licence for it, so it is **not** covered by this package’s Apache-2.0 licence, which applies only to the PenguinHarness workbench wrapper.
 

@@ -164,6 +164,10 @@ describe("粑猪游戏厅 works as plugins", () => {
         expect(readmeZh).toContain(takedown.zh);
         expect(notice).toContain(takedown.en);
         expect(notice).toContain(takedown.zh);
+        // The About dialog shows both sentences as written.
+        const host = read(path.join(ui, "host.js"));
+        expect(host).toContain(JSON.stringify(takedown.en));
+        expect(host).toContain(JSON.stringify(takedown.zh));
         expect(readme).toContain("not** covered by this package’s Apache-2.0");
         expect(readmeZh).toContain("**不**适用本包的 Apache-2.0 许可");
       });

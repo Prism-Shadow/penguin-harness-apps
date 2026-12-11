@@ -50,11 +50,10 @@ const words = {
       ]
         .filter(Boolean)
         .join(" "),
-    // Verbatim: the takedown sentence every plugin of this collection carries.
+    // Verbatim: the takedown sentence every plugin of this collection carries, and its link.
     takedown: [
-      "If the original author or a rights holder objects, open an issue at ",
-      { href: issues, text: issues },
-      " or contact us, and this plugin will be removed.",
+      "If the original author or a rights holder objects, open an issue at https://github.com/Prism-Shadow/penguin-harness-apps/issues or contact us, and this plugin will be removed.",
+      issues,
     ],
   },
   zh: {
@@ -97,11 +96,10 @@ const words = {
         work.language === "en" ? "作品自身的界面为英文。" : "",
         work.kind === "games" ? "离开后不会保留最高分和设置。" : "",
       ].join(""),
-    // Verbatim: the takedown sentence every plugin of this collection carries.
+    // Verbatim: the takedown sentence every plugin of this collection carries, and its link.
     takedown: [
-      "如原作者或权利人认为侵权，请",
-      { href: issues, text: "提交 issue" },
-      "或联系我们，我们会删除本插件。",
+      "如原作者或权利人认为侵权，请提交 issue 或联系我们，我们会删除本插件。",
+      "提交 issue",
     ],
   },
 };
@@ -124,17 +122,18 @@ function label(button, value) {
   button.setAttribute("aria-label", value);
 }
 
-function rich(id, parts) {
+/** Shows a sentence with one phrase of it linked. */
+function linked(id, [sentence, phrase], href) {
+  const at = sentence.indexOf(phrase);
+  const link = document.createElement("a");
+  link.href = href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = phrase;
   byId(id).replaceChildren(
-    ...parts.map((part) => {
-      if (typeof part === "string") return part;
-      const link = document.createElement("a");
-      link.href = part.href;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = part.text;
-      return link;
-    }),
+    sentence.slice(0, at),
+    link,
+    sentence.slice(at + phrase.length),
   );
 }
 
@@ -215,7 +214,7 @@ function update() {
   text("playing-title", w.playingTitle);
   text("controls", w.controls);
   text("offline", w.offline());
-  rich("takedown", w.takedown);
+  linked("takedown", w.takedown, issues);
 }
 
 byId("details").href = work.urls.details;

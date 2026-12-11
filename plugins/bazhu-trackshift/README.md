@@ -8,7 +8,7 @@ The workbench runs the author’s single HTML file, unchanged and offline. The w
 
 ## Original work and licence
 
-**越轨 · TRACKSHIFT** was made by **白龙娘** with **GPT-6.3 Astra (gray-release test)** (reasoning effort Max, 1 round, 26 min 4 s) and first published on 粑猪游戏厅 (play.gros-michel.com) on 2026-12-06 15:22:53 (UTC+8): https://play.gros-michel.com/games/99f206cb44ed5b75/details/ · original HTML: https://play.gros-michel.com/games/99f206cb44ed5b75/source.bin.
+**越轨 · TRACKSHIFT** was made by **白龙娘** with **GPT-6.3 Astra** (gray-release test; reasoning effort Max; 1 round; 26 min 4 s) and first published on 粑猪游戏厅 (play.gros-michel.com) on 2026-12-06 15:22:53 (UTC+8): https://play.gros-michel.com/games/99f206cb44ed5b75/details/ · original HTML: https://play.gros-michel.com/games/99f206cb44ed5b75/source.bin.
 
 `workbenches/bazhu-trackshift/ui/original/source.html` is the author’s file, byte for byte (sha256 `dd4c07c7c92374f96c45503e067c61f341b5d899933b8749034aeab99a200afd`). Its prompt is in [original/PROMPT.md](original/PROMPT.md). The work is redistributed here with credit to its author. The site publishes no licence for it, so it is **not** covered by this package’s Apache-2.0 licence, which applies only to the PenguinHarness workbench wrapper.
 

@@ -8,7 +8,7 @@ The workbench runs the author’s single HTML file, unchanged and offline. The w
 
 ## Original work and licence
 
-**逐日号 · 瓶中远航** was made by **白龙娘** with **GPT-6.3 Astra (gray-release test)** (reasoning effort Max, 1 round, 44 min 32 s) and first published on 粑猪游戏厅 (play.gros-michel.com) on 2026-12-06 15:23:42 (UTC+8): https://play.gros-michel.com/animations/1c5983b7c7743ddb/details/ · original HTML: https://play.gros-michel.com/animations/1c5983b7c7743ddb/source.bin.
+**逐日号 · 瓶中远航** was made by **白龙娘** with **GPT-6.3 Astra** (gray-release test; reasoning effort Max; 1 round; 44 min 32 s) and first published on 粑猪游戏厅 (play.gros-michel.com) on 2026-12-06 15:23:42 (UTC+8): https://play.gros-michel.com/animations/1c5983b7c7743ddb/details/ · original HTML: https://play.gros-michel.com/animations/1c5983b7c7743ddb/source.bin.
 
 `workbenches/bazhu-sunchaser/ui/original/source.html` is the author’s file, byte for byte (sha256 `76936e6b71cb5522397045503bd05a9df13b6de98f1b9be778e0446887e5de29`). Its prompt is in [original/PROMPT.md](original/PROMPT.md). The work is redistributed here with credit to its author. The site publishes no licence for it, so it is **not** covered by this package’s Apache-2.0 licence, which applies only to the PenguinHarness workbench wrapper.
 
