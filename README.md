@@ -15,6 +15,7 @@ These optional apps appear in the PenguinHarness App Center after installation. 
 | [Study Map](plugins/study-map) | Explore a repository or reading as a diagram with clickable source citations | [Archify](https://github.com/tt-a1i/archify) |
 | [Worlds Anthems](plugins/worlds-anthems) | Play eight Worlds songs and official arrangements through SoundCloud | PenguinHarness example task |
 | [LaTeX Paper Desk](plugins/latex-desk) | Overleaf-style paper projects with the PDF beside the source, compiler messages at their line, and Agent diffs and review comments | Original workbench |
+| [Screen Studio](plugins/screen-studio) | Screen recording and demo video studio with spring-physics auto-zoom and cursor tracking | Original workbench |
 | [Telemetry Inspector](plugins/privacy-guard) | Inspect macOS applications for telemetry SDKs, session history sync and codebase exfiltration | Original workbench |
 | [Stardust Christmas Tree](plugins/christmas-tree) | Seven-tiered stardust Christmas tree with a 14-second cinematic intro, snowfall, fireworks, color tuning, photo ornaments, music and hand gestures | Original workbench |
 
