@@ -1,0 +1,43 @@
+{
+  "name": "market-research-workbench",
+  "version": "0.1.0",
+  "type": "module",
+  "penguin": {
+    "version": "2026.11.30.1",
+    "appCenter": {
+      "show": true,
+      "title": "AI Market Research & Backtest",
+      "titleZh": "AI 市场投研与策略回测",
+      "icon": "ui/icon.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "requires": {
+          "host": {
+            "iface": "@prismshadow/penguin-server#WorkbenchHost",
+            "from": "Host"
+          }
+        },
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "market-research-workbench.main",
+              "key": "main",
+              "title": "AI Market Research & Backtest",
+              "titleZh": "AI 市场投研与策略回测",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
