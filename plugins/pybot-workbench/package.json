@@ -1,0 +1,40 @@
+{
+  "name": "@penguinharness/pybot-workbench",
+  "version": "0.1.0",
+  "description": "A pure-Python rule-based chatbot self-evolution workbench: chat locally with zero LLM inference, inspect white-box observe/respond/arbiter decision traces, and drive Agent-based rule evolution with regression tests and judge evaluation.",
+  "keywords": [
+    "penguin-plugin",
+    "workbench",
+    "pybot",
+    "rsi",
+    "self-evolution",
+    "rule-engine",
+    "chatbot"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Huster-LiShuangJia",
+    "url": "https://github.com/Huster-LiShuangJia"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness-apps.git",
+    "directory": "plugins/pybot-workbench"
+  },
+  "scripts": {
+    "build": "penguin-gen-ifaces --project tsconfig.json --out ifaces.json"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "^0.2.20",
+    "typescript": "^5.6.0"
+  },
+  "files": [
+    "icon.svg",
+    "src",
+    "workbenches",
+    "ifaces.json",
+    "LICENSE",
+    "README.md",
+    "README.zh.md"
+  ]
+}
