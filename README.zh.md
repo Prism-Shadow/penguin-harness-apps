@@ -16,6 +16,7 @@
 | [全球总决赛主题曲](plugins/worlds-anthems/README.zh.md) | 通过 SoundCloud 播放八首全球总决赛主题曲及官方改编版本 | PenguinHarness 示例任务 |
 | [LaTeX 论文写作台](plugins/latex-desk/README.zh.md) | 像 Overleaf 一样管理论文工程，源码旁看 PDF，编译消息归位到行，Agent 改写与审稿意见先看 Diff | 原创工作台 |
 | [遥测与外传检测](plugins/privacy-guard/README.zh.md) | 本地拆解 macOS 应用包并监测实时网络流量，排查统计遥测、会话历史与本地代码库外传风险 | 原创工作台 |
+| [电子圣诞树](plugins/christmas-tree/README.zh.md) | 七层枝冠的星尘圣诞树，支持 14 秒开场长镜头、落雪、烟花、无极调色、挂照片、背景音乐与摄像头手势指挥 | 原创工作台 |
 
 原始代码中的提交记录保留了 Yaowei Zheng（hiyouga）及社区贡献者的署名。各包保留原有许可证、致谢、包名和工作台标识。角色对话依赖宿主的[应用数据目录](https://github.com/Prism-Shadow/penguin-harness/pull/1579)与[禁用工具的会话](https://github.com/Prism-Shadow/penguin-harness/pull/1588)，旧角色卡和记忆本的迁移方式见其说明。
 
