@@ -1,0 +1,43 @@
+{
+  "name": "ecommerce-selection-workbench",
+  "version": "0.1.0",
+  "type": "module",
+  "penguin": {
+    "version": "2026.11.30.1",
+    "appCenter": {
+      "show": true,
+      "title": "AI E-Commerce Selection & Strategy",
+      "titleZh": "AI 电商选品与策略分析",
+      "icon": "ui/icon.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "requires": {
+          "host": {
+            "iface": "@prismshadow/penguin-server#WorkbenchHost",
+            "from": "Host"
+          }
+        },
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "ecommerce-selection-workbench.main",
+              "key": "main",
+              "title": "E-Commerce Selection",
+              "titleZh": "电商选品与策略",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
