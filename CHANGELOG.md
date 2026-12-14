@@ -2,6 +2,12 @@
 
 Release tags group the plugin versions listed in each section. A GitHub prerelease uses `vYYYY.MM.DD-rc.N`, a stable release `vYYYY.MM.DD`. Both attach the installable tarballs and their SHA-512 catalog.
 
+## [Unreleased]
+
+### @penguinharness/pocket-arcade 0.2.0-rc.2
+
+Pocket Arcade shows its own handheld-console mark on its App Center and plugin-market tiles, in place of the default app icon. The games list and each cabinet follow the app’s light or dark theme, so the title and the hints stay readable in dark mode. A cabinet’s buttons keep their colours under the pointer. The colour cartridge icon now sits beside the games list title.
+
 ## [2026.11.28]
 
 ### @penguinharness/use-firecrawl 0.2.20
