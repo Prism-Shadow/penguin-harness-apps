@@ -8,7 +8,7 @@
       "show": true,
       "title": "Tide Rider",
       "titleZh": "逐潮",
-      "icon": "ui/icon.svg"
+      "icon": "ui/mark.svg"
     },
     "modules": [
       {

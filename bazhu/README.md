@@ -28,7 +28,7 @@ If the original author or a rights holder objects, open an issue at https://gith
 
 ## Layout
 
-- `works.mjs`: the catalog. One entry per work, with its slug, titles, descriptions, controls, icon, versions, and whether it needs pointer lock, bundles Three.js or carries the shooter notice.
+- `works.mjs`: the catalog. One entry per work, with its slug, titles, descriptions, controls, colour icon (the workbench header) and monochrome mark (App Center and plugin-market tiles, which draw a third-party icon only when it is `currentColor`), versions, and whether it needs pointer lock, bundles Three.js or carries the shooter notice.
 - `shared/`: the workbench wrapper every plugin copies: `index.html`, `host.js`, `host.css` and the handler `index.ts`.
 - `build.mjs`: writes everything under `plugins/bazhu-*/` except the author's files, from the catalog, `shared/` and each plugin's `original/meta.json`.
 - `import.mjs`: copies a downloaded `source.html` and `meta.json` into a plugin, after checking the file against the digest recorded at download.

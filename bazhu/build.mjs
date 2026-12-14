@@ -182,6 +182,7 @@ export function render(work, meta, shared) {
       },
       files: [
         "icon.svg",
+        "mark.svg",
         "ifaces.json",
         "workbenches",
         "original",
@@ -219,7 +220,7 @@ export function render(work, meta, shared) {
                 shortDescriptionZh: descriptionZh,
                 descriptionZh,
                 category: "entertainment",
-                icon: "icon.svg",
+                icon: "mark.svg",
                 preinstall: false,
               },
             ],
@@ -251,7 +252,7 @@ export function render(work, meta, shared) {
           show: true,
           title: name,
           titleZh: zh,
-          icon: "ui/icon.svg",
+          icon: "ui/mark.svg",
         },
         modules: [
           {
@@ -325,6 +326,12 @@ export function render(work, meta, shared) {
     "</svg>\n";
   files.set("icon.svg", icon);
   files.set(`${wb}/ui/icon.svg`, icon);
+  const mark =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+    work.mark +
+    "</svg>\n";
+  files.set("mark.svg", mark);
+  files.set(`${wb}/ui/mark.svg`, mark);
   files.set("LICENSE", shared.licence);
 
   const notice = notices(work, meta);

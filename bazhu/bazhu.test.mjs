@@ -85,6 +85,33 @@ describe("粑猪游戏厅 works as plugins", () => {
         });
       });
 
+      it("shows its own mark, not the default icon, on App Center and market tiles", () => {
+        // The host draws a plugin's own icon on those tiles only when every paint in it is
+        // currentColor or none; any other icon gets the default app icon.
+        const penguin = JSON.parse(read(path.join(wb, "package.json"))).penguin;
+        const ifaces = JSON.parse(read(path.join(dir, "ifaces.json")));
+        const [card] = Object.values(ifaces.modules).flatMap(
+          (entry) => entry.contributes?.["PluginLibraryModule.cards"] ?? [],
+        );
+        for (const svg of [
+          read(path.join(wb, penguin.appCenter.icon)),
+          read(path.join(dir, card.icon)),
+        ]) {
+          const paints = [
+            ...svg.matchAll(
+              /\b(?:fill|stroke|stop-color|flood-color|lighting-color|color)\s*=\s*"([^"]*)"/g,
+            ),
+          ].map((m) => m[1].toLowerCase());
+          expect(paints).toContain("currentcolor");
+          expect(
+            paints.filter((p) => p !== "currentcolor" && p !== "none"),
+          ).toEqual([]);
+          expect(svg).not.toMatch(/style\s*=|<style/);
+        }
+        const others = works.filter((w) => w !== work).map((w) => w.mark);
+        expect(others).not.toContain(work.mark);
+      });
+
       it("asks for pointer lock exactly when the work locks the mouse", () => {
         const original = read(path.join(dir, originalRel(work)));
         const [tab] = JSON.parse(read(path.join(wb, "package.json"))).penguin

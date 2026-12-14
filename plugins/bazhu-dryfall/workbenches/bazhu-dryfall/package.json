@@ -8,7 +8,7 @@
       "show": true,
       "title": "Operation Dryfall",
       "titleZh": "断流行动",
-      "icon": "ui/icon.svg"
+      "icon": "ui/mark.svg"
     },
     "modules": [
       {

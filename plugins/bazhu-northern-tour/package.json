@@ -18,6 +18,7 @@
   },
   "files": [
     "icon.svg",
+    "mark.svg",
     "ifaces.json",
     "workbenches",
     "original",

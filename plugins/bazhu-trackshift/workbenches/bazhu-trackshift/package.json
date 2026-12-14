@@ -8,7 +8,7 @@
       "show": true,
       "title": "Trackshift",
       "titleZh": "越轨",
-      "icon": "ui/icon.svg"
+      "icon": "ui/mark.svg"
     },
     "modules": [
       {

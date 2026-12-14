@@ -35,6 +35,12 @@ const tile = (slug, fill, body) =>
   `<defs><clipPath id="${slug}-tile"><rect width="64" height="64" rx="13"/></clipPath></defs>` +
   `<g clip-path="url(#${slug}-tile)"><rect width="64" height="64" fill="${fill}"/>${body}</g>`;
 
+/**
+ * Each work has two drawings. `icon` is its full-colour artwork, shown in the workbench header.
+ * `mark` is a 24-unit line drawing in `currentColor` only: the host draws a third-party plugin's
+ * icon on its App Center and plugin-market tiles only when it is monochrome, as a white mark on a
+ * coloured tile, and shows the default app icon for anything else.
+ */
 /** Every plugin starts here; an entry that changes gets its own versions. */
 const first = { version: "0.1.0-rc.1", workbenchVersion: "2026.12.11.1" };
 
@@ -58,6 +64,7 @@ export const works = [
     genre: true,
     three: null,
     language: "zh",
+    mark: '<path d="M4 5h13"/><path d="M10.5 5v3"/><path d="M7 8h6a4 4 0 0 1 4 4v1H7a2.5 2.5 0 0 1 0-5z"/><path d="M17 11h5"/><path d="M22 9v4"/><path d="M10 13v4"/><path d="M14 13v4"/><path d="M7 17h10"/>',
     icon: tile(
       "bazhu-dustfall",
       "#e3995a",
@@ -83,6 +90,7 @@ export const works = [
     genre: false,
     three: null,
     language: "zh",
+    mark: '<path d="M7 4.5c1.5-1.5 3-1.5 4.5 0 1.5-1.5 3-1.5 4.5 0"/><path d="M17.5 21H9a5 5 0 1 1 4.8-6.5h3.7a3.25 3.25 0 1 1 0 6.5z"/>',
     icon: tile(
       "bazhu-cloud-voyage",
       "#ef9f5c",
@@ -107,6 +115,7 @@ export const works = [
     genre: false,
     three: null,
     language: "zh",
+    mark: '<path d="M4 20C4 11 10 4 20 4c0 10-7 16-16 16z"/><path d="M4 20 15 9"/><path d="M9 15v-3.5"/><path d="M12 12V8.5"/>',
     icon: tile(
       "bazhu-banana-yard",
       "#2e6a4a",
@@ -131,6 +140,7 @@ export const works = [
     genre: false,
     three: three180,
     language: "zh",
+    mark: '<path d="M5 21 9 3"/><path d="M19 21 15 3"/><path d="M8.3 6h7.4"/><path d="M7.2 11h9.6"/><path d="M6.1 16h11.8"/>',
     icon: tile(
       "bazhu-trackshift",
       "#3c4f63",
@@ -156,6 +166,7 @@ export const works = [
     genre: true,
     three: three180,
     language: "zh",
+    mark: '<path d="M3 14h12v6H3z"/><path d="M7 14v6"/><path d="M11 14v6"/><path d="M7 8h12v6"/><path d="M11 8v6"/><path d="M15 8v6"/><path d="M10 3 9 5"/><path d="M15 3l-1 2"/><path d="M20 3l-1 2"/>',
     icon: tile(
       "bazhu-undertow",
       "#142034",
@@ -181,6 +192,7 @@ export const works = [
     genre: true,
     three: three160,
     language: "zh",
+    mark: '<path d="M4 5h16"/><path d="M6 5l1 13h10l1-13"/><path d="M10 9v4"/><path d="M14 9v4"/><path d="M3 21c1.5-1 3-1 4.5 0s3 1 4.5 0 3-1 4.5 0 3 1 4.5 0"/>',
     icon: tile(
       "bazhu-dryfall",
       "#e0a75f",
@@ -206,6 +218,7 @@ export const works = [
     genre: false,
     three: three180,
     language: "zh",
+    mark: '<path d="M3 8h11l3 2h4v4h-4l-3 2H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><path d="M17 10v4"/><path d="M8 10v4"/><path d="M8 10l4 4H8"/>',
     icon: tile(
       "bazhu-sunchaser",
       "#1e4d6d",
@@ -230,6 +243,7 @@ export const works = [
     genre: false,
     three: null,
     language: "zh",
+    mark: '<path d="M20 13A8 8 0 1 1 11 4a6 6 0 0 0 9 9z"/><path d="M18 3v3"/><path d="M16.5 4.5h3"/>',
     icon: tile(
       "bazhu-musa",
       "#1d1a2f",
@@ -255,6 +269,7 @@ export const works = [
     genre: false,
     three: three160,
     language: "zh",
+    mark: '<path d="M2 7c1.7-1.3 3.3-1.3 5 0s3.3 1.3 5 0 3.3-1.3 5 0 3.3 1.3 5 0"/><path d="M2 12c1.7-1.3 3.3-1.3 5 0s3.3 1.3 5 0 3.3-1.3 5 0 3.3 1.3 5 0"/><path d="M2 17c1.7-1.3 3.3-1.3 5 0s3.3 1.3 5 0 3.3-1.3 5 0 3.3 1.3 5 0"/>',
     icon: tile(
       "bazhu-tide-rider",
       "#f1b26a",
@@ -278,6 +293,7 @@ export const works = [
     genre: false,
     three: null,
     language: "zh",
+    mark: '<path d="M7 4l2 3 3-3 3 3 2-3v5H7z"/><path d="M2 20l6-8 4 5 3-3 7 6z"/>',
     icon: tile(
       "bazhu-northern-tour",
       "#24303f",
@@ -301,6 +317,7 @@ export const works = [
     genre: false,
     three: null,
     language: "zh",
+    mark: '<circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
     icon: tile(
       "bazhu-pelican-svg",
       "#8fcfe8",
@@ -324,6 +341,7 @@ export const works = [
     genre: false,
     three: null,
     language: "zh",
+    mark: '<path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/>',
     icon: tile(
       "bazhu-sea-breeze",
       "#2b8a8b",
@@ -347,6 +365,7 @@ export const works = [
     genre: false,
     three: three160,
     language: "en",
+    mark: '<path d="M12 2v2"/><path d="M7 7l5-3 5 3z"/><path d="M9 7v3"/><path d="M15 7v3"/><path d="M5 12l3-2h8l3 2z"/><path d="M8 12v4"/><path d="M16 12v4"/><path d="M3 17l3-1h12l3 1z"/><path d="M7 17v4"/><path d="M17 17v4"/><path d="M4 21h16"/>',
     icon: tile(
       "bazhu-petal-tide",
       "#f6d4de",
