@@ -123,6 +123,11 @@ canvas {
   text-transform: uppercase;
   font-weight: 790;
 }
+.hud small {
+  /* The app's frame stylesheet greys every small element with its muted ink; the readouts sit on
+     the sky, so their labels keep the HUD's own ink. */
+  color: inherit;
+}
 .hud strong {
   font-size: clamp(20px, 3vw, 32px);
   line-height: 1.12;

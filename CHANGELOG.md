@@ -6,7 +6,7 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 Midnight Rhythm, Frostline and Worlds Anthems show their own marks on their App Center and plugin-market tiles, in place of the default app icon. Their colour icons stay on the apps’ own pages.
 
-Frostline’s title bar and control buttons follow the app’s light or dark theme, so their labels stay readable in dark mode. The course and its panels keep their own colours.
+Frostline’s title bar and control buttons follow the app’s light or dark theme, so their labels stay readable in dark mode. The course, its panels and its distance, speed and score labels keep their own colours.
 
 | Package | Version |
 | --- | --- |
