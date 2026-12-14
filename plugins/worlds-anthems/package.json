@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/worlds-anthems",
-  "version": "0.1.0-rc.2",
+  "version": "0.1.0-rc.3",
   "type": "module",
   "description": "Listen to eight Worlds anthems through the official SoundCloud player.",
   "license": "Apache-2.0",
@@ -12,6 +12,7 @@
   },
   "files": [
     "icon.svg",
+    "mark.svg",
     "ifaces.json",
     "workbenches",
     "LICENSE",

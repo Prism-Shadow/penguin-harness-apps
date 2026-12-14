@@ -2,6 +2,18 @@
 
 Release tags group the plugin versions listed in each section. A GitHub prerelease uses `vYYYY.MM.DD-rc.N`, a stable release `vYYYY.MM.DD`. Both attach the installable tarballs and their SHA-512 catalog.
 
+## [Unreleased]
+
+Midnight Rhythm, Frostline and Worlds Anthems show their own marks on their App Center and plugin-market tiles, in place of the default app icon. Their colour icons stay on the apps’ own pages.
+
+Frostline’s title bar and control buttons follow the app’s light or dark theme, so their labels stay readable in dark mode. The course and its panels keep their own colours.
+
+| Package | Version |
+| --- | --- |
+| `@penguinharness/midnight-rhythm` | 0.2.0-rc.3 |
+| `@penguinharness/penguin-snowboard` | 0.2.0-rc.2 |
+| `@penguinharness/worlds-anthems` | 0.1.0-rc.3 |
+
 ## [2026.11.28]
 
 ### @penguinharness/use-firecrawl 0.2.20
