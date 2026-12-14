@@ -417,11 +417,17 @@ button.ds-copy:hover:not(:disabled) {
   overflow-y: auto;
 }
 
+ul.ds-choices > li {
+  padding: 0 12px;
+}
+
 .ds-choice {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 36px;
+  min-height: 44px;
   cursor: pointer;
 }
 

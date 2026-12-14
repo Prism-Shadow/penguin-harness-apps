@@ -28,6 +28,10 @@ const node = (tag, attrs = {}, ...children) => {
   return el;
 };
 
+// Like replaceChildren, but skips the null and false a conditional child leaves behind.
+const fill = (el, ...children) =>
+  el.replaceChildren(...children.filter((c) => c != null && c !== false));
+
 // 16px line icons, drawn on a 24 grid with the stroke the host uses.
 const PATHS = {
   install: "M12 4v11M7 10l5 5 5-5M5 20h14",
@@ -373,7 +377,8 @@ function renderFlow() {
   );
   if (flow.step === "done") {
     const agent = agentOf(flow.agentId)?.name ?? "";
-    flowDialog.replaceChildren(
+    fill(
+      flowDialog,
       node(
         "header",
         { class: "ds-flow-head" },
@@ -459,7 +464,8 @@ function renderFlow() {
       ),
     ),
   );
-  flowDialog.replaceChildren(
+  fill(
+    flowDialog,
     node(
       "header",
       { class: "ds-flow-head" },
@@ -631,7 +637,8 @@ function renderDetail() {
       ),
     );
   });
-  detailDialog.replaceChildren(
+  fill(
+    detailDialog,
     node(
       "div",
       {
@@ -721,7 +728,8 @@ function renderDetail() {
 function render() {
   document.title = t("Design Style Library", "设计风格库");
   const count = selected.size;
-  page.replaceChildren(
+  fill(
+    page,
     node(
       "header",
       { class: "ds-head" },

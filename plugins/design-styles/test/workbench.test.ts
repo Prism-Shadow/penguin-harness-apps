@@ -8,12 +8,10 @@ import type {
   WorkbenchResponse,
 } from "@prismshadow/penguin-server/plugin";
 import { createWorkbench, STYLES } from "../workbenches/design-styles/index";
-import {
-  planInstall,
-  planUninstall,
-  startupPrompt,
-  uninstallTargets,
-} from "../workbenches/design-styles/ui/plan.js";
+// @ts-expect-error The same browser module plans the dialogs in the workbench.
+import * as plan from "../workbenches/design-styles/ui/plan.js";
+
+const { planInstall, planUninstall, startupPrompt, uninstallTargets } = plan;
 
 const project = "studio";
 const cleanup: string[] = [];
