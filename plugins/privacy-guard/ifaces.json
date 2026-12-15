@@ -27,6 +27,7 @@
             "shortDescriptionZh": "本地检测 macOS 应用的统计遥测、会话历史同步与代码库外传风险。",
             "category": "utilities",
             "icon": "mark.svg",
+            "colorIcon": "color-icon.svg",
             "preinstall": false,
             "quickStart": {
               "prompt": "Open Telemetry Inspector and scan my installed macOS apps for telemetry and data exfiltration risks.",

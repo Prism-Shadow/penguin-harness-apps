@@ -3,12 +3,13 @@
   "version": "0.2.0-rc.8",
   "type": "module",
   "penguin": {
-    "version": "2026.12.15.6",
+    "version": "2026.12.15.7",
     "appCenter": {
       "show": true,
       "title": "Midnight Rhythm",
       "titleZh": "企鹅午夜节拍 · 节奏游戏",
-      "icon": "ui/mark.svg"
+      "icon": "ui/mark.svg",
+      "colorIcon": "ui/color-icon.svg"
     },
     "modules": [
       {

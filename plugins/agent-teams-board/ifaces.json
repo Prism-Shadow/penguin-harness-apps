@@ -27,6 +27,7 @@
       "shortDescriptionZh": "查看四路并行评审与汇总任务依赖。",
       "category": "software-development",
       "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "Open the Agent Teams Board from the App Center and start a review run.",

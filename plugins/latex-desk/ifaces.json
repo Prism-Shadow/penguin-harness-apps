@@ -27,6 +27,7 @@
       "shortDescriptionZh": "在 PDF 旁写、审、编译论文，审阅意见一点就跳到源码行。",
       "category": "office-productivity",
       "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "Open the sample paper, polish the introduction for a more formal register, then review the whole paper and apply the two most serious comments.",

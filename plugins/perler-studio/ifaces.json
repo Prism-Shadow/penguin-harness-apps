@@ -27,6 +27,7 @@
       "shortDescriptionZh": "把图片变成拼豆图纸，附色号图例与颗数统计。",
       "category": "entertainment",
       "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "In the Perler Studio workbench, make 40 the default pattern size and add a smiley face to the built-in samples. Tell me when to open the Perler Studio tab.",

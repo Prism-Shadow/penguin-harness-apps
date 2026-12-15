@@ -27,6 +27,7 @@
       "shortDescriptionZh": "和有表情、有记忆的角色聊天。",
       "category": "entertainment",
       "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "Write a new character card for the Characters workbench: a retired lighthouse keeper who answers every question with a sea story. Tell me when to open the Characters tab.",

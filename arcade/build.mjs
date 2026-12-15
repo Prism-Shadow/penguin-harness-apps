@@ -44,6 +44,7 @@ for (const game of games) {
     },
     files: [
       "icon.svg",
+      "color-icon.svg",
       "mark.svg",
       "ifaces.json",
       "workbenches",
@@ -81,6 +82,7 @@ for (const game of games) {
               descriptionZh,
               category: "entertainment",
               icon: "mark.svg",
+              colorIcon: "color-icon.svg",
               preinstall: false,
             },
           ],
@@ -107,7 +109,13 @@ for (const game of games) {
     type: "module",
     penguin: {
       version: game.workbenchVersion ?? "2026.11.19.2",
-      appCenter: { show: true, title, titleZh, icon: "ui/mark.svg" },
+      appCenter: {
+        show: true,
+        title,
+        titleZh,
+        icon: "ui/mark.svg",
+        colorIcon: "ui/color-icon.svg",
+      },
       modules: [
         {
           name: "Workbench",
@@ -177,7 +185,16 @@ for (const game of games) {
     "</svg>\n";
   await writeFile(path.join(pkg, "icon.svg"), icon);
   await writeFile(path.join(ui, "icon.svg"), icon);
-  // The monochrome mark the App Center and the plugin market draw on the app's tile.
+  // The same drawing without its own rounded corners, the plugin's `colorIcon`: a host that knows
+  // the field draws it filling the app's tile, whose shape rounds it.
+  const colorIcon = icon.replace(
+    '<rect width="64" height="64" rx="14" ',
+    '<rect width="64" height="64" ',
+  );
+  await writeFile(path.join(pkg, "color-icon.svg"), colorIcon);
+  await writeFile(path.join(ui, "color-icon.svg"), colorIcon);
+  // The monochrome mark (`icon`): what a host without colour icons draws on the app's tile, and
+  // the bare glyph in docks and launchers.
   const mark =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">' +
     game.mark +

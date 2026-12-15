@@ -27,6 +27,7 @@
             "descriptionZh": "驾驶卡丁车征战四条赛道，用漂移积攒氮气，配合小喷和道具超越对手。",
             "category": "entertainment",
             "icon": "mark.svg",
+            "colorIcon": "color-icon.svg",
             "preinstall": false
           }
         ],

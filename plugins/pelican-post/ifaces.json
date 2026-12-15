@@ -27,6 +27,7 @@
             "descriptionZh": "在原版 3D 海岸公路上扮演鹈鹕骑行，抓鱼、切换镜头、展翅，从日落骑到星夜。",
             "category": "entertainment",
             "icon": "mark.svg",
+            "colorIcon": "color-icon.svg",
             "preinstall": false
           }
         ],

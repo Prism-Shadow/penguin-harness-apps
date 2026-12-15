@@ -27,6 +27,7 @@
             "descriptionZh": "跟着原创乐曲接住两条轨道上的音符。高音起飞，低音滑雪橇。",
             "category": "entertainment",
             "icon": "mark.svg",
+            "colorIcon": "color-icon.svg",
             "preinstall": false
           }
         ],

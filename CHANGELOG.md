@@ -4,6 +4,49 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 ## [Unreleased]
 
+Every App Center app and 粑猪游戏厅 work now also names its full-colour icon, so a PenguinHarness that draws plugin colour icons ([penguin-harness #2254](https://github.com/Prism-Shadow/penguin-harness/pull/2254)) shows the app's own colour drawing on its App Center tile, its sidebar row and its plugin-market card, rounded and shaded like the built-in apps. Docks and launchers keep the monochrome mark, and a PenguinHarness that predates the field keeps drawing the mark as before. The colour icon is `color-icon.svg`, the same drawing as `icon.svg` without its own rounded corners, since the host's tile shape rounds it; `icon.svg` keeps its corners for the app's own page. `npm test` now also checks that every named colour icon exists, is at most 256 KB and is a colour SVG the host accepts or a raster image.
+
+| Package | Version |
+| --- | --- |
+| `@penguinharness/action-minutes` | 0.2.19-rc.3 |
+| `@penguinharness/agent-teams-board` | 0.2.6 |
+| `@penguinharness/aurora-drift` | 1.1.3 |
+| `@penguinharness/bazhu-banana-yard` | 0.1.0-rc.3 |
+| `@penguinharness/bazhu-cloud-voyage` | 0.1.0-rc.3 |
+| `@penguinharness/bazhu-dryfall` | 0.1.0-rc.3 |
+| `@penguinharness/bazhu-dustfall` | 0.1.0-rc.3 |
+| `@penguinharness/bazhu-musa` | 0.1.0-rc.3 |
+| `@penguinharness/bazhu-northern-tour` | 0.1.0-rc.3 |
+| `@penguinharness/bazhu-pelican-svg` | 0.1.0-rc.3 |
+| `@penguinharness/bazhu-petal-tide` | 0.1.0-rc.3 |
+| `@penguinharness/bazhu-sea-breeze` | 0.1.0-rc.3 |
+| `@penguinharness/bazhu-sunchaser` | 0.1.0-rc.3 |
+| `@penguinharness/bazhu-tide-rider` | 0.1.0-rc.3 |
+| `@penguinharness/bazhu-trackshift` | 0.1.0-rc.3 |
+| `@penguinharness/bazhu-undertow` | 0.1.0-rc.3 |
+| `@penguinharness/character-chat` | 0.3.0-rc.5 |
+| `@penguinharness/christmas-tree` | 1.0.2 |
+| `@penguinharness/daily-draw` | 0.2.19-rc.3 |
+| `@penguinharness/english-workbench` | 0.3.2 |
+| `@penguinharness/fridge-keeper` | 0.2.19-rc.3 |
+| `@penguinharness/harbor-pulse` | 1.4.2 |
+| `@penguinharness/kaoyan-flashcards` | 0.2.22 |
+| `@penguinharness/latex-desk` | 0.1.5 |
+| `@penguinharness/midnight-rhythm` | 0.2.0-rc.10 |
+| `@penguinharness/party-charades` | 0.2.19-rc.3 |
+| `@penguinharness/pelican-post` | 1.1.2 |
+| `@penguinharness/penguin-snowboard` | 0.3.0-rc.3 |
+| `@penguinharness/perler-studio` | 0.2.22 |
+| `@penguinharness/piglet-stickers` | 0.2.21 |
+| `@penguinharness/pocket-arcade` | 0.2.0-rc.3 |
+| `@penguinharness/privacy-guard` | 1.0.2 |
+| `@penguinharness/pybot-workbench` | 0.1.2 |
+| `@penguinharness/reading-desk` | 0.2.20-rc.3 |
+| `@penguinharness/screen-studio` | 1.0.2 |
+| `@penguinharness/study-map` | 1.3.0-rc.5 |
+| `@penguinharness/tabletop-desk` | 0.2.19-rc.3 |
+| `@penguinharness/worlds-anthems` | 0.1.0-rc.8 |
+
 Every App Center app in this repository shows its own mark on its App Center tile, its sidebar row and its plugin-market card. Until now 23 of the 25 showed the default app icon there, because PenguinHarness draws a plugin's own icon on those tiles only when it is a monochrome SVG, and theirs were in colour. Each mark is drawn from the running app: a game's own character, vehicle or scene (Frostline's penguin on its board, the red kart of Aurora Drift, the piglet of Piggy Sticker World), and for a tool the job it does. The same drawing in colour is each app's icon on its own page.
 
 Fifteen apps take a title that says what they are and fits the App Center tile uncut, in Chinese and in English: the work's name, then what it is, such as 「运输船 · 3D 团队枪战」 and “Transport Ship · 3D Shooter”. The App Center tile, the app's tab and its market card carry it. Titles that already said what the app is keep it. “English Learning Workbench”, which the tile cut short, is now “English Learning”.

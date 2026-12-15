@@ -27,6 +27,7 @@
             "shortDescriptionZh": "带弹簧物理自动缩放与原生鼠标追踪的录屏与演示视频工坊。",
             "category": "utilities",
             "icon": "mark.svg",
+            "colorIcon": "color-icon.svg",
             "preinstall": false
           }
         ],

@@ -27,6 +27,7 @@
       "shortDescriptionZh": "按存放位置、数量和保质期管理食材。",
       "category": "utilities",
       "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "Show me how to get started with Fridge Keeper in the App Center.",

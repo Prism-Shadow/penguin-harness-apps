@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/pybot-workbench",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Chat locally with a pure-Python rule-based bot, inspect the decision trace behind each reply, and let an Agent evolve its rules under regression tests and judge scoring.",
   "keywords": [
     "penguin-plugin",
@@ -30,6 +30,7 @@
   },
   "files": [
     "icon.svg",
+    "color-icon.svg",
     "mark.svg",
     "src",
     "workbenches",

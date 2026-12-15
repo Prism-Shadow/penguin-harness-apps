@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/midnight-rhythm",
-  "version": "0.2.0-rc.9",
+  "version": "0.2.0-rc.10",
   "type": "module",
   "description": "Punch and slide to five offline recordings in an original two-lane rhythm game.",
   "license": "Apache-2.0",
@@ -12,6 +12,7 @@
   },
   "files": [
     "icon.svg",
+    "color-icon.svg",
     "mark.svg",
     "ifaces.json",
     "workbenches",

@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/bazhu-musa",
-  "version": "0.1.0-rc.2",
+  "version": "0.1.0-rc.3",
   "type": "module",
   "description": "A wordless short film seen by a banana, from the rainforest to tables around the world, with music and sound made in code. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
   "license": "SEE LICENSE IN NOTICE.md",
@@ -18,6 +18,7 @@
   },
   "files": [
     "icon.svg",
+    "color-icon.svg",
     "mark.svg",
     "ifaces.json",
     "workbenches",

@@ -38,16 +38,18 @@ const tile = (slug, fill, body) =>
 /**
  * Each work has two drawings of the same subject, taken from the running work: its protagonist or
  * its scene as it appears there. `icon` is the full-colour artwork in the work's own palette,
- * shown in the workbench header. `mark` is a 24-unit silhouette in `currentColor` only, its tones
- * made with opacity: the host draws a third-party plugin's icon on its App Center tile, its
- * sidebar mark and its plugin-market card only when it is monochrome, as a white mark on a tile
- * whose colour it picks from the app's id, and shows the default app icon for anything else.
+ * shown in the workbench header; the build also writes it without its rounded corners as the
+ * plugin's `colorIcon`, which a host that knows the field draws filling the App Center tile, the
+ * sidebar mark and the plugin-market card. `mark` is a 24-unit silhouette in `currentColor` only,
+ * its tones made with opacity: the plugin's `icon`, drawn as a white mark on a tile whose colour
+ * the host picks from the app's id where it draws no colour icon (an older host), and as the bare
+ * glyph in docks and launchers.
  */
 /**
  * The versions every plugin shares while the collection changes as one; an entry that changes on
  * its own gets its own versions.
  */
-const first = { version: "0.1.0-rc.2", workbenchVersion: "2026.12.15.1" };
+const first = { version: "0.1.0-rc.3", workbenchVersion: "2026.12.15.2" };
 
 export const works = [
   {

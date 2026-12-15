@@ -27,6 +27,7 @@
       "shortDescriptionZh": "摆贴纸、换场景、闯关卡的造景小游戏。",
       "category": "entertainment",
       "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "Add a new scene called Starry Terrace to Piggy Sticker World, drawn in the same style as the other scenes. Tell me when to open the tab.",

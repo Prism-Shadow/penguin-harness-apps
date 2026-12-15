@@ -182,6 +182,7 @@ export function render(work, meta, shared) {
       },
       files: [
         "icon.svg",
+        "color-icon.svg",
         "mark.svg",
         "ifaces.json",
         "workbenches",
@@ -221,6 +222,7 @@ export function render(work, meta, shared) {
                 descriptionZh,
                 category: "entertainment",
                 icon: "mark.svg",
+                colorIcon: "color-icon.svg",
                 preinstall: false,
               },
             ],
@@ -253,6 +255,7 @@ export function render(work, meta, shared) {
           title: name,
           titleZh: zh,
           icon: "ui/mark.svg",
+          colorIcon: "ui/color-icon.svg",
         },
         modules: [
           {
@@ -326,6 +329,13 @@ export function render(work, meta, shared) {
     "</svg>\n";
   files.set("icon.svg", icon);
   files.set(`${wb}/ui/icon.svg`, icon);
+  // The same drawing without its own rounded corners: the host's tile shape rounds it.
+  const colorIcon = icon.replace(
+    '<rect width="64" height="64" rx="13"/></clipPath>',
+    '<rect width="64" height="64"/></clipPath>',
+  );
+  files.set("color-icon.svg", colorIcon);
+  files.set(`${wb}/ui/color-icon.svg`, colorIcon);
   const mark =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
     work.mark +

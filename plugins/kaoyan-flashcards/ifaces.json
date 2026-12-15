@@ -27,6 +27,7 @@
       "shortDescriptionZh": "考研题库、间隔复习与背诵资料。",
       "category": "utilities",
       "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "Add a Management deck to Kaoyan Flashcards: 20 single-choice questions on organisational behaviour, each with a one-sentence explanation. Tell me when to open the Kaoyan Flashcards tab.",

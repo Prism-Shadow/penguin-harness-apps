@@ -27,6 +27,7 @@
       "shortDescriptionZh": "整理会议决定，按负责人和截止日期跟进行动项。",
       "category": "utilities",
       "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "Show me how to get started with Action Minutes in the App Center.",

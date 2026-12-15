@@ -27,6 +27,7 @@
       "shortDescriptionZh": "纯 Python 规则本地对话、白盒链路透视与 Agent 自动进化闭环。",
       "category": "software-development",
       "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "Open PyBot from the App Center, initialize the bilingual starter bot, chat with it, and run an Agent-driven rule evolution round.",
