@@ -6,6 +6,8 @@ As you type, the preview uses the local outline parser. Click a heading to selec
 
 The outline groups sections under their source files. Search by file or heading, expand a branch, then select a section to move both the source and the Archify diagram. Use the arrows to step through nodes. On a phone, open the outline with the drawer button. The exported HTML keeps the outline and the selected passage for offline reading.
 
+Choose **Full text** in the outline or press Ctrl or ⌘ with Shift and F. Search all imported files, including passages outside the diagram. Results show the first match per line, up to 500 lines. Press Enter or Shift + Enter to move forward or back. Select a result to highlight it and focus the corresponding section in Archify. Phones open the source and close the drawer. Full-text search also works offline in exported HTML.
+
 On desktop, drag either divider to resize the outline, source or diagram. You can also focus a divider with Tab and use ← or →. Hold Shift for larger steps. Home and End move to the limits. Double-click a divider or press Enter to restore the default widths. Each study remembers its proportions.
 
 Select a node and use the bookmark icon beside **Outline**. The **Bookmarks** filter keeps marked sections and their parent headings visible. Search within this view or turn off the filter to see the full outline. Bookmarks belong to the displayed graph. Regenerating the AI graph clears that graph’s bookmarks. The HTML export includes the current bookmarks and pane widths. Changes made inside a downloaded copy last until you close or reload it.

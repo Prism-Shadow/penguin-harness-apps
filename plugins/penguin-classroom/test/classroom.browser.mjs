@@ -363,3 +363,73 @@ test("a local-only Chinese lesson can be solved by touch with no model contact",
   await page.locator(".options").waitFor();
   assert.deepEqual(api, []);
 });
+
+for (const mobile of [false, true])
+  test(
+    "evidence search survives a wrong choice, restart and quiz miss on " +
+      (mobile ? "touch" : "desktop"),
+    async (t) => {
+      const page = await open(t, {
+        locale: "zh-CN",
+        viewport: mobile
+          ? { width: 390, height: 844 }
+          : { width: 1366, height: 930 },
+        hasTouch: mobile,
+        isMobile: mobile,
+        colorScheme: mobile ? "dark" : "light",
+        reducedMotion: "reduce",
+      });
+      const first = "高山积雪会反射大部分到达地面的阳光。";
+      const second = "积雪融化后，深色的岩石会吸收更多热量。";
+      const third = "地表升温又会加快剩余积雪的融化速度。";
+      await page.locator("#file").setInputFiles({
+        name: "冰雪与地表温度.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from(first + second + third),
+      });
+      await page.locator("#local").check();
+      await page.locator("#start").click();
+      const lines = page.locator(".source-lines button");
+      await lines.first().waitFor();
+      assert.equal(await lines.count(), 3);
+      const screenshot = async (name) => {
+        await page.locator(".lesson img.tutor").evaluate((img) => img.decode());
+        if (process.env.CLASSROOM_PROOF)
+          await page.screenshot({
+            path:
+              process.env.CLASSROOM_PROOF +
+              "/evidence-" +
+              (mobile ? "phone" : "desktop") +
+              "-" +
+              name +
+              ".png",
+          });
+      };
+      await screenshot("start");
+      const use = async (item) => (mobile ? item.tap() : item.click());
+      await use(lines.nth(1));
+      assert.ok(await lines.nth(1).isDisabled());
+      assert.match(await page.locator(".hunt-note").innerText(), /再找找/);
+      await use(lines.first());
+      assert.equal(await page.locator(".hunt mark").innerText(), first);
+      assert.equal(
+        await page.locator(".hunt blockquote").innerText(),
+        first + second + third,
+      );
+      assert.equal(await page.locator("#xp").innerText(), "0 XP");
+      await page.reload();
+      await use(page.locator(".resume"));
+      await page.locator(".hunt.found").waitFor();
+      assert.equal(await page.locator(".hunt mark").innerText(), first);
+      await screenshot("found");
+      await use(page.locator(".advance"));
+      await use(page.locator(".options button").first());
+      await use(page.locator(".advance"));
+      assert.ok(await page.locator(".evidence[open] mark").isVisible());
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    },
+  );

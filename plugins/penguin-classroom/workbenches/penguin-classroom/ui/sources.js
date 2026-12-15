@@ -234,11 +234,11 @@ export async function readMaterial({ kind, value, lang, signal, onProgress }) {
     splitText(text).map((text) => ({ text, page })),
   );
   if (!chunks.length) throw Error(w.empty);
-  const passages = sampleIndices(chunks.length).map((index, i) => {
+  const passages = sampleIndices(chunks.length).map((index) => {
     const part = chunks[index];
     return {
       ...part,
-      label: part.page ? w.page(part.page) : w.part(i + 1),
+      label: part.page ? w.page(part.page) : w.part(index + 1),
       sourceUrl: url
         ? url.href + (part.page ? "#page=" + part.page : "")
         : undefined,

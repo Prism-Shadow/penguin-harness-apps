@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/penguin-classroom",
-  "version": "0.1.0-rc.2",
+  "version": "0.1.0-rc.3",
   "description": "Learn from a paper, a link or a topic with short lessons, practice questions and feedback.",
   "keywords": [
     "penguin-plugin",

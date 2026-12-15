@@ -1,3 +1,4 @@
+import { excerpt, readingLines } from "./passage.js";
 import { readMaterial } from "./sources.js";
 export { sampleCourse } from "./tides.js";
 
@@ -14,7 +15,8 @@ const words = {
     reading:
       "An AI course was unavailable. These reading exercises use the original text.",
     sampled: "This course covers selected passages from the document.",
-    short: "Add a longer passage with several distinct terms to make a quiz.",
+    short:
+      "No suitable sentences for a quiz. Try a passage of continuous text without page headers, reference lists or tables.",
     exercise: "Complete the sentence using the original wording.",
     feedback: (term) => "The missing term is “" + term + "”.",
     practice: "Reading practice",
@@ -30,7 +32,8 @@ const words = {
       "暂时无法生成 AI 课程。请检查智能体的模型配置，或上传文档进行原文精读。",
     reading: "本次未能生成 AI 课程，已改为根据原文生成的精读练习。",
     sampled: "本次课程选用了材料中的部分段落。",
-    short: "材料太短，请提供含有多个不同词语的段落。",
+    short:
+      "没有找到合适的练习句。请试试连续的正文段落，去掉页眉、参考文献和表格。",
     exercise: "根据原文，选出空缺处的词语。",
     feedback: (term) => "原文这里用的是“" + term + "”。",
     practice: "原文精读",
@@ -39,7 +42,11 @@ const words = {
 };
 
 function cite(part, quote) {
-  return { sourceUrl: part.sourceUrl, evidence: part.label + " · " + quote };
+  return {
+    excerpt: excerpt(part, quote),
+    sourceUrl: part.sourceUrl,
+    evidence: part.label + " · " + quote,
+  };
 }
 
 // Only map validated fields to the UI. In particular, never take links from model output.
@@ -106,11 +113,11 @@ function drills(material, lang, w) {
   const segmenter = new Intl.Segmenter(lang, { granularity: "word" });
   const sections = [];
   const terms = new Set();
+  const seen = new Set();
   for (const part of material.passages) {
-    const lines = part.text.match(/[^。！？.!?]+[。！？.!?]?/gu) ?? [];
-    for (let sentence of lines) {
-      sentence = sentence.trim().slice(0, 240);
-      if (sentence.length < 8) continue;
+    for (const sentence of readingLines(part.text)) {
+      if (seen.has(sentence)) continue;
+      seen.add(sentence);
       const tokens = Array.from(segmenter.segment(sentence))
         .filter(
           ({ segment, isWordLike }) =>
@@ -125,14 +132,10 @@ function drills(material, lang, w) {
       for (const { segment } of tokens) terms.add(segment);
     }
   }
-  // Prefer sentences over front matter, references or copyright notices on papers.
   const prose = sections.filter(
     ({ sentence, tokens }) =>
       tokens.length >= 4 &&
       sentence.length >= 14 &&
-      !/(?:https?:|copyright|permission|attribution|doi:|@|\[\d[\d, –-]*\]|[a-z]-\s+[a-z]|版权所有)/i.test(
-        sentence,
-      ) &&
       /[。！？.!?]$/u.test(sentence),
   );
   const usable = prose.length >= 3 ? prose : sections;

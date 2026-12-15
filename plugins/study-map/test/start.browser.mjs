@@ -297,6 +297,11 @@ test("a downloaded HTML reader restores a deep section and stays interactive off
     await offline.locator(".line.marked").last().locator("code").textContent(),
     "The colony grows",
   );
+  await offline.getByRole("button", { name: "Full text", exact: true }).click();
+  await offline.locator(".find-text").fill("water");
+  await offline.locator(".find-hit").click();
+  await checkPlace(offline, "Shoals", 13);
+  assert.equal(await offline.locator(".find-line mark").textContent(), "water");
   assert.deepEqual(requests, []);
   assert.deepEqual(errors, []);
 });
@@ -446,3 +451,83 @@ test("saved bookmarks filter the outline with ancestors, reopen on touch and can
     true,
   );
 });
+
+for (const mobile of [false, true])
+  test(
+    "full-text results jump into a deep Archify section on " +
+      (mobile ? "touch" : "desktop"),
+    async (t) => {
+      const { page, requests } = await openWorkbench(t, {
+        viewport: mobile
+          ? { width: 390, height: 844 }
+          : { width: 1400, height: 920 },
+        hasTouch: mobile,
+        isMobile: mobile,
+      });
+      const use = (item) => (mobile ? item.tap() : item.click());
+      const notes = fieldNotes
+        .replace("A coral passage", "A coral passage supports a colony.")
+        .replace(
+          "The colony grows",
+          "The colony grows as a network of individual polyps.",
+        );
+      await page.locator("#material").fill(notes);
+      await use(page.locator("#make"));
+      if (mobile) {
+        await use(page.locator(".outline-toggle"));
+        await use(page.getByRole("button", { name: "Full text" }));
+      } else await page.keyboard.press("Control+Shift+f");
+      const field = page.locator(".find-text");
+      await field.fill("COLONY");
+      const hits = page.locator(".find-hit");
+      assert.equal(await hits.count(), 2);
+      if (mobile) await use(hits.last());
+      else {
+        await field.press("Enter");
+        assert.equal(
+          await page.locator(".find-line").getAttribute("data-line"),
+          "7",
+        );
+        await field.press("Enter");
+      }
+      const frame = page.frameLocator(".native-reader");
+      await frame
+        .locator('[data-node-label="Polyps"][aria-pressed="true"]')
+        .waitFor({ state: "attached" });
+      await page.locator('.find-line[data-line="11"] mark').waitFor();
+      assert.equal(
+        await page.locator(".find-line mark").textContent(),
+        "colony",
+      );
+      assert.equal(await page.locator(".detail h2").textContent(), "Polyps");
+      if (process.env.MAP_PROOF)
+        await page.screenshot({
+          animations: "disabled",
+          path:
+            process.env.MAP_PROOF +
+            "/map-search-" +
+            (mobile ? "phone" : "desktop") +
+            ".png",
+        });
+      if (mobile) await use(page.locator(".outline-toggle"));
+      assert.equal(
+        await page.locator('.find-hit[aria-current="location"]').count(),
+        1,
+      );
+      if (mobile && process.env.MAP_PROOF)
+        await page.screenshot({
+          animations: "disabled",
+          path: process.env.MAP_PROOF + "/map-search-drawer.png",
+        });
+      await field.fill("missing literal [x]");
+      assert.equal(await hits.count(), 0);
+      await use(page.getByRole("button", { name: "Sections", exact: true }));
+      assert.equal(
+        await page
+          .locator(".outline-node[aria-current]")
+          .getAttribute("aria-label"),
+        "Polyps",
+      );
+      assert.deepEqual(requests, []);
+    },
+  );

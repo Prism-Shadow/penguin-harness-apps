@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/workbench-ui.css" />
     <link rel="stylesheet" href="./style.css" />
     <script type="module" src="./app.js"></script>
+    <link rel="stylesheet" href="./handbook.css" />
   </head>
   <body>
     <main class="page">
@@ -40,38 +41,77 @@
         </button>
       </aside>
       <section class="inbox">
-        <div class="results">
-          <h2 data-copy="questions"></h2>
-          <span id="count" role="status"></span>
-          <button type="button" id="clear" data-copy="clear" hidden></button>
-        </div>
-        <div class="filters">
-          <div class="search-box">
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              aria-hidden="true"
-            >
-              <circle cx="10" cy="10" r="7" />
-              <path d="m15 15 6 6" />
-            </svg>
-            <input id="search" type="search" aria-label="Search questions" />
+        <nav class="switcher">
+          <button type="button" id="history" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M3 6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-7l-6 4v-4H3zM8 9h8m-8 4h5"
+              /></svg
+            ><span data-copy="questions"></span
+            ><span id="count" role="status"></span>
+          </button>
+          <button type="button" id="manual" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M12 6Q8 2 2 4v15q6-2 10 2 4-4 10-2V4q-6-2-10 2v15"
+              /></svg
+            ><span data-copy="manual"></span><span id="manual-total"></span>
+          </button>
+        </nav>
+        <div id="threads">
+          <div class="results">
+            <button type="button" id="clear" data-copy="clear" hidden></button>
           </div>
-          <select id="filter" aria-label="Status">
-            <option value="all" data-copy="all"></option>
-            <option value="open" data-copy="open"></option>
-            <option value="running" data-copy="running"></option>
-            <option value="answered" data-copy="answered"></option>
-            <option value="resolved" data-copy="resolved"></option>
-            <option value="failed" data-copy="failed"></option>
-          </select>
+          <div class="filters">
+            <div class="search-box">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
+                <circle cx="10" cy="10" r="7" />
+                <path d="m15 15 6 6" />
+              </svg>
+              <input id="search" type="search" aria-label="Search questions" />
+            </div>
+            <select id="filter" aria-label="Status">
+              <option value="all" data-copy="all"></option>
+              <option value="open" data-copy="open"></option>
+              <option value="running" data-copy="running"></option>
+              <option value="answered" data-copy="answered"></option>
+              <option value="resolved" data-copy="resolved"></option>
+              <option value="failed" data-copy="failed"></option>
+            </select>
+          </div>
+          <p id="page-error" role="alert" hidden></p>
+          <ul id="list" aria-label="Questions"></ul>
         </div>
-        <p id="page-error" role="alert" hidden></p>
-        <ul id="list" aria-label="Questions"></ul>
+        <section id="reader" hidden>
+          <p data-copy="manualAbout"></p>
+          <div class="filters">
+            <input id="lookup" type="search" /><select id="shelf"></select>
+          </div>
+          <div id="matches">
+            <small id="article-count" role="status"></small
+            ><button
+              type="button"
+              id="reset-lookup"
+              data-copy="clear"
+              hidden
+            ></button>
+          </div>
+          <div id="entries"></div>
+          <button
+            id="retry-docs"
+            type="button"
+            data-copy="retryDocs"
+            hidden
+          ></button>
+        </section>
       </section>
     </main>
 
@@ -93,6 +133,7 @@
             ></textarea>
           </label>
           <div id="suggestions"></div>
+          <div id="quick-answer" hidden></div>
           <div class="actions">
             <button type="button" id="cancel" data-copy="cancel"></button>
             <button

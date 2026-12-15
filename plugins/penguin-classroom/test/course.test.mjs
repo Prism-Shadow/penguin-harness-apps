@@ -231,3 +231,26 @@ it("rejects non-public inputs and offers an upload fallback on blocked arXiv PDF
     "https://arxiv.org/pdf/1706.03762v3",
   );
 });
+
+it("rejects reference-only exercises and keeps decimal results and actual context", async () => {
+  const input = (value) =>
+    createCourse({
+      kind: "file",
+      value: new File([value], "result.txt"),
+      local: true,
+    });
+  await expect(
+    input("Copyright 2026. DOI: 10.2201/2025. [1] Smith et al."),
+  ).rejects.toThrow(/suitable sentences/);
+  const fact = "The average height increased by 1.25 metres.";
+  const context = fact + " The growth was seasonal. " + fact;
+  const course = await input(context);
+  expect(course.lessons.filter((l) => l.explanation === fact)).toHaveLength(1);
+  const cited = course.lessons.find((l) => l.explanation === fact);
+  expect(cited.excerpt).toEqual({
+    text: context,
+    label: "Passage 1",
+    quote: fact,
+    choices: [],
+  });
+});

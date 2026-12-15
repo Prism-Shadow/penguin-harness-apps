@@ -24,5 +24,5 @@ export function desk(approvalMode = "deny-all") {
   const { api } = plugin.modules.Workbench.create({ use: { host } });
   const handle = (path = "/tickets", body) =>
     api.main.handle({ method: body ? "POST" : "GET", path, body });
-  return { handle, turns, sessions };
+  return { handle, turns, sessions, host };
 }

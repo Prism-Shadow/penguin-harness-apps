@@ -16,6 +16,8 @@ For an AI course, select **Create course** with local reading off. The browser e
 
 ## Take a class
 
+In document lessons, **Find the evidence** asks you to identify the sentence quoted in class. A missed choice reveals a clue. Find the sentence to see the quotation highlighted in context. A missed quiz question also opens the source. Revisit any of these lessons from the evidence list on the completion screen. Evidence progress is saved separately from XP. One-sentence passages and ambiguous quotations skip the game.
+
 Expand the example, check the source or ask the tutor about the lesson. A question sends this lesson's title, explanation, example and evidence with your question to the model. It excludes your scores, quizzes and previous questions. Stopping the wait leaves the question editable. A request already sent to the model may keep running in the Agent's session.
 
 Choose an option and check your answer. On a keyboard, press a number key to select and Enter to check. Correct answers earn 10 XP. Missed questions return after the last lesson and earn 5 XP once corrected. Revisit an earlier explanation from the learning path and return to the question where you left off.

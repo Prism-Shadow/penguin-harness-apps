@@ -19,113 +19,163 @@ type Ticket = {
 };
 type State = { tickets: Ticket[] };
 
-// Local extracts from PenguinHarness docs, adapted for a talk-only Session.
-// Use the versioned links so every quoted step can be checked even after an update.
+// The same versioned explanation powers the manual and the talk-only Session.
+// Entries are deliberately short enough to check without waiting for a reply.
 const revision = "78311ef72db2a5905256e9fa4c97485bcae50faf";
-const topics: [RegExp, string, number, string][] = [
-  [
-    /模型|model/i,
+type Article = {
+  page: string;
+  terms: string[];
+  zh: { title: string; steps: string[]; url: string };
+  en: { title: string; steps: string[]; url: string };
+};
+function topic(
+  page: string,
+  line: number,
+  aliases: string,
+  zh: string,
+  en: string,
+  zhLine = line,
+): Article {
+  const base = `https://github.com/Prism-Shadow/penguin-harness/blob/${revision}/packages/docs/content/${page}`;
+  function section(value: string, url: string) {
+    const [title, ...steps] = value.split("|");
+    return { title, steps, url };
+  }
+  return {
+    page,
+    terms: aliases.split(" "),
+    zh: section(zh, base + ".zh.md#L" + zhLine),
+    en: section(en, base + ".en.md#L" + line),
+  };
+}
+const articles = [
+  topic(
     "models",
     300,
-    "The project owns the default chat model, not the Agent. In Models, open Default model settings and choose the default chat model. Choices save immediately. New conversations use it unless another model is selected.",
-  ],
-  [
-    /切换模型|switch.*model|change.*model/i,
-    "chat",
-    171,
-    "Use the model selector in the conversation to change the model used in this chat.",
-  ],
-  [
-    /供应商|添加模型|provider|add.*model/i,
-    "models",
-    102,
-    "Use Models to add the model under its provider group. Use the model ID supplied by the provider.",
-  ],
-  [
-    /密钥|api.?key|token/i,
-    "models",
-    218,
-    "Set the provider credential in Models. Never paste an API key into a question.",
-  ],
-  [
-    /测试|连通|连接|connect/i,
-    "models",
-    321,
-    "Test a connection on the Models page. Check the model group, credentials and endpoint when a connection fails.",
-  ],
-  [
-    /工作台|插件|workbench|plugin|install.*app/i,
+    "默认模型 默认对话 新对话 default model",
+    "如何设置默认对话模型？|从侧边栏打开「模型库」，点击页头的「默认模型设置」。|选择默认对话模型。选好后会自动保存，并用于这个项目的新对话。智能体本身不绑定模型。",
+    "How do I set a default chat model?|Open Models and choose Default model settings in the page header.|Select the default chat model. The choice saves immediately and applies to new conversations in this project. The default belongs to the project.",
+    299,
+  ),
+  topic(
     "skills",
     46,
-    "In Plugins, choose Install on the plugin card. If it is not installed on the server, an administrator installs it there first. Next choose the target under Install on Agents. The whole plugin is installed.",
-  ],
-  [
-    /导入|导出|import|export|tgz/i,
-    "skills",
-    187,
-    "Use the plugin import and export controls for plugin packages. A plugin archive and a single skill file have different scopes.",
-  ],
-  [
-    /更新插件|update.*plugin/i,
-    "skills",
-    70,
-    "Use the installed plugin's update flow and check the version and target Agents before updating.",
-  ],
-  [
-    /新建智能体|创建智能体|create.*agent|new agent/i,
-    "agents",
-    60,
-    "Open Agents and choose manual creation to configure the Agent. The Agent and a conversation with it are separate.",
-  ],
-  [
-    /记忆|memor(y|ies)/i,
-    "agents",
-    328,
-    "Inspect the Memory tab in the Agent settings to review stored memories.",
-  ],
-  [
-    /历史|继续|归档|上次|会话|previous|resume|archive|conversation/i,
+    "安装 工作台 插件 扩展 install workbench plugin app",
+    "在哪里安装工作台？|在「插件市场」打开插件卡片，选择「安装」。如果服务端尚未安装，需要管理员先安装到服务端。|在「安装到 Agent」选中要使用的智能体。安装会包含这个插件提供的工作台和其他组件。",
+    "Where can I install a workbench?|Select Install on its card in Plugins. An administrator first installs it on the server if required.|Choose the target under Install on Agents. The package includes the workbench and any other components in that plugin.",
+  ),
+  topic(
     "chat",
     350,
-    "Active conversations are listed in the project sidebar. The list options group them by workspace, Agent or time. Look for archived chats under Settings.",
-  ],
-  [
-    /定时|计划任务|schedule/i,
+    "继续 历史 对话列表 归档 上次 会话 resume previous archived conversation history",
+    "怎么接着上次的会话继续聊？|打开原来的项目，在侧边栏找到该对话。可以按工作区、智能体或时间分组。|对话已归档时，在「设置」里打开已归档的对话列表。",
+    "How do I resume a previous conversation?|Open the original project. Look for the conversation in the sidebar and group the list by workspace, Agent or time.|For archived conversations, open Archived chats in Settings.",
+  ),
+  topic(
+    "chat",
+    171,
+    "换模型 切换模型 更换模型 switch change",
+    "怎么切换当前对话的模型？|等正在运行的任务和上下文压缩结束。点击输入框工具栏上的模型名称，选择新模型。|确认「压缩并切换」。当前模型先压缩上下文，然后在同一对话中继续。",
+    "How do I switch models in this conversation?|Wait until the task and any context compaction finish. Select the model name on the composer toolbar and choose another model.|Confirm the switch. The current model compacts the conversation before the new model takes over.",
+  ),
+  topic(
+    "models",
+    102,
+    "添加模型 供应商 模型库 provider add endpoint",
+    "怎么添加模型？|在模型库里找到对应供应商的分组。若没有分组，先创建一个。|在分组内添加模型，核对供应商提供的模型 ID 和端点。",
+    "How do I add a model?|Find the provider group in Models. If it is missing, create the group first.|Add the model in that group. Check the model ID and endpoint against the provider's details.",
+  ),
+  topic(
+    "models",
+    218,
+    "密钥 凭据 api key token",
+    "在哪里设置 API key？|分组共用的密钥填在分组标题栏齿轮里的「分组设置」。|单独配置时，打开「模型配置」填写 API key。模型自己的密钥优先于分组密钥。请勿把密钥发到问答里。",
+    "Where do I set an API key?|Open the gear on a model group to set a shared key in Group settings.|To override it for one model, enter its API key in Model settings. Keep keys out of the question text.",
+  ),
+  topic(
+    "models",
+    321,
+    "连接 连通 测试 失败 connect test connection",
+    "怎样测试模型能否连接？|项目所有者可以打开「模型配置」，点击「测试连通性」。|测试使用弹窗内当前的密钥、地址和协议。可以先检查结果，再决定是否保存。",
+    "How do I test a model connection?|As the project owner, open Model settings and test the connection.|The test uses the current key, endpoint and protocol in the dialog, so you can check the result before saving.",
+    320,
+  ),
+  topic(
+    "skills",
+    187,
+    "导入 导出 tgz zip export import",
+    "如何导入或导出插件包？|管理员可在「插件市场」选择「导入插件」，确认目标机器，再通过「文件」选择插件的 .tgz 或已构建的 .zip。|需要导出时，打开插件详情，点击「导出」下载可再次导入的 ZIP 文件。",
+    "How do I import or export a plugin package?|As an administrator, open Import plugin in Plugins. Confirm the machine and choose a .tgz or built .zip package in the file tab.|Use Export on a plugin's details page to download its reusable ZIP archive.",
+  ),
+  topic(
+    "skills",
+    70,
+    "升级 更新插件 版本 update upgrade",
+    "怎样更新已安装的插件？|在插件市场找到已安装的插件，打开可用的更新。|确认目标版本及要更新的智能体，完成后再检查安装状态。",
+    "How do I update a plugin?|Find the installed plugin and open the available update in Plugins.|Check the target version and affected Agents before updating. Confirm the installation status afterwards.",
+  ),
+  topic(
+    "agents",
+    60,
+    "新建智能体 创建智能体 创建agent 新建agent create agent",
+    "怎么手动创建智能体？|打开「智能体」页面，点击「手动创建」。如果连接了多台机器，先选创建位置。|填写名称，按需选择提供给这个智能体的插件，再确认创建。",
+    "How do I create an Agent manually?|Open Agents and choose manual creation. Select a machine first if you have several connected.|Give the Agent a name, choose its plugins and confirm creation.",
+  ),
+  topic(
+    "agents",
+    328,
+    "记忆 记住 memory memories",
+    "如何查看智能体的记忆？|进入相应智能体的设置，打开「记忆」标签页。|用户记忆跨该智能体的会话生效。工作区记忆会按工作区分别保留。",
+    "Where can I inspect an Agent’s memory?|Open the Memory tab in the Agent’s settings.|User memories apply across its sessions. Workspace memories are kept separately for each workspace.",
+  ),
+  topic(
     "schedules",
     50,
-    "The Scheduled tasks panel supports manual task creation. Choose the schedule and the Agent responsible for the task.",
-  ],
-  [
-    /上传|upload/i,
+    "定时 计划任务 周期 schedule recurring",
+    "怎么设置定时任务？|项目所有者可以在定时任务面板中选择「手动创建」。|选择执行任务的智能体，填写任务内容与执行时间，确认后检查任务是否启用。",
+    "How do I schedule a task?|As project owner, open Scheduled tasks and choose manual creation.|Choose an Agent, enter the task and schedule, then confirm it is enabled.",
+  ),
+  topic(
     "files",
     151,
-    "Use the upload action in the Files panel for the destination workspace.",
-  ],
-  [
-    /下载|download/i,
+    "上传 upload",
+    "怎么上传文件到工作区？|在「文件」面板的目录树里打开目标文件夹，点击目录树上方的「上传」。|选择文件。遇到同名文件时，先核对覆盖提示中的文件列表。",
+    "How do I upload workspace files?|Open the destination folder in the Files panel and choose Upload above the file tree.|Select your files. Check the list of files before confirming any overwrite.",
+  ),
+  topic(
     "files",
     172,
-    "Open the Files panel of the workspace to download a file.",
-  ],
+    "下载 download",
+    "怎么下载工作区文件？|在「文件」面板的目录树中选中要保存的文件。|打开文件预览，在预览顶部选择「下载」。",
+    "How do I download a workspace file?|Select the file in the Files panel.|Choose Download from the toolbar at the top of the file preview.",
+  ),
 ];
 function questionPrompt(ticket: Ticket, text: string) {
-  const query = [
-    text,
-    ...ticket.messages
-      .filter((m) => m.role === "user")
-      .slice(-2)
-      .map((m) => m.text),
-  ].join("\n");
-  const documents = topics
-    .filter(([matches]) => matches.test(query))
+  const current = text.toLowerCase();
+  const context = ticket.messages
+    .filter((m) => m.role === "user")
+    .slice(-3, -1)
+    .map((m) => m.text)
+    .join("\n")
+    .toLowerCase();
+  const lang = /[\u3400-\u9fff]/.test(text) ? "zh" : "en";
+  const documents = articles
+    .map((article) => {
+      const rank = (s: string) =>
+        article.terms.reduce(
+          (n, term) => n + (s.includes(term) ? term.length : 0),
+          0,
+        );
+      const score = rank(current) * 10 + rank(context);
+      return { note: article[lang], score };
+    })
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score)
     .slice(0, 4)
-    .map(
-      ([, page, line, summary], i) =>
-        `[${i + 1}](https://github.com/Prism-Shadow/penguin-harness/blob/${revision}/packages/docs/content/${page}.en.md#L${line}) ${summary}`,
-    );
+    .map(({ note }, i) => `[${i + 1}](${note.url}) ${note.steps.join(" ")}`);
   return [
-    "Answer this PenguinHarness product question in the user's language. Give concrete steps.",
-    "This is a talk-only session. Use the reference notes below only if relevant. Include their numbered Markdown links for claims they support. Do not invent sources. If the answer is not documented here, say what you cannot verify.",
+    "Answer the PenguinHarness question in the user's language. Give concrete steps.",
+    "This is a talk-only session. Cite the relevant notes using their numbered Markdown links. Do not invent sources. Mention what cannot be checked against these notes.",
     ...documents,
     "Question",
     text,
@@ -294,6 +344,8 @@ export default {
           api: {
             main: {
               async handle(req): Promise<WorkbenchResponse> {
+                if (req.method === "GET" && req.path === "/handbook")
+                  return { body: { articles } };
                 return locked(async () => {
                   const state = read();
                   if (req.method === "GET" && req.path === "/tickets") {

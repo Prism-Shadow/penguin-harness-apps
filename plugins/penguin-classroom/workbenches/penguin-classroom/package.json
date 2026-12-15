@@ -1,9 +1,9 @@
 {
   "name": "penguin-classroom-workbench",
-  "version": "0.1.0-rc.2",
+  "version": "0.1.0-rc.3",
   "type": "module",
   "penguin": {
-    "version": "2026.12.15.2",
+    "version": "2026.12.15.3",
     "appCenter": {
       "show": true,
       "title": "Penguin Classroom",

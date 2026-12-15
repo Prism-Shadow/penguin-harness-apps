@@ -1,3 +1,4 @@
+import { createHandbook } from "./handbook.js";
 import dictionaries from "./strings.js";
 import { draftOf, emptyLive, foldLive } from "./live.js";
 
@@ -85,6 +86,17 @@ function badge(element, status) {
   element.dataset.tone = TONES[status] || "neutral";
 }
 
+const handbook = createHandbook({
+  api,
+  language: () => language,
+  text: () => copy,
+  newQuestion(question) {
+    const input = $("create").elements.text;
+    if (!input.value.trim()) input.value = question;
+    $("new").click();
+    syncDraft();
+  },
+});
 function translate() {
   copy = dictionaries[language];
   document.documentElement.lang = language;
@@ -106,11 +118,12 @@ function translate() {
   field.placeholder = copy.placeholder;
   for (const host of [$("examples"), $("suggestions")]) {
     host.replaceChildren(
-      ...copy.prompts.map((question) => {
+      ...copy.prompts.map((question, i) => {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = question;
         button.onclick = () => {
+          if (!dialog.open && handbook.showQuestion(i)) return;
           if (!dialog.open) $("new").click();
           if (!field.value.trim()) field.value = question;
           field.focus();
@@ -121,6 +134,7 @@ function translate() {
       }),
     );
   }
+  handbook.translate();
   $("locale").value = language;
   if (selected === null) $("dialog-title").textContent = copy.newTicket;
   render();
@@ -622,6 +636,7 @@ $("new").onclick = () => {
 };
 function syncDraft() {
   const draft = $("create").elements.text.value.trim();
+  handbook.suggest(draft);
   $("suggestions").hidden = $("examples").hidden = !!draft;
   $("quick").hidden = !!draft;
   $("resume").hidden = !draft;
@@ -675,6 +690,7 @@ dialog.addEventListener("keydown", (event) => {
   dialog.close();
 });
 dialog.addEventListener("close", () => {
+  handbook.syncButtons();
   syncLive();
   const row = [...$("list").querySelectorAll("button")].find(
     (button) => button.dataset.ticket === selected,
@@ -690,6 +706,7 @@ $("create").onsubmit = async (event) => {
   if (!ticket) return;
   form.reset();
   syncDraft();
+  handbook.history();
   if (dialog.open) showTicket(ticket.id);
 };
 $("followup").oninput = (event) =>
@@ -781,6 +798,7 @@ $("locale").onchange = () => {
   translate();
 };
 translate();
+handbook.load();
 refresh();
 schedulePoll();
 setInterval(() => {

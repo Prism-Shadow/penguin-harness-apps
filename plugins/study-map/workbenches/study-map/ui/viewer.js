@@ -324,6 +324,34 @@ function installSplitters(
   };
 }
 
+// Search the source files, independently of the excerpt budget and the
+// 153-line display window. A literal matcher preserves Unicode offsets.
+export function findLines(files, query) {
+  const text = query.trim();
+  const hits = [];
+  if (!text) return { hits, truncated: false };
+  const escaped = Array.from(text, (c) =>
+    "^$.*+?()[]{}|\\".includes(c) ? "\\" + c : c,
+  ).join("");
+  const match = new RegExp(escaped, "iu");
+  for (const file of files) {
+    const lines = file.text.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const found = match.exec(lines[i]);
+      if (!found) continue;
+      if (hits.length === 500) return { hits, truncated: true };
+      hits.push({
+        path: file.path,
+        line: i + 1,
+        offset: found.index,
+        term: found[0],
+        text: lines[i],
+      });
+    }
+  }
+  return { hits, truncated: false };
+}
+
 export function mountReader(
   root,
   {
@@ -496,7 +524,172 @@ export function mountReader(
     el("strong", "", zh ? "文件与章节" : "Files and sections"),
     close,
   );
-  outline.append(title, search, showMarked, tree, empty);
+  const modes = el("div", "find-modes");
+  const sections = btn(zh ? "章节" : "Sections", () => changeMode(false));
+  const contents = btn(zh ? "全文" : "Full text", () => changeMode(true));
+  modes.append(sections, contents);
+  const field = el("input", "find-text");
+  field.type = "search";
+  field.maxLength = 200;
+  field.placeholder = zh ? "搜索所有原文" : "Search all files";
+  field.setAttribute("aria-label", field.placeholder);
+  const results = el("div", "find-results");
+  const controls = el("div", "find-tools");
+  const status = el("output");
+  status.setAttribute("aria-live", "polite");
+  const prevHit = btn("↑", () => stepHit(-1)),
+    nextHit = btn("↓", () => stepHit(1));
+  prevHit.setAttribute("aria-label", zh ? "上一处" : "Previous match");
+  nextHit.setAttribute("aria-label", zh ? "下一处" : "Next match");
+  controls.append(status, prevHit, nextHit);
+  const hint = el("p", "find-hint");
+  const matches = el("div", "find-list");
+  results.append(controls, hint, matches);
+  outline.append(title, modes, search, field, showMarked, tree, empty, results);
+  let fullText = false,
+    activeHit = null,
+    hits = [],
+    cursor = -1,
+    truncated = false;
+  function changeMode(full, focus = true) {
+    fullText = full;
+    sections.setAttribute("aria-pressed", String(!full));
+    contents.setAttribute("aria-pressed", String(full));
+    search.hidden = showMarked.hidden = tree.hidden = full;
+    results.hidden = field.hidden = !full;
+    if (full) empty.hidden = true;
+    else search.oninput();
+    if (focus) (full ? field : search).focus();
+  }
+  function showHits() {
+    controls.hidden = !hits.length;
+    hint.hidden = !!hits.length;
+    hint.textContent = field.value.trim()
+      ? zh
+        ? "没有匹配的原文。"
+        : "No matching lines."
+      : zh
+        ? "输入词语即可搜索全部文件。回车跳到下一处，Shift + 回车返回上一处。"
+        : "Search the text of every file. Enter jumps to the next match, Shift + Enter to the previous one.";
+    status.textContent =
+      (cursor < 0 ? "" : cursor + 1 + " / ") +
+      hits.length +
+      (truncated ? "+" : "") +
+      (zh ? " 行" : " lines");
+    matches.replaceChildren();
+    const addPage = (start) => {
+      for (const [i, hit] of hits.entries()) {
+        if (i < start || i >= start + 30) continue;
+        const row = btn("", () => jumpTo(i));
+        row.className = "find-hit";
+        row.dataset.index = i;
+        row.title = hit.path + " · L" + hit.line;
+        const label = el("span", "find-location");
+        label.append(el("span", "", hit.path), el("b", "", "L" + hit.line));
+        const preview = el("span", "find-preview");
+        const end = hit.offset + hit.term.length;
+        preview.append(
+          (hit.offset > 28 ? "…" : "") +
+            hit.text.slice(Math.max(0, hit.offset - 28), hit.offset),
+          el("mark", "", hit.term),
+          hit.text.slice(end, end + 48) +
+            (hit.text.length > end + 48 ? "…" : ""),
+        );
+        row.append(label, preview);
+        matches.append(row);
+      }
+      if (hits.length > start + 30) {
+        const more = btn(zh ? "更多结果" : "More results", () => {
+          more.remove();
+          addPage(start + 30);
+        });
+        more.className = "find-more";
+        matches.append(more);
+      }
+    };
+    addPage(0);
+  }
+  function stepHit(delta) {
+    if (!hits.length) return;
+    jumpTo(
+      (cursor < 0
+        ? delta > 0
+          ? 0
+          : hits.length - 1
+        : cursor + delta + hits.length) % hits.length,
+    );
+  }
+  function jumpTo(index) {
+    cursor = index;
+    const hit = hits[index];
+    if (!hit) return;
+    status.textContent =
+      index +
+      1 +
+      " / " +
+      hits.length +
+      (truncated ? "+" : "") +
+      (zh ? " 行" : " lines");
+    while (matches.querySelectorAll(".find-hit").length <= index) {
+      const more = matches.querySelector(".find-more");
+      if (!more) break;
+      more.click();
+    }
+    matches.querySelector("[aria-current]")?.removeAttribute("aria-current");
+    const target = matches.children[index];
+    target.setAttribute("aria-current", "location");
+    target.scrollIntoView({ block: "nearest" });
+    if (compact.matches) setOutline(false);
+    mobile("source");
+    root.classList.remove("diagram-wide");
+    expand.textContent = zh ? "专注看图" : "Expand diagram";
+    panes.apply();
+    const node = nodeAt(hit.path, hit.line);
+    if (node) select(node, true);
+    activeHit = hit;
+    fileView(hit.path, hit.line);
+    range.textContent = "L" + hit.line;
+  }
+  field.oninput = () => {
+    cursor = -1;
+    if (activeHit) {
+      activeHit = null;
+      code.querySelector(".find-line")?.classList.remove("find-line");
+      const mark = code.querySelector("mark");
+      if (mark) mark.replaceWith(mark.textContent);
+    }
+    ({ hits, truncated } = findLines(study.files, field.value));
+    showHits();
+  };
+  field.onkeydown = (e) => {
+    if (e.isComposing) return;
+    if (["Enter", "ArrowUp", "ArrowDown"].includes(e.key)) {
+      e.preventDefault();
+      stepHit(e.shiftKey || e.key === "ArrowUp" ? -1 : 1);
+    }
+  };
+  const findShortcut = (e) => {
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      e.shiftKey &&
+      e.key.toLowerCase() === "f" &&
+      !e.altKey &&
+      !e.isComposing
+    ) {
+      if (
+        !root.isConnected ||
+        root.closest("[hidden]") ||
+        d.querySelector("dialog[open]:not(.outline-drawer)")
+      )
+        return;
+      e.preventDefault();
+      setOutline(true);
+      changeMode(true);
+      field.select();
+    }
+  };
+  win.addEventListener("keydown", findShortcut);
+  showHits();
   const compact = win.matchMedia("(max-width:959px)");
   const panes = installSplitters(
     root,
@@ -643,13 +836,14 @@ export function mountReader(
       highlight(current);
     }
   };
+  changeMode(false, false);
   function setOutline(open) {
     outline.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
     region.classList.toggle("with-outline", open && !compact.matches);
     if (compact.matches && open) {
       drawer.showModal();
-      search.focus();
+      (fullText ? field : search).focus();
     } else if (drawer.open) drawer.close();
     panes.apply();
     if (open) highlight(current);
@@ -712,6 +906,15 @@ export function mountReader(
       number.tabIndex = i === focusLine ? 0 : -1;
       number.setAttribute("aria-label", w.line + " " + i);
       const content = el("code", "", lines[i - 1] || " ");
+      if (activeHit?.path === path && activeHit.line === i) {
+        const { offset, term, text } = activeHit;
+        row.classList.add("find-line");
+        content.replaceChildren(
+          text.slice(0, offset),
+          el("mark", "", term),
+          text.slice(offset + term.length),
+        );
+      }
       row.append(number, content);
       row.onclick = (e) => {
         if (e.target !== number) fromLine(i);
@@ -734,8 +937,16 @@ export function mountReader(
       fragment.append(btn(w.later, () => move(last + 1)));
     code.replaceChildren(fragment);
     const row = lineList.find((r) => +r.dataset.line === focusLine);
-    if (row)
-      code.scrollTop = Math.max(0, row.offsetTop - code.clientHeight * 0.33);
+    if (row) {
+      const mark = row.querySelector("mark");
+      code.scrollTop = Math.max(
+        0,
+        (mark || row).offsetTop - code.clientHeight * 0.33,
+      );
+      code.scrollLeft = mark
+        ? Math.max(0, mark.offsetLeft - code.clientWidth * 0.25)
+        : 0;
+    }
   }
   function showSource(n, persist = true) {
     if (!n) return;
@@ -748,7 +959,10 @@ export function mountReader(
     next.disabled = index === graph.nodes.length - 1;
     steps.hidden = graph.nodes.length <= 1;
     range.textContent = "L" + n.start + (n.end > n.start ? "–" + n.end : "");
-    fileView(n.path, n.start);
+    if (activeHit && nodeAt(activeHit.path, activeHit.line)?.id !== n.id)
+      activeHit = null;
+    fileView(n.path, activeHit?.line ?? n.start);
+    if (activeHit) range.textContent = "L" + activeHit.line;
     const about =
       n.explanation ??
       w.describe(
@@ -821,14 +1035,17 @@ export function mountReader(
     }
     if (persist) remember?.(n.id);
   }
-  function fromLine(line) {
-    const n = graph.nodes
-      .filter((n) => n.path === lastFile && n.start <= line && n.end >= line)
+  function nodeAt(path, line) {
+    return graph.nodes
+      .filter((n) => n.path === path && n.start <= line && n.end >= line)
       .sort(
         (a, b) =>
           Number(a.kind === "file") - Number(b.kind === "file") ||
           a.end - a.start - (b.end - b.start),
       )[0];
+  }
+  function fromLine(line) {
+    const n = nodeAt(lastFile, line);
     if (n) select(n, true);
     else {
       range.textContent = w.noNode;
@@ -860,6 +1077,7 @@ export function mountReader(
   }
   function select(n, focus) {
     if (!n) return;
+    activeHit = null;
     if (![...binding.values()].includes(n.id)) {
       scope = scopeFor(n);
       current = n;
@@ -971,7 +1189,7 @@ export function mountReader(
       panes.apply();
       expand.textContent = zh ? "专注看图" : "Expand diagram";
       code.focus({ preventScroll: true });
-      fileView(current.path, current.start);
+      fileView(current.path, activeHit?.line ?? current.start);
     }
   };
   win.addEventListener("message", onMessage);
@@ -995,6 +1213,7 @@ export function mountReader(
     attributeFilter: ["class"],
   });
   root.disposeReader = () => {
+    win.removeEventListener("keydown", findShortcut);
     panes.dispose();
     toolbar.remove();
     win.removeEventListener("message", onMessage);

@@ -1,9 +1,9 @@
 {
   "name": "question-desk-workbench",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "type": "module",
   "penguin": {
-    "version": "2026.12.15.2",
+    "version": "2026.12.15.3",
     "appCenter": {
       "show": true,
       "icon": "ui/icon.svg",

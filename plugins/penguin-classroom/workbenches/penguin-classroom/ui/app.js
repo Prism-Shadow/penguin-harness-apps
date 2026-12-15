@@ -399,12 +399,91 @@ function renderPath() {
     }),
   );
 }
+function highlighted(excerpt) {
+  const { text, quote } = excerpt;
+  const start = text.indexOf(quote);
+  const block = el("blockquote", "context");
+  if (start < 0) block.textContent = text;
+  else
+    block.append(
+      text.slice(0, start),
+      el("mark", "", quote),
+      text.slice(start + quote.length),
+    );
+  // Keep the cited sentence in view even at the end of a long excerpt.
+  const center = () => {
+    const mark = block.querySelector("mark");
+    if (mark)
+      block.scrollTop =
+        mark.offsetTop - (block.clientHeight - mark.offsetHeight) / 2;
+  };
+  requestAnimationFrame(() => {
+    center();
+    block.closest("details")?.addEventListener("toggle", center);
+  });
+  return block;
+}
+
+function sourceHunt(unit, index, explanation) {
+  const { label, choices, quote } = unit.excerpt;
+  if (current.course.mode === "reading") explanation.textContent = unit.example;
+  const host = el("section", "hunt");
+  const title = el("h2", "", say("找出原文依据", "Find the evidence"));
+  const line = el("div", "hunt-heading");
+  line.append(title, el("span", "", label));
+  const status = el(
+    "div",
+    "hunt-note",
+    say("点选本课引用的那一句。", "Tap the sentence this lesson quotes."),
+  );
+  status.setAttribute("role", "status");
+  const tray = el("div", "source-lines");
+  function found() {
+    explanation.textContent = unit.explanation;
+    host.classList.add("found");
+    title.textContent = say("✓ 已核对原文", "✓ Evidence found");
+    status.textContent = say(
+      "对照前后文，想一想作者为什么这样说。",
+      "Read the surrounding text. How does it support the claim?",
+    );
+    tray.replaceChildren(highlighted(unit.excerpt));
+  }
+  for (const [i, sentence] of choices.entries()) {
+    const option = button("", () => {
+      if (sentence.includes(quote)) {
+        current.traced ??= {};
+        current.traced[index] = true;
+        save();
+        found();
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+        celebrate(host);
+      } else {
+        option.disabled = true;
+        const clue = Array.from(quote)
+          .slice(0, lang === "zh" ? 6 : 18)
+          .join("");
+        status.textContent = say(
+          "再找找，注意“" + clue + "…”",
+          "Try again. Look for “" + clue + "…”",
+        );
+      }
+    });
+    option.append(el("b", "", String(i + 1)), el("span", "", sentence));
+    tray.append(option);
+  }
+  host.append(line, status, tray);
+  if (current.traced?.[index]) found();
+  return host;
+}
 function evidence(lesson) {
   const details = el("details", "evidence");
   details.append(
     el("summary", "", say("核对原文", "Check the source")),
     el("p", "", lesson.evidence),
   );
+  if (lesson.excerpt && lesson.excerpt.text !== lesson.excerpt.quote)
+    details.append(highlighted(lesson.excerpt));
   const address = lesson.sourceUrl || current.course.sourceUrl;
   if (address?.startsWith("https://")) {
     const link = el("a", "", say("打开来源 ↗", "Open source ↗"));
@@ -604,11 +683,16 @@ function talk(stage) {
     ),
     el("p", "", unit.example),
   );
-  example.hidden = !unit.example;
+  example.hidden =
+    !unit.example ||
+    (course.mode === "reading" && Boolean(unit.excerpt?.choices?.length));
   stage.append(board);
   if (course.notice && index === 0)
     stage.append(el("p", "notice", course.notice));
-  stage.append(explanation, example);
+  stage.append(explanation);
+  if (unit.excerpt?.choices?.length)
+    stage.append(sourceHunt(unit, index, explanation.querySelector("p")));
+  stage.append(example);
   if (course.mode === "sample" && index === 1) stage.append(tideGauge());
   if (!course.local) stage.append(questions(unit, index));
   stage.append(evidence(unit));
@@ -732,7 +816,9 @@ function quiz(stage, feedback) {
               ),
         ),
       );
-    stage.append(response, evidence(unit));
+    const source = evidence(unit);
+    if (!right && unit.excerpt) source.open = true;
+    stage.append(response, source);
     if (feedback && right) celebrate(response);
   }
   stage.append(primary);
@@ -789,6 +875,34 @@ function summary(stage) {
   }
   stage.append(board, stats);
   stage.append(practicePanel());
+  const visited = course.lessons.flatMap((unit, index) =>
+    unit.excerpt?.choices?.length ? [index] : [],
+  );
+  if (visited.length) {
+    const n = visited.filter((i) => current.traced?.[i]).length;
+    const journal = el("section", "hunt");
+    journal.append(
+      el(
+        "h2",
+        "",
+        say("原文核对", "Evidence found") + " · " + n + " / " + visited.length,
+      ),
+    );
+    for (const i of visited) {
+      const unit = course.lessons[i];
+      journal.append(
+        button(
+          (current.traced?.[i] ? "✓ " : "○ ") + unit.title,
+          () => {
+            peek = i;
+            render();
+          },
+          "jump-source",
+        ),
+      );
+    }
+    stage.append(journal);
+  }
   if (misses.length) {
     stage.append(el("h2", "", say("已订正的题目", "Questions you corrected")));
     for (const [l, q] of misses) {
