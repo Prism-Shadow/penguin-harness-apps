@@ -1,0 +1,37 @@
+{
+  "name": "bazhu-petal-tide-workbench",
+  "version": "0.1.0-rc.2",
+  "type": "module",
+  "penguin": {
+    "version": "2026.12.15.1",
+    "appCenter": {
+      "show": true,
+      "title": "Petal Tide · Voxel Sakura",
+      "titleZh": "Petal Tide · 体素樱花园",
+      "icon": "ui/mark.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "bazhu-petal-tide.animation",
+              "key": "animation",
+              "title": "Petal Tide · Voxel Sakura",
+              "titleZh": "Petal Tide · 体素樱花园",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

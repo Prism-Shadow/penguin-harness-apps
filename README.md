@@ -8,12 +8,14 @@ These optional apps appear in the PenguinHarness App Center after installation. 
 | --- | --- | --- |
 | [Kaoyan Flashcards](plugins/kaoyan-flashcards) | Question banks, spaced review and recitation notes for the postgraduate entrance exam | [PenguinHarness #1586](https://github.com/Prism-Shadow/penguin-harness/tree/34b5620de564b09eb8192de9fd3383499109037e/plugins/kaoyan-flashcards) |
 | [English Learning Workbench](plugins/english-workbench) | Annotated reading, vocabulary review and speaking practice | [PenguinHarness #1587](https://github.com/Prism-Shadow/penguin-harness/tree/f28cea044d819dfac1041958f4b64581e4547635/plugins/english-workbench) |
-| [AI Character Chat](plugins/character-chat) | Four illustrated original characters, character cards and individual memory books | [PenguinHarness #1590](https://github.com/Prism-Shadow/penguin-harness/tree/5aa4789c7f8992bb11ba0be1d4f0e8de1d2d3364/plugins/character-chat) |
+| [AI Character Chat](plugins/character-chat) | Four branching prologues, a visual novel stage and editable character cards and memories | [PenguinHarness #1590](https://github.com/Prism-Shadow/penguin-harness/tree/5aa4789c7f8992bb11ba0be1d4f0e8de1d2d3364/plugins/character-chat) |
 | [Perler Studio](plugins/perler-studio) | Image-to-bead charts, palettes and printable patterns | [PenguinHarness #1586](https://github.com/Prism-Shadow/penguin-harness/tree/34b5620de564b09eb8192de9fd3383499109037e/plugins/perler-studio) |
 | [Piggy Sticker World](plugins/piglet-stickers) | Sticker scenes, themed challenges and saved compositions | [PenguinHarness #1587](https://github.com/Prism-Shadow/penguin-harness/tree/f28cea044d819dfac1041958f4b64581e4547635/plugins/piglet-stickers) |
-| [Frostline](plugins/penguin-snowboard) | A penguin snowboard game with scored aerial tricks | Original workbench |
-| [Study Map](plugins/study-map) | Explore a repository or reading as a diagram with clickable source citations | [Archify](https://github.com/tt-a1i/archify) |
-| [Worlds Anthems](plugins/worlds-anthems) | Play eight Worlds songs and official arrangements through SoundCloud | PenguinHarness example task |
+| [Frostline](plugins/penguin-snowboard) | An endless snowboard descent and a gate course with aerial tricks | Original workbench |
+| [Q&A Desk](plugins/question-desk) | Ask follow-ups, check documentation references, pin and export answers | [PenguinHarness Support](https://github.com/Prism-Shadow/penguin-harness/tree/78311ef72db2a5905256e9fa4c97485bcae50faf/plugins/penguin-support) |
+| [Study Map](plugins/study-map) | Navigate a repository or reading with a searchable outline, source view and Archify diagram | [Archify](https://github.com/tt-a1i/archify) |
+| [Penguin Classroom](plugins/penguin-classroom) | Turn a paper, public link or topic into lessons, ask questions and retry missed exercises | Original workbench |
+| [Worlds Anthems](plugins/worlds-anthems) | Play eight Worlds tracks via SoundCloud or three instrumental tracks offline | PenguinHarness example task |
 | [LaTeX Paper Desk](plugins/latex-desk) | Overleaf-style paper projects with the PDF beside the source, compiler messages at their line, and Agent diffs and review comments | Original workbench |
 | [Screen Studio](plugins/screen-studio) | Screen recording and demo video studio with spring-physics auto-zoom and cursor tracking | Original workbench |
 | [Telemetry Inspector](plugins/privacy-guard) | Inspect macOS applications for telemetry SDKs, session history sync and codebase exfiltration | Original workbench |
@@ -25,7 +27,9 @@ The linked source revisions retain contributor history, including Yaowei Zheng (
 
 [Pocket Arcade](plugins/pocket-arcade) includes ten original keyboard and touch games that also open offline.
 
-[Midnight Rhythm](plugins/midnight-rhythm) is an original two-lane rhythm game with keyboard and touch controls.
+[粑猪游戏厅 · BAZHU ARCADE](bazhu/README.md) packages 13 games and animations by 白龙娘, one plugin each. Each runs its original single-file HTML offline, with the prompt that produced it and its credit. The works are redistributed with credit and are not covered by Apache-2.0.
+
+[Midnight Rhythm](plugins/midnight-rhythm) is an original two-lane rhythm game with keyboard and touch controls. Choose from five bundled recordings, each with three difficulty levels and a chart timed to the music.
 
 [Download the workbench packages from GitHub Releases](https://github.com/Prism-Shadow/penguin-harness-apps/releases).
 
@@ -35,6 +39,7 @@ The [original PenguinHarness sources](https://github.com/Prism-Shadow/penguin-ha
 
 - A2UI and External Plugin Porting supply Skills for the default Agent.
 - Humanizer, Claude Code and Firecrawl supply optional writing, coding and web search Skills. Continual Learning supplies a stop hook.
+- Keenable Search supplies an optional web search Skill and a keyless MCP server. Its source is [PenguinHarness #2139](https://github.com/Prism-Shadow/penguin-harness/tree/fb48aed0194f32a6bbbad8b9a71860d497993622/plugins/use-keenable), contributed by Ilya Bogin.
 - Action Minutes, Daily Draw, Fridge Keeper, Party Charades, Reading Desk, and Tabletop Desk supply optional workbenches. Reading Desk also includes its library Skill.
 
 ## Packaging
