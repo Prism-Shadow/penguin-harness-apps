@@ -7,6 +7,7 @@ arcade/upstream/
 plugins/harbor-pulse/game/
 plugins/study-map/workbenches/study-map/ui/vendor/
 plugins/latex-desk/workbenches/paper/ui/vendor/
+plugins/penguin-classroom/workbenches/penguin-classroom/ui/vendor/
 
 # Written by generators: arcade/build.mjs and the interface table generators
 plugins/*/ifaces.json

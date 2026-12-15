@@ -1,0 +1,43 @@
+{
+  "name": "question-desk-workbench",
+  "version": "0.1.0-rc.1",
+  "type": "module",
+  "penguin": {
+    "version": "2026.12.15.2",
+    "appCenter": {
+      "show": true,
+      "icon": "ui/icon.svg",
+      "title": "Q&A Desk",
+      "titleZh": "问答助手"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "requires": {
+          "host": {
+            "iface": "@prismshadow/penguin-server#WorkbenchHost",
+            "from": "Host"
+          }
+        },
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "question-desk.main",
+              "key": "main",
+              "title": "Q&A Desk",
+              "titleZh": "问答助手",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
