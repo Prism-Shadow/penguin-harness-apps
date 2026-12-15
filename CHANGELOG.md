@@ -2,6 +2,42 @@
 
 Release tags group the plugin versions listed in each section. A GitHub prerelease uses `vYYYY.MM.DD-rc.N`, a stable release `vYYYY.MM.DD`. Both attach the installable tarballs and their SHA-512 catalog.
 
+## [Unreleased]
+
+Every App Center app in this repository shows its own mark on its App Center tile, its sidebar row and its plugin-market card. Until now 23 of the 25 showed the default app icon there, because PenguinHarness draws a plugin's own icon on those tiles only when it is a monochrome SVG, and theirs were in colour. Each mark is drawn from the running app: a game's own character, vehicle or scene (Frostline's penguin on its board, the red kart of Aurora Drift, the piglet of Piggy Sticker World), and for a tool the job it does. The same drawing in colour is each app's icon on its own page.
+
+Fifteen apps take a title that says what they are and fits the App Center tile uncut, in Chinese and in English: the work's name, then what it is, such as 「运输船 · 3D 团队枪战」 and “Transport Ship · 3D Shooter”. The App Center tile, the app's tab and its market card carry it. Titles that already said what the app is keep it. “English Learning Workbench”, which the tile cut short, is now “English Learning”.
+
+`npm test` now checks that every plugin's App Center and market-card icons are monochrome SVGs the host draws.
+
+| Package | Version |
+| --- | --- |
+| `@penguinharness/action-minutes` | 0.2.19-rc.2 |
+| `@penguinharness/agent-teams-board` | 0.2.5 |
+| `@penguinharness/aurora-drift` | 1.1.2 |
+| `@penguinharness/character-chat` | 0.2.22 |
+| `@penguinharness/christmas-tree` | 1.0.1 |
+| `@penguinharness/daily-draw` | 0.2.19-rc.2 |
+| `@penguinharness/english-workbench` | 0.3.1 |
+| `@penguinharness/fridge-keeper` | 0.2.19-rc.2 |
+| `@penguinharness/harbor-pulse` | 1.4.1 |
+| `@penguinharness/kaoyan-flashcards` | 0.2.21 |
+| `@penguinharness/latex-desk` | 0.1.4 |
+| `@penguinharness/midnight-rhythm` | 0.2.0-rc.3 |
+| `@penguinharness/party-charades` | 0.2.19-rc.2 |
+| `@penguinharness/pelican-post` | 1.1.1 |
+| `@penguinharness/penguin-snowboard` | 0.2.0-rc.2 |
+| `@penguinharness/perler-studio` | 0.2.21 |
+| `@penguinharness/piglet-stickers` | 0.2.20 |
+| `@penguinharness/pocket-arcade` | 0.2.0-rc.2 |
+| `@penguinharness/privacy-guard` | 1.0.1 |
+| `@penguinharness/pybot-workbench` | 0.1.1 |
+| `@penguinharness/reading-desk` | 0.2.20-rc.2 |
+| `@penguinharness/screen-studio` | 1.0.1 |
+| `@penguinharness/study-map` | 1.2.1 |
+| `@penguinharness/tabletop-desk` | 0.2.19-rc.2 |
+| `@penguinharness/worlds-anthems` | 0.1.0-rc.3 |
+
 ## [2026.11.28]
 
 ### @penguinharness/use-firecrawl 0.2.20

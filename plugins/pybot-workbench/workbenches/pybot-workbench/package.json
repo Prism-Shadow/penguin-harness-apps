@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "type": "module",
   "penguin": {
-    "version": "2026.12.09.1",
+    "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "PyBot Self-Evolution Workbench",
-      "titleZh": "纯 Python 规则自进化工作台",
-      "icon": "ui/icon.svg"
+      "title": "PyBot · Self-Evolving Bot",
+      "titleZh": "PyBot · 自进化规则机器人",
+      "icon": "ui/mark.svg"
     },
     "modules": [
       {
@@ -27,8 +27,8 @@
             {
               "id": "pybot-workbench.main",
               "key": "main",
-              "title": "PyBot Self-Evolution Workbench",
-              "titleZh": "纯 Python 规则自进化工作台",
+              "title": "PyBot · Self-Evolving Bot",
+              "titleZh": "PyBot · 自进化规则机器人",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html"

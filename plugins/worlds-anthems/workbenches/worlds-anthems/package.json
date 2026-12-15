@@ -3,12 +3,12 @@
   "version": "0.1.0-rc.2",
   "type": "module",
   "penguin": {
-    "version": "2026.11.23.1",
+    "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "Worlds Anthems",
-      "titleZh": "全球总决赛主题曲",
-      "icon": "ui/icon.svg"
+      "title": "LoL Worlds Anthems",
+      "titleZh": "英雄联盟全球总决赛主题曲",
+      "icon": "ui/mark.svg"
     },
     "modules": [
       {
@@ -21,8 +21,8 @@
             {
               "id": "worlds-anthems.player",
               "key": "player",
-              "title": "Worlds Anthems",
-              "titleZh": "全球总决赛主题曲",
+              "title": "LoL Worlds Anthems",
+              "titleZh": "英雄联盟全球总决赛主题曲",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html"

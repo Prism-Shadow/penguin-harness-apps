@@ -3,12 +3,12 @@
   "version": "1.0.0",
   "type": "module",
   "penguin": {
-    "version": "2026.11.26.1",
+    "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "Screen Studio",
-      "titleZh": "Screen Studio 录屏工坊",
-      "icon": "ui/icon.svg",
+      "title": "Screen Studio · Recorder",
+      "titleZh": "Screen Studio · 录屏剪辑",
+      "icon": "ui/mark.svg",
       "tab": "main"
     },
     "modules": [
@@ -28,8 +28,8 @@
             {
               "id": "screen_studio.main",
               "key": "main",
-              "title": "Screen Studio",
-              "titleZh": "Screen Studio",
+              "title": "Screen Studio · Recorder",
+              "titleZh": "Screen Studio · 录屏剪辑",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html"

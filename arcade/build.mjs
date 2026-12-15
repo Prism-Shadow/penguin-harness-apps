@@ -17,6 +17,9 @@ const upstream =
   "https://github.com/riba2534/claude-opus-5-5-demo/tree/54adc1fb64155f9dd7c1c90ecae7b8185ac540b8";
 for (const game of games) {
   const { id, name, zh, description, descriptionZh } = game,
+    // The App Center, tab and card title: the work's name and what it is.
+    title = game.title ?? name,
+    titleZh = game.titleZh ?? zh,
     pkg = path.join(root, "plugins", id),
     wb = path.join(pkg, "workbenches", id),
     ui = path.join(wb, "ui");
@@ -41,6 +44,7 @@ for (const game of games) {
     },
     files: [
       "icon.svg",
+      "mark.svg",
       "ifaces.json",
       "workbenches",
       "LICENSE",
@@ -70,13 +74,13 @@ for (const game of games) {
           "PluginLibraryModule.cards": [
             {
               id: id + ".card",
-              title: name,
-              titleZh: zh,
+              title,
+              titleZh,
               shortDescription: description,
               shortDescriptionZh: descriptionZh,
               descriptionZh,
               category: "entertainment",
-              icon: "icon.svg",
+              icon: "mark.svg",
               preinstall: false,
             },
           ],
@@ -103,7 +107,7 @@ for (const game of games) {
     type: "module",
     penguin: {
       version: game.workbenchVersion ?? "2026.11.19.2",
-      appCenter: { show: true, title: name, titleZh: zh, icon: "ui/icon.svg" },
+      appCenter: { show: true, title, titleZh, icon: "ui/mark.svg" },
       modules: [
         {
           name: "Workbench",
@@ -113,8 +117,8 @@ for (const game of games) {
               {
                 id: id + ".game",
                 key: "game",
-                title: name,
-                titleZh: zh,
+                title,
+                titleZh,
                 renderer: {
                   iframe: {
                     src: "ui/index.html",
@@ -134,6 +138,9 @@ for (const game of games) {
   await copyFile(path.join(shell, "host.js"), path.join(ui, "host.js"));
   const {
     icon: _icon,
+    mark: _mark,
+    title: _title,
+    titleZh: _titleZh,
     version: _version,
     workbenchVersion: _workbenchVersion,
     ...metadata
@@ -170,6 +177,13 @@ for (const game of games) {
     "</svg>\n";
   await writeFile(path.join(pkg, "icon.svg"), icon);
   await writeFile(path.join(ui, "icon.svg"), icon);
+  // The monochrome mark the App Center and the plugin market draw on the app's tile.
+  const mark =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">' +
+    game.mark +
+    "</svg>\n";
+  await writeFile(path.join(pkg, "mark.svg"), mark);
+  await writeFile(path.join(ui, "mark.svg"), mark);
   await writeFile(
     path.join(ui, "index.html"),
     html.replaceAll("{{name}}", name),

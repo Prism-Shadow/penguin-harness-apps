@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/privacy-guard",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Inspect macOS applications for telemetry SDKs, session history sync, and codebase exfiltration with static bundle unpacking, live socket traffic monitoring, and one-click host blocking.",
   "keywords": [
@@ -22,6 +22,7 @@
   },
   "files": [
     "icon.svg",
+    "mark.svg",
     "workbenches",
     "ifaces.json",
     "LICENSE",

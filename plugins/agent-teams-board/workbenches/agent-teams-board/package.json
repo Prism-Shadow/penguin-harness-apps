@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "type": "module",
   "penguin": {
-    "version": "2026.11.30.1",
+    "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "Agent Teams Board",
-      "titleZh": "任务树与依赖看板",
-      "icon": "ui/icon.svg"
+      "title": "Agent Teams · Code Review",
+      "titleZh": "Agent 团队 · 代码评审",
+      "icon": "ui/mark.svg"
     },
     "modules": [
       {
@@ -27,8 +27,8 @@
             {
               "id": "agent-teams-board.main",
               "key": "main",
-              "title": "Agent Teams Board",
-              "titleZh": "任务树与依赖看板",
+              "title": "Agent Teams · Code Review",
+              "titleZh": "Agent 团队 · 代码评审",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html"
