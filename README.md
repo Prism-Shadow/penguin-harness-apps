@@ -50,6 +50,8 @@ Use Node 24 and run `npm ci`, `npm run build:desks`, `npm test` and `npm run typ
 
 Plugins keep their own package versions. A GitHub release groups the packages in one tested revision of `main` under a date tag. `v2026.11.23-rc.1` is a prerelease, and the next RC number marks another one that day. `v2026.11.23` is a stable release. Add the matching section to [CHANGELOG.md](CHANGELOG.md), merge the source and notes, and tag the verified commit.
 
+A plugin can also be released on its own, under the tag `<slug>-v<packageVersion>`, for example `penguin-hut-v0.1.0`. The version must be the one in `plugins/<slug>/package.json`, and the notes are that plugin's `### @penguinharness/<slug> <packageVersion>` section in [CHANGELOG.md](CHANGELOG.md). Such a release carries only `<slug>-<packageVersion>.tgz` and a one-row `packages.json`. It is a prerelease when the version is, and it never becomes the latest release.
+
 The [release workflow](.github/workflows/release.yml) runs the checks, rebuilds the arcade bundles and packs each plugin twice. The release contains `<slug>-<packageVersion>.tgz` for each workbench and a `packages.json` listing the package names, versions, filenames and SHA-512 digests. The workflow checks earlier releases for changed bytes under an existing package version. A retry verifies existing attachments and uploads missing files to a draft before publishing it.
 
 Register the released asset URL and its integrity in the [official plugin directory](https://github.com/Prism-Shadow/penguin-harness-plugins). The GitHub channel provides optional installation from the marketplace.

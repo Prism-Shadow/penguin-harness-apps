@@ -50,6 +50,8 @@
 
 各插件保留自己的版本号。同一次 GitHub 发布收录 `main` 上同一份已验证代码的全部插件，以日期标签标识。`v2026.11.23-rc.1` 是预发布，当天再次预发布时递增 RC 序号；`v2026.11.23` 是正式发布。先在 [CHANGELOG.md](CHANGELOG.md) 写下同名版本节，待源码与说明合并、验证通过后，再为该提交打标签。
 
+单个插件也可以单独发布，标签为 `<插件标识>-v<插件版本>`，例如 `penguin-hut-v0.1.0`。版本必须与 `plugins/<插件标识>/package.json` 一致，发布说明取 [CHANGELOG.md](CHANGELOG.md) 中该插件的 `### @penguinharness/<插件标识> <插件版本>` 一节。这样的发布只附带 `<插件标识>-<插件版本>.tgz` 和只有一行的 `packages.json`；插件版本是预发布版本时，它也是预发布，且不会成为最新发布。
+
 [发布工作流](.github/workflows/release.yml)运行检查、重建街机游戏，并为每个插件打包两次。每份发布都附上 `<插件标识>-<插件版本>.tgz` 和 `packages.json`；清单记录包名、版本、文件名与 SHA-512 摘要。工作流核对既有发布，确保同一包版本的内容一致。重试发布时会校验已上传的附件，再向草稿补发缺失文件。
 
 将附件的下载地址与摘要登记到[官方插件目录](https://github.com/Prism-Shadow/penguin-harness-plugins)，即可从插件市场的 GitHub 渠道按需安装。
