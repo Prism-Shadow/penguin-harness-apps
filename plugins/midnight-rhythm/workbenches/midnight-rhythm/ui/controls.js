@@ -8,7 +8,15 @@ document.addEventListener("keydown", (e) => {
     e.target.closest(".pad")
   )
     e.preventDefault();
-  if ($("sync").open || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (
+    $("trainer").open ||
+    $("sync").open ||
+    e.repeat ||
+    e.altKey ||
+    e.ctrlKey ||
+    e.metaKey
+  )
+    return;
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (phase === "playing" && key in keyLane) {
     e.preventDefault();

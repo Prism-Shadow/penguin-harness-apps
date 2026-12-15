@@ -77,9 +77,10 @@
                   min="0"
                   max="1"
                   value="0"
-                  step="1000"
+                  step="1"
                   disabled
                 />
+                <span id="seek-hint" hidden aria-hidden="true"></span>
               </div>
               <output id="duration">–:––</output>
             </div>
@@ -143,6 +144,15 @@
           </div>
           <div id="embed"></div>
           <p id="up-next" hidden></p>
+          <button id="resume" type="button" hidden></button>
+          <section id="queue" hidden aria-labelledby="queue-title">
+            <div class="queue-head">
+              <h2 id="queue-title" tabindex="-1"></h2>
+              <button id="clear-queue" type="button"></button>
+            </div>
+            <ol id="requests"></ol>
+          </section>
+          <span id="queue-message" role="status"></span>
         </section>
         <section class="playlist">
           <div class="search">
@@ -165,6 +175,13 @@
         </section>
       </div>
     </main>
+    <template id="queue-icon">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 6h13M3 11h9M3 16h5" />
+        <path class="add" d="M17 11v10M12 16h10" />
+        <path class="added" d="m12 16 3 3 7-7" />
+      </svg>
+    </template>
     <template id="heart">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path

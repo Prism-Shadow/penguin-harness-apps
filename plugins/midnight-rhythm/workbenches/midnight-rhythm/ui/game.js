@@ -13,8 +13,15 @@ function setPanel(state) {
   $("mix").textContent = [
     route === 4 ? "Vitalezzz" : route >= 2 ? "MintoDog" : "PenguinHarness",
     $("bpm").textContent + " BPM",
-    chart.length + (zh ? " 音符" : " notes"),
-    words.record + " " + records[route],
+    (drill?.slice ?? chart).length + (zh ? " 音符" : " notes"),
+    drill
+      ? words.practice +
+        " " +
+        (drill.index + 1) +
+        " · " +
+        Math.round(100 * tempo()) +
+        "%"
+      : words.record + " " + records[route],
   ].join("  /  ");
   $("mix").hidden = state === "done";
   $("settings").hidden = !["ready", "done"].includes(state);
@@ -47,11 +54,22 @@ function setPanel(state) {
         : state === "starting"
           ? words.loading
           : words.play;
+  if (drill && state === "done") {
+    $("heading").textContent =
+      words.practice +
+      " " +
+      (drill.index + 1) +
+      " · " +
+      Math.round(100 * tempo()) +
+      "%";
+    $("start").textContent = zh ? "重练本段" : "Repeat phrase";
+  }
+  $("full-song").hidden = !(drill && state === "done");
   if (state === "done") {
-    const holds = chart.filter((note) => note.length > 0).length;
+    const holds = notes.filter((note) => note.length > 0).length;
     const accuracy = Math.round(
       (100 * (counts[0] + 0.7 * counts[1] + 0.5 * heldNotes)) /
-        (chart.length + 0.5 * holds + missedPresses),
+        ((drill?.slice ?? chart).length + 0.5 * holds + missedPresses),
     );
     const grade =
       accuracy >= 95
@@ -73,10 +91,12 @@ function setPanel(state) {
       accuracy +
       "% " +
       words.accuracy;
-    records[route] = Math.max(records[route], points);
-    try {
-      localStorage.setItem(recordKey(), JSON.stringify(records));
-    } catch {}
+    if (!drill) {
+      records[route] = Math.max(records[route], points);
+      try {
+        localStorage.setItem(recordKey(), JSON.stringify(records));
+      } catch {}
+    }
     $("panel").dataset.grade = grade;
     $("results").replaceChildren();
     for (const [name, val] of [
@@ -85,12 +105,12 @@ function setPanel(state) {
       ["Miss", counts[2]],
       [words.best, best],
       [words.held, heldNotes + "/" + holds],
-      [words.record, records[route]],
+      ...(drill ? [] : [[words.record, records[route]]]),
       ...(mode === "duet"
         ? [
             [
               zh ? "双押" : "Chords",
-              pairs + "/" + chart.filter((n) => n.pair).length / 2,
+              pairs + "/" + notes.filter((n) => n.pair).length / 2,
             ],
           ]
         : []),
@@ -116,6 +136,7 @@ function setPanel(state) {
 }
 
 function preview(index) {
+  drill = null;
   stopSound();
   chooseRoute(index);
   resetScore();
@@ -123,6 +144,7 @@ function preview(index) {
   draw(0);
 }
 function playbackError() {
+  drill = null;
   stopSound();
   resetScore();
   setPanel("ready");
@@ -137,7 +159,7 @@ async function start() {
   try {
     if (!resume) {
       prepareSound();
-      notes = chart.map((note) => ({ ...note, hit: false }));
+      notes = (drill?.slice ?? chart).map((note) => ({ ...note, hit: false }));
       resetScore();
     }
     await resumeSound(resume);
@@ -163,6 +185,11 @@ function pause() {
   pauseSound();
   $("start").focus({ preventScroll: true });
 }
+$("full-song").textContent = zh ? "完整演奏" : "Full track";
+$("full-song").onclick = () => {
+  drill = null;
+  start();
+};
 $("start").onclick = start;
 $("pause").onclick = pause;
 $("select-song").onclick = () => {
@@ -199,7 +226,7 @@ function tick() {
   const t = chartTime();
   advanceScore(t);
   draw(t);
-  if (music?.ended || now >= duration) {
+  if (music?.ended || now >= trackEnd()) {
     pauseSound();
     setPanel("done");
     $("start").focus();

@@ -1,5 +1,9 @@
 "use strict";
 
+function riderScale(w, h) {
+  return Math.max(0.68, Math.min(1.44, w / 620, h / 290));
+}
+
 function paintRider(w, h, gate, lanes, t) {
   // The strike owns the pose even before a note arrives. Only judge() owns score and timing.
   const age =
@@ -8,8 +12,9 @@ function paintRider(w, h, gate, lanes, t) {
       : action
         ? Math.max(0, t - action.t)
         : Infinity;
-  const size = Math.max(0.68, Math.min(1.44, w / 620, h / 290));
-  const x = gate - 36 * size;
+  const size = riderScale(w, h);
+  const recoil = motion && age < 0.19 ? Math.sin((Math.PI * age) / 0.19) : 0;
+  const x = gate - 36 * size + recoil * 10 * size;
   const ground = lanes[1] - 18 * size;
   const high = lanes[0] - 3 * size;
   let y = ground,
@@ -40,12 +45,18 @@ function paintRider(w, h, gate, lanes, t) {
     "px," +
     (y - 44) +
     "px) scale(" +
-    size +
+    size * (1 + recoil * 0.08) +
     ") rotate(" +
     angle +
     "deg)";
-  $("high").classList.toggle("struck", action?.lane === 0 && age < 0.15);
-  $("low").classList.toggle("struck", action?.lane === 1 && age < 0.15);
+  $("high").classList.toggle(
+    "struck",
+    t - padTimes[0] < 0.15 || activeHold?.note.lane === 0,
+  );
+  $("low").classList.toggle(
+    "struck",
+    t - padTimes[1] < 0.15 || activeHold?.note.lane === 1,
+  );
   if (!motion || !action) return;
   const burst = action.lane === 0 && age >= 0.56 ? age - 0.56 : age;
   if (burst > 0.3) return;
@@ -267,10 +278,41 @@ function draw(t) {
     );
   }
   paintRider(w, h, gate, lanes, t);
+  // Keep the last eight timing samples visible together, even on dense chords.
+  if (phase === "playing" && timing.length && h >= 200) {
+    const cx = w * 0.5,
+      cy = h * 0.925,
+      span = Math.min(115, w * 0.24);
+    ctx.save();
+    line(cx - span, cy, cx + span, cy, "#17182b", 10);
+    line(cx - span * 0.61, cy, cx + span * 0.61, cy, "#517577", 5);
+    line(cx, cy - 8, cx, cy + 8, "white", 1.5);
+    for (let i = Math.max(0, timing.length - 8); i < timing.length; i++) {
+      const x = cx + ((timing[i] * tempo()) / 205) * span;
+      const current = i === timing.length - 1;
+      ctx.globalAlpha = current ? 1 : 0.36;
+      line(x, cy - 5, x, cy + 5, current ? "#ffe697" : "#fff", current ? 4 : 2);
+    }
+    const ms = Math.round(timing.at(-1));
+    ctx.fillStyle = "white";
+    ctx.textAlign = "center";
+    ctx.font = "bold 12px system-ui";
+    ctx.strokeStyle = "#161832";
+    ctx.lineWidth = 3;
+    const caption =
+      (ms > 0 ? words.late : ms < 0 ? words.early : "Perfect") +
+      " " +
+      Math.abs(ms) +
+      " ms";
+    ctx.strokeText(caption, cx, cy - 12);
+    ctx.fillText(caption, cx, cy - 12);
+    ctx.restore();
+  }
   if (lastHit && t - lastHit.t < 0.65) {
     const dt = t - lastHit.t;
     ctx.save();
-    ctx.globalAlpha = Math.min(1, (0.65 - dt) * 5);
+    const opacity = Math.min(1, (0.65 - dt) * 5);
+    ctx.globalAlpha = opacity;
     if (lastHit.chord && motion && dt < 0.32) {
       ctx.globalAlpha = 1 - dt / 0.32;
       for (let i = 0; i < 12; i++) {
@@ -311,25 +353,50 @@ function draw(t) {
         );
       }
     }
+    // The SVG rider is composited above the canvas. Keep the judgement
+    // between the two lanes, just beyond its furthest point during recoil.
+    ctx.globalAlpha = opacity;
     ctx.font = "bold " + Math.max(14, 16 * scale) + "px system-ui";
     ctx.fillStyle = lastHit.miss ? "#f8c2c6" : lastHit.lane ? peach : mint;
     ctx.textAlign = "center";
     const label =
       lastHit.label === "Miss" ? (zh ? "漏拍" : "Miss") : lastHit.label;
-    const labelX = Math.max(gate, ctx.measureText(label).width / 2 + 3);
-    const labelY = lanes[lastHit.lane] - (17 + dt * 13) * scale;
+    const start = gate + 44 * riderScale(w, h) + 6;
+    const available = Math.max(1, w - start - 8);
+    const width = Math.min(available, ctx.measureText(label).width);
+    const labelX = start + width / 2;
+    const labelY = (lanes[0] + lanes[1]) / 2;
+    ctx.textBaseline = "middle";
     ctx.lineWidth = 4;
     ctx.strokeStyle = "#192236";
-    ctx.strokeText(label, labelX, labelY);
-    ctx.fillText(label, labelX, labelY);
+    ctx.strokeText(label, labelX, labelY, available);
+    ctx.fillText(label, labelX, labelY, available);
     ctx.restore();
   }
   const stop = Math.min(3, Math.max(0, Math.floor((t / duration) * 4)));
-  if ($("station").dataset.stop !== String(stop)) {
+  if (drill) {
+    const key = "phrase-" + drill.index + "-" + tempo();
+    if ($("station").dataset.stop !== key) {
+      $("station").dataset.stop = key;
+      $("station").textContent =
+        words.practice +
+        " " +
+        (drill.index + 1) +
+        " · " +
+        Math.round(100 * tempo()) +
+        "%";
+    }
+  } else if ($("station").dataset.stop !== String(stop)) {
     $("station").dataset.stop = String(stop);
     $("station").textContent = stop + 1 + " / 4 · " + words.stations[stop];
   }
-  $("meter").style.transform = "scaleX(" + Math.min(1, t / duration) + ")";
+  $("meter").style.transform =
+    "scaleX(" +
+    Math.max(
+      0,
+      Math.min(1, (t - trackOrigin()) / (trackEnd() - trackOrigin())),
+    ) +
+    ")";
   const clock =
     Math.floor(t / 60) + ":" + String(Math.floor(t) % 60).padStart(2, "0");
   if ($("time").textContent !== clock) $("time").textContent = clock;

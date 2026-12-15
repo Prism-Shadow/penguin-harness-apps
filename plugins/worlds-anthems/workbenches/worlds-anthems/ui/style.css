@@ -659,3 +659,115 @@ body:not(.playing) .pause-icon,
     scroll-margin-block: 20px;
   }
 }
+.playlist li {
+  grid-template-columns: minmax(0, 1fr) 44px 44px;
+}
+.enqueue {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.enqueue:hover,
+.enqueue[aria-pressed="true"] {
+  color: var(--accent);
+}
+.enqueue[aria-pressed="true"] .add,
+.enqueue[aria-pressed="false"] .added {
+  display: none;
+}
+#queue-message {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#queue {
+  border-top: 1px solid #283750;
+}
+.queue-head,
+#requests li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.queue-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+#requests {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#requests li {
+  border-top: 1px solid #1b2e45;
+}
+#requests button,
+#clear-queue,
+#resume {
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--muted);
+}
+#resume,
+#clear-queue {
+  padding: 0;
+  color: var(--accent);
+  font-size: 14px;
+}
+#requests button:first-child {
+  flex: 1;
+  text-align: left;
+  color: var(--ink);
+  padding: 8px 0;
+}
+#requests button:not(:first-child) {
+  font-size: 21px;
+}
+#requests small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+#requests button:hover:not(:disabled) {
+  color: var(--accent);
+}
+#seek-hint {
+  position: absolute;
+  top: -20px;
+  pointer-events: none;
+  transform: translateX(-50%);
+  padding: 3px 7px;
+  background: #f9f3e5;
+  color: #10233c;
+  border-radius: 4px;
+  font:
+    650 13px/1.35 ui-monospace,
+    monospace;
+  box-shadow: 0 2px 7px #091121;
+}
+#seek {
+  touch-action: pan-y;
+}
+#seek:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+@media (max-width: 1050px) {
+  .playlist .year {
+    display: none;
+  }
+}
+@media (max-width: 410px) {
+  #offline-tracks .track {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #offline-tracks .season {
+    display: none;
+  }
+  #offline-tracks .track small {
+    overflow-wrap: anywhere;
+  }
+}

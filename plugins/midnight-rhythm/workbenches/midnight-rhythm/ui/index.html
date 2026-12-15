@@ -153,6 +153,7 @@
             </div>
             <div class="buttons">
               <button type="button" class="action" id="start"></button
+              ><button type="button" class="sub" id="full-song" hidden></button
               ><button type="button" class="sub" id="retry" hidden></button
               ><button
                 type="button"
@@ -170,8 +171,31 @@
           <button id="standard" type="button" aria-pressed="true"></button>
           <button id="duet" type="button"></button>
         </div>
-        <button type="button" class="sub" id="adjust"></button>
+        <div class="train-tools">
+          <button type="button" class="sub" id="practice"></button>
+          <button type="button" class="sub" id="adjust"></button>
+        </div>
       </div>
+      <dialog id="trainer" aria-labelledby="trainer-title">
+        <h2 id="trainer-title"></h2>
+        <p id="trainer-copy"></p>
+        <label
+          ><span id="part-label"></span
+          ><select id="part"></select
+        ></label>
+        <label
+          ><span id="speed-label"></span
+          ><select id="speed">
+            <option value="0.7">70%</option>
+            <option value="0.85" selected>85%</option>
+            <option value="1">100%</option>
+          </select></label
+        >
+        <div class="buttons">
+          <button type="button" class="sub" id="cancel-practice"></button>
+          <button type="button" class="action" id="run-practice"></button>
+        </div>
+      </dialog>
       <dialog id="sync" aria-labelledby="sync-title">
         <h2 id="sync-title"></h2>
         <p id="sync-copy"></p>
@@ -218,6 +242,7 @@
     <script src="./scenery.js"></script>
     <script src="./stage.js"></script>
     <script src="./controls.js"></script>
+    <script src="./practice.js"></script>
     <script src="./game.js"></script>
   </body>
 </html>

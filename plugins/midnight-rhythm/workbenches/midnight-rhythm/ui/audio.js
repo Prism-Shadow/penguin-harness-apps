@@ -13,9 +13,9 @@ const elapsed = () =>
   music
     ? music.currentTime
     : audio
-      ? Math.max(0, audio.currentTime - origin)
+      ? Math.max(0, (audio.currentTime - origin) * tempo())
       : 0;
-const chartTime = () => Math.max(0, elapsed() - offsetMs / 1000);
+const chartTime = () => Math.max(0, elapsed() - (offsetMs * tempo()) / 1000);
 function tone(hz, when, length, volume, wave = "sine", endHz = hz) {
   const osc = audio.createOscillator(),
     env = audio.createGain();
@@ -59,14 +59,15 @@ const roots = [50, 46, 53, 48],
   ];
 function schedule() {
   if (phase !== "playing") return;
+  const stepDuration = beat / (2 * tempo());
   while (
     nextTick < endBeat * 2 &&
-    origin + (nextTick * beat) / 2 < audio.currentTime + 0.2
+    origin + nextTick * stepDuration < audio.currentTime + 0.2
   ) {
     const tick = nextTick++,
       bar = Math.floor(tick / 8),
       pos = tick % 8,
-      when = origin + (tick * beat) / 2;
+      when = origin + tick * stepDuration;
     if (when < audio.currentTime - 0.03) continue;
     const section = Math.floor(bar / 4);
     const root =
@@ -139,10 +140,13 @@ function stopSound() {
 }
 function prepareSound() {
   stopSound();
-  nextTick = 0;
+  nextTick = Math.max(0, Math.ceil((trackOrigin() * 2) / beat - 1e-6));
   if (route >= 2) {
     music = new Audio(clubTracks[route - 2].file);
     music.volume = 0.72;
+    music.playbackRate = tempo();
+    music.preservesPitch = true;
+    if (drill) music.currentTime = trackOrigin();
   }
   audio = new (window.AudioContext || window.webkitAudioContext)();
   bus = audio.createGain();
@@ -176,7 +180,7 @@ async function resumeSound(resume) {
     clearTimeout(timeout);
   }
   if (music && Number.isFinite(music.duration)) duration = music.duration;
-  if (!resume) origin = audio.currentTime + 0.12;
+  if (!resume) origin = audio.currentTime + 0.12 - trackOrigin() / tempo();
 }
 function startSchedule() {
   clearInterval(timer);

@@ -304,3 +304,62 @@
     font-size: 11px;
   }
 }
+.train-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#trainer {
+  width: min(90vw, 390px);
+  padding: 22px;
+  color: #faf7ff;
+  background: #191931;
+  border: 1px solid #6f7297;
+  border-radius: 10px;
+}
+#trainer::backdrop {
+  background: #080817c9;
+}
+#trainer p {
+  color: #c6bfd8;
+  line-height: 1.6;
+}
+#trainer label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 0;
+}
+#trainer select {
+  width: 76%;
+  border-radius: 6px;
+  border: 1px solid #7975a5;
+  background: #252742;
+  color: white;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  padding: 9px 4px;
+}
+#trainer .buttons {
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+#practice {
+  color: #a8f7df;
+}
+@media (max-width: 600px) {
+  #settings > * {
+    flex: 1 1 100%;
+    display: flex;
+  }
+  #settings button {
+    flex: auto;
+    font-size: 13px;
+    padding: 5px 8px;
+    min-height: 40px;
+  }
+  .train-tools {
+    gap: 4px;
+  }
+}

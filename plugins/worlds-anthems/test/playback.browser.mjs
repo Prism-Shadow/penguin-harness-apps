@@ -439,3 +439,139 @@ test("automatic advance and repeat wrap a mixed favorites queue", async () => {
     await context.close();
   }
 });
+
+// A request can interrupt an official playlist without resetting its place.
+// Search, reorder, and remove operate on independent UI state.
+test("queue two requests, reorder and return to the original playlist", async () => {
+  const context = await browser.newContext({
+    locale: "en-US",
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  try {
+    await stubPublisher(context);
+    const page = await context.newPage();
+    page.setDefaultTimeout(9000);
+    await page.goto(url);
+    const playing = (title) =>
+      page.waitForFunction(
+        (t) =>
+          document.querySelector("#track-title").textContent === t &&
+          document.querySelector("#status").textContent === "Playing",
+        title,
+      );
+    await page.locator("#play").tap();
+    await playing("Warriors");
+    const add = page.locator("#offline-tracks .enqueue");
+    await add.first().tap();
+    await add.last().tap();
+    await add.nth(1).tap();
+    await page
+      .getByRole("button", { name: "Remove · Afterglow", exact: true })
+      .tap();
+    await page.locator("#search").fill("Warriors");
+    await page
+      .getByRole("button", { name: "Move up · Virtual Rush" })
+      .press("Enter");
+    assert.match(await page.locator("#up-next").textContent(), /Virtual Rush/);
+    await page.locator("#next").tap();
+    await playing("Virtual Rush");
+    assert.equal(await page.locator("#requests li").count(), 1);
+    await page.locator("#seek").press("End");
+    await playing("Northbound");
+    assert.ok(await page.locator("#queue").isHidden());
+    await page.locator("#seek").press("End");
+    await playing("Worlds Collide");
+    await page.locator("#search").fill("");
+    await add.first().tap();
+    await page.locator("#clear-queue").tap();
+    assert.ok(await page.locator("#queue").isHidden());
+    assert.equal(await add.first().getAttribute("aria-pressed"), "false");
+  } finally {
+    await context.close();
+  }
+});
+
+// Exercise real media seeking, with the real duration and a new decoder on reload.
+test("drag the waveform, seek by keyboard and reopen a paused recording", async () => {
+  const context = await browser.newContext({ locale: "en-US" });
+  try {
+    await context.addInitScript(() =>
+      Object.defineProperty(navigator, "onLine", { get: () => false }),
+    );
+    const page = await context.newPage();
+    page.setDefaultTimeout(9000);
+    await page.goto(url);
+    await page.locator("#offline-tracks .track").last().click();
+    await page.waitForFunction(
+      () => document.querySelector("#status").textContent === "Playing",
+    );
+    await page.locator("#play").click();
+    await page.waitForFunction(
+      () => document.querySelector("#status").textContent === "Paused",
+    );
+    const seek = page.locator("#seek");
+    const b = await seek.boundingBox();
+    await page.mouse.move(b.x + 6, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width * 0.4, b.y + b.height / 2, {
+      steps: 6,
+    });
+    assert.ok(await page.locator("#seek-hint").isVisible());
+    await page.mouse.up();
+    assert.ok(await page.locator("#seek-hint").isHidden());
+    const t = Number(await seek.inputValue());
+    assert.ok(
+      Math.abs(t - Number(await seek.getAttribute("max")) * 0.4) < 1500,
+    );
+    await seek.press("Shift+ArrowRight");
+    assert.ok(Math.abs(Number(await seek.inputValue()) - t - 10000) < 300);
+    await page.locator("h1").click();
+    await page.keyboard.press("j");
+    assert.ok(Math.abs(Number(await seek.inputValue()) - t) < 300);
+    await page.reload();
+    const resume = page.locator("#resume");
+    assert.match(await resume.textContent(), /Virtual Rush/);
+    await resume.click();
+    await page.waitForFunction(
+      () => document.querySelector("#status").textContent === "Playing",
+    );
+    assert.ok(Math.abs(Number(await seek.inputValue()) - t) < 1000);
+    assert.ok(await resume.isHidden());
+    await page.locator("#search").fill("jkl m");
+    assert.equal(await page.locator("#volume").inputValue(), "70");
+    assert.equal(await page.locator("#status").textContent(), "Playing");
+  } finally {
+    await context.close();
+  }
+});
+
+// The requested song may already be next in the underlying playlist.
+test("the normal playlist does not repeat a song just heard by request", async () => {
+  const context = await browser.newContext();
+  try {
+    await context.addInitScript(() =>
+      Object.defineProperty(navigator, "onLine", { get: () => false }),
+    );
+    const page = await context.newPage();
+    page.setDefaultTimeout(9000);
+    await page.goto(url);
+    await page.locator("#play").click();
+    await page.locator("#offline-tracks .enqueue").nth(1).click();
+    await page.locator("#next").click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector("#track-title").textContent === "Afterglow" &&
+        document.querySelector("#status").textContent === "Playing",
+    );
+    assert.match(await page.locator("#up-next").textContent(), /Virtual Rush/);
+    await page.locator("#seek").press("End");
+    await page.waitForFunction(
+      () =>
+        document.querySelector("#track-title").textContent === "Virtual Rush" &&
+        document.querySelector("#status").textContent === "Playing",
+    );
+  } finally {
+    await context.close();
+  }
+});

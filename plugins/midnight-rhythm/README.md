@@ -6,6 +6,8 @@ Follow the night train across two lanes. Open **Midnight Rhythm** on an Agent or
 
 ## Play a song
 
+- Select **Practice** to play a four-bar phrase at 70%, 85% or full tempo. Listen for two beats, play the phrase, then repeat or return to the full track. The picker flags missed phrases. Practice scores stay out of personal bests.
+- The timing strip below the lanes shows your last eight hits. The yellow mark indicates your latest hit, with early hits on the left and late ones on the right.
 - Pick Easy for single taps, Standard for the original chart or Duet for two-key chords. Hit both ends of a gold bar within 130 ms for 100 bonus points. Personal bests are separate for each song and difficulty.
 - Check your mean timing at the end of a song. If your hits are consistently late, move Timing to the right by that amount. The adjustment ranges from −180 to +180 ms and persists locally.
 - When a mint arrow reaches the star gate, press F or ↑ to fly. For an apricot arrow, press J or ↓ to ride the sled. On a touchscreen, tap the matching pad.

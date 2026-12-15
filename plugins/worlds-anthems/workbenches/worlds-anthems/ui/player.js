@@ -1,3 +1,4 @@
+import { requests } from "./queue.js";
 import { collection, adjacent } from "./collection.js";
 import { showWaveform } from "./waveforms.js";
 import { tracks, trackUrl, playerUrl } from "./tracks.js";
@@ -102,6 +103,7 @@ $("retry").onclick = () => select(choice, true);
 $("fallback").textContent = zh ? "播放离线音乐" : "Play offline";
 $("fallback").onclick = () => {
   savedQueue = false;
+  queue.reset();
   select(library.length - 1, true);
 };
 $("repeat").querySelector("span").textContent = zh
@@ -128,6 +130,52 @@ let choice = 0,
   duration = 0,
   volume = 70,
   lastVolume = 70;
+let currentTime = 0,
+  lastCheck = 0;
+const resumeKey = "worlds-anthems.resume";
+function bookmark() {
+  if (!ready || !duration) return;
+  const track = library[choice];
+  const key = track.recording || track.soundcloudId;
+  try {
+    if (currentTime > 3000 && currentTime < duration - 3000) {
+      localStorage.setItem(
+        resumeKey,
+        JSON.stringify({ key, ms: Math.floor(currentTime) }),
+      );
+    } else if (JSON.parse(localStorage.getItem(resumeKey))?.key === key) {
+      localStorage.removeItem(resumeKey);
+    }
+  } catch {}
+}
+function offerResume() {
+  try {
+    const { key, ms } = JSON.parse(localStorage.getItem(resumeKey)) ?? {};
+    const index = library.findIndex(
+      (track) => (track.recording || track.soundcloudId) === key,
+    );
+    if (
+      index < 0 ||
+      !Number.isSafeInteger(ms) ||
+      ms <= 3000 ||
+      (!library[index].recording && navigator.onLine === false)
+    )
+      return;
+    $("resume").textContent =
+      (zh ? "继续收听 · " : "Resume · ") +
+      library[index].name +
+      " · " +
+      format(ms);
+    $("resume").hidden = false;
+    $("resume").onclick = () => {
+      queue.reset();
+      savedQueue = false;
+      select(index, true, ms);
+      $("resume").hidden = true;
+    };
+  } catch {}
+}
+window.addEventListener("pagehide", bookmark);
 let widget = null,
   timer,
   dragging = false,
@@ -156,8 +204,20 @@ function playButton() {
 }
 function queued(direction = 1, manual = false) {
   if (single && !manual) return choice;
-  const indices = catalog.entries(savedQueue, !!library[choice].recording);
-  return adjacent(indices, choice, direction, manual || repeat);
+  const pending = queue.next();
+  if (direction > 0 && pending !== undefined) return pending;
+  const base = queue.base(choice);
+  if (direction < 0 && base !== choice) return base;
+  const indices = catalog.entries(savedQueue, !!library[base].recording);
+  const afterRequests = adjacent(
+    queue.remaining(indices),
+    base,
+    direction,
+    false,
+  );
+  if (afterRequests !== undefined) return afterRequests;
+  if (manual || repeat) return direction > 0 ? indices[0] : indices.at(-1);
+  return undefined;
 }
 function updateQueue() {
   const next = library[queued()];
@@ -177,13 +237,19 @@ function updateQueue() {
   $("up-next").textContent = message.join(" / ");
 }
 function position(value) {
-  $("position").textContent = format(value);
+  const clock = format(value);
+  if ($("position").textContent !== clock) $("position").textContent = clock;
+  if ($("seek").getAttribute("aria-valuetext") !== clock)
+    $("seek").setAttribute("aria-valuetext", clock);
   $("progress").setAttribute(
     "width",
     duration ? 720 * Math.min(value / duration, 1) : 0,
   );
 }
-function select(index, start = false) {
+function select(index, start = false, resumeAt = 0) {
+  if (start) $("resume").hidden = true;
+  currentTime = 0;
+  $("seek-hint").hidden = true;
   widget?.close();
   const track = library[index];
   dragging = false;
@@ -237,6 +303,12 @@ function select(index, start = false) {
     if (!ready) state(track.recording ? labels.localSlow : labels.slow, true);
   }, 10000);
   let failed = false;
+  function restorePosition() {
+    if (resumeAt && ready && duration) {
+      if (resumeAt < duration - 3000) seekTo(resumeAt);
+      resumeAt = 0;
+    }
+  }
   function receive(event, value) {
     if (failed || index !== choice) return;
     switch (event) {
@@ -246,6 +318,7 @@ function select(index, start = false) {
         volumeTo(volume);
         playButton();
         state(labels.ready);
+        restorePosition();
         if (start) requestPlay();
         break;
       case "DURATION":
@@ -254,12 +327,15 @@ function select(index, start = false) {
           $("duration").textContent = format(value);
           $("seek").max = String(value);
           $("seek").disabled = false;
+          restorePosition();
         }
         break;
       case "PLAY":
       case "PAUSE":
         clearTimeout(timer);
         playing = event === "PLAY";
+        if (playing) $("resume").hidden = true;
+        else bookmark();
         playButton();
         state(playing ? labels.playing : labels.paused);
         break;
@@ -267,15 +343,23 @@ function select(index, start = false) {
         playing = false;
         playButton();
         state(labels.ended);
+        currentTime = duration;
+        bookmark();
         {
           const next = queued();
-          if (next === choice) {
+          if (!single && next !== undefined && queue.next() === next) {
+            queue.take(next, choice);
+            select(next, true);
+          } else if (next === choice) {
             pendingSeek = null;
             $("seek").value = "0";
             position(0);
             widget.send("seekTo", 0);
             requestPlay();
-          } else if (next !== undefined) select(next, true);
+          } else if (next !== undefined) {
+            queue.reset();
+            select(next, true);
+          }
         }
         break;
       case "PLAY_REJECTED":
@@ -293,6 +377,11 @@ function select(index, start = false) {
           break;
         if (Number.isFinite(value) && value >= 0) {
           pendingSeek = null;
+          currentTime = value;
+          if (event === "SEEK" || performance.now() - lastCheck > 5000) {
+            bookmark();
+            lastCheck = performance.now();
+          }
           position(value);
           $("seek").value = String(value);
         }
@@ -335,12 +424,17 @@ function toggle() {
 }
 function step(delta) {
   const next = queued(delta, true);
-  if (next !== undefined) select(next, playing);
+  if (next !== undefined) {
+    if (delta > 0 && queue.next() === next) queue.take(next, choice);
+    else queue.reset();
+    select(next, playing);
+  }
 }
 const catalog = collection(
   library,
   zh,
   (index, favorites, forcePlay) => {
+    queue.reset();
     const changeContext = favorites !== savedQueue;
     savedQueue = favorites;
     if (index === choice && ready && !forcePlay) {
@@ -353,9 +447,14 @@ const catalog = collection(
   },
   () => {
     if (savedQueue && !catalog.entries(true).length) savedQueue = false;
+    queue.refresh();
     updateQueue();
   },
 );
+const queue = requests(library, zh, updateQueue, (index) => {
+  queue.take(index, choice);
+  select(index, true);
+});
 $("play").onclick = toggle;
 $("previous").onclick = () => step(-1);
 $("next").onclick = () => step(1);
@@ -367,23 +466,73 @@ $("mute").onclick = () => {
 };
 $("volume").oninput = (event) => volumeTo(Number(event.target.value));
 const seek = $("seek");
+// Native range dragging previews a position. Commit just once when released.
+// A first seek can still be in flight when a second keyboard step arrives.
+function hint(value) {
+  if (!duration || seek.disabled) return;
+  const label = $("seek-hint");
+  label.textContent = format(value);
+  label.style.left =
+    "clamp(25px," + (100 * value) / duration + "%,100% - 25px)";
+  label.hidden = false;
+}
 seek.onpointerdown = () => {
   dragging = true;
 };
-seek.onpointerup = seek.onpointercancel = () => {
-  dragging = false;
+seek.onpointermove = (event) => {
+  if (dragging) hint(Number(seek.value));
+  else if (event.pointerType === "mouse") {
+    const box = seek.getBoundingClientRect();
+    hint(
+      Math.max(
+        0,
+        Math.min(duration, (duration * (event.clientX - box.left)) / box.width),
+      ),
+    );
+  }
 };
+seek.onpointerleave = () => {
+  if (!dragging) $("seek-hint").hidden = true;
+};
+seek.onpointerup =
+  seek.onpointercancel =
+  seek.onlostpointercapture =
+    () => {
+      dragging = false;
+      $("seek-hint").hidden = true;
+    };
 seek.oninput = () => {
   position(Number(seek.value));
+  if (dragging) hint(Number(seek.value));
 };
-seek.onchange = () => {
+function seekTo(target) {
   if (!ready || !duration) return;
-  pendingSeek = Number(seek.value);
+  pendingSeek = Math.max(0, Math.min(duration, Math.round(target)));
+  seek.value = String(pendingSeek);
+  position(pendingSeek);
+  currentTime = pendingSeek;
   widget.send("seekTo", pendingSeek);
   clearTimeout(seekTimer);
   seekTimer = setTimeout(() => {
     pendingSeek = null;
   }, 1500);
+}
+seek.onchange = () => seekTo(Number(seek.value));
+seek.onkeydown = (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const jump = event.shiftKey ? 10000 : 1000;
+  const steps = {
+    ArrowRight: jump,
+    ArrowLeft: -jump,
+    ArrowUp: jump,
+    ArrowDown: -jump,
+    PageUp: 10000,
+    PageDown: -10000,
+  };
+  if (Object.hasOwn(steps, event.key)) {
+    event.preventDefault();
+    seekTo(Number(seek.value) + steps[event.key]);
+  }
 };
 document.addEventListener("keydown", (event) => {
   if (
@@ -397,6 +546,10 @@ document.addEventListener("keydown", (event) => {
     return;
   const actions = {
     " ": toggle,
+    j: () => seekTo(currentTime - 10000),
+    k: toggle,
+    l: () => seekTo(currentTime + 10000),
+    m: () => $("mute").click(),
     ArrowLeft: () => step(-1),
     ArrowRight: () => step(1),
     ArrowUp: () => volumeTo(volume + 5),
@@ -404,8 +557,11 @@ document.addEventListener("keydown", (event) => {
   };
   if (Object.hasOwn(actions, event.key)) {
     event.preventDefault();
-    actions[event.key]();
+    if (!event.repeat || ["j", "l", "ArrowUp", "ArrowDown"].includes(event.key))
+      actions[event.key]();
   }
 });
 volumeTo(volume);
 select(navigator.onLine === false ? tracks.length : 0);
+
+offerResume();

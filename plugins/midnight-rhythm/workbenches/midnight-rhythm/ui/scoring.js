@@ -1,7 +1,9 @@
 "use strict";
 
 // The note cursor and counters belong to one performance. The chart is never mutated.
-let cursor = 0,
+let missedTimes = new Set(),
+  padTimes = [-Infinity, -Infinity],
+  cursor = 0,
   timing = [],
   pairs = 0,
   notes = [],
@@ -15,6 +17,8 @@ let cursor = 0,
   lastHit = null,
   action = null;
 function resetScore() {
+  missedTimes.clear();
+  padTimes.fill(-Infinity);
   timing = [];
   pairs = 0;
   cursor = 0;
@@ -70,6 +74,7 @@ function strike(lane, control) {
   if (phase !== "playing") return;
   const t = chartTime();
   action = { lane, t };
+  padTimes[lane] = t;
   judge(lane, t, control);
   draw(t);
 }
@@ -86,7 +91,7 @@ function judge(lane, t, control) {
     }
   }
   if (!nearest) {
-    if (t >= chart[0].time - 0.205) {
+    if (t >= notes[0].time - 0.205) {
       missedPresses++;
       points = Math.max(0, points - 25);
       combo = 0;
@@ -97,11 +102,11 @@ function judge(lane, t, control) {
   }
   finishHold(t);
   nearest.hit = true;
-  timing.push((t - nearest.time) * 1000);
+  timing.push(((t - nearest.time) * 1000) / tempo());
   const chord =
     nearest.pair &&
     lastHit?.pairTime === nearest.time &&
-    Math.abs(lastHit.t - t) <= 0.13;
+    Math.abs(lastHit.t - t) <= 0.13 * tempo();
   if (chord) {
     pairs++;
     points += 100;
@@ -147,6 +152,7 @@ function advanceScore(t) {
       n.hit = true;
       combo = 0;
       counts[2]++;
+      missedTimes.add(n.time);
       lastHit = { t, lane: n.lane, label: "Miss", miss: true };
       scoreView();
     }
