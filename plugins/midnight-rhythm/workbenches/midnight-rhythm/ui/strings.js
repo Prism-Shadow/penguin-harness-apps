@@ -15,8 +15,6 @@ const zh = (() => {
 const words = zh
   ? {
       name: "企鹅午夜节拍",
-      track: "午夜末班车",
-      encoreTrack: "桥上回声",
       released: "提前松开",
       play: "开始演奏",
       loading: "正在加载音轨…",
@@ -30,10 +28,10 @@ const words = zh
       score: "得分",
       combo: "连击",
       best: "最长连击",
-      fly: "展翅起飞",
-      sled: "贴地滑行",
+      fly: "腾空挥拳",
+      sled: "贴地滑铲",
       sound: "声音",
-      routes: ["夜班", "安可", "原野疾行", "冲线时刻", "虚拟冲刺"],
+      routes: ["夜战", "飞驰", "原野疾行", "冲线时刻", "虚拟冲刺"],
       stations: ["发车", "灯市", "跨江桥", "终点站"],
       hold: "长按",
       held: "长音",
@@ -50,8 +48,6 @@ const words = zh
     }
   : {
       name: "Midnight Rhythm",
-      track: "Last Train After Midnight",
-      encoreTrack: "Echoes on the Bridge",
       released: "Released early",
       play: "Play track",
       loading: "Loading audio…",
@@ -65,12 +61,12 @@ const words = zh
       score: "Score",
       combo: "Combo",
       best: "Best combo",
-      fly: "Take flight",
-      sled: "Ride the board",
+      fly: "Uppercut",
+      sled: "Slide kick",
       sound: "Sound",
       routes: [
-        "Night ride",
-        "Encore",
+        "Hard Battle 2",
+        "Pure Raceway",
         "Plains Stage",
         "Finish line",
         "Virtual Rush",
@@ -93,7 +89,6 @@ document.documentElement.lang = zh ? "zh" : "en";
 document.title = words.name;
 for (const [id, key] of [
   ["name", "name"],
-  ["track", "track"],
   ["fly", "fly"],
   ["sled", "sled"],
   ["scoreLabel", "score"],

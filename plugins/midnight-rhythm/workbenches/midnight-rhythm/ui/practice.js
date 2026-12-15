@@ -9,13 +9,9 @@ const trackEnd = () => drill?.to ?? duration;
 const stamp = (s) =>
   Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 function phrases() {
-  const startBeat = route < 2 ? 2 : 4;
   const groups = [];
-  for (const note of chart) {
-    const index = Math.floor((note.time / beat - startBeat + 1e-6) / 16);
-    (groups[index] ??= []).push(note);
-  }
-  return groups.map((slice, index) => {
+  for (const note of chart) (groups[note.phrase] ??= []).push(note);
+  return groups.filter(Boolean).map((slice, index) => {
     const first = slice[0].time;
     const last = Math.max(...slice.map((n) => n.time + n.length));
     return {

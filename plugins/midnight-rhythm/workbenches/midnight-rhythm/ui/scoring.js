@@ -1,6 +1,25 @@
 "use strict";
 
 // The note cursor and counters belong to one performance. The chart is never mutated.
+// Effects keep their own short history. The two halves of a chord may be
+// pressed in either order and must survive a second input in the same frame.
+const impacts = [];
+let swing = 0,
+  ignition = -Infinity;
+function showEnergy() {
+  const hot = phase === "playing" && combo >= 15;
+  if (document.body.dataset.fever !== String(hot))
+    document.body.dataset.fever = String(hot);
+  energy.update(combo, phase);
+}
+function onImpact(t, lane, kind, pair = false) {
+  if (kind !== "empty" && kind !== "miss") {
+    if (combo === 15 && kind !== "hold") ignition = t;
+    hitSound(lane, kind, combo);
+  }
+  impacts.push({ t, lane, kind, combo, swing, pair });
+  if (impacts.length > 8) impacts.shift();
+}
 let missedTimes = new Set(),
   padTimes = [-Infinity, -Infinity],
   cursor = 0,
@@ -17,6 +36,9 @@ let missedTimes = new Set(),
   lastHit = null,
   action = null;
 function resetScore() {
+  impacts.length = 0;
+  ignition = -Infinity;
+  swing = 0;
   missedTimes = new Set();
   padTimes.fill(-Infinity);
   timing = [];
@@ -31,17 +53,7 @@ function resetScore() {
 function scoreView() {
   $("score").textContent = points.toLocaleString();
   $("combo").textContent = combo + "×";
-  const chain = $("chain");
-  chain.hidden = combo < 5 || phase !== "playing";
-  if (!chain.hidden) {
-    chain.textContent =
-      (combo >= 15 ? (zh ? "高能  " : "FEVER  ") : "") + combo + " ×";
-    if (motion)
-      chain.animate(
-        [{ transform: "scale(1.23) rotate(-4deg)" }, { transform: "scale(1)" }],
-        { duration: 170, easing: "ease-out" },
-      );
-  }
+  showEnergy();
 }
 function finishHold(t) {
   if (activeHold && t >= activeHold.note.time + activeHold.note.length) {
@@ -50,7 +62,7 @@ function finishHold(t) {
     points += 80;
     activeHold = null;
     lastHit = { t, lane, label: words.held + " +80" };
-    tone(hz(lane ? 69 : 81), audio.currentTime, 0.13, 0.085);
+    onImpact(t, lane, "hold");
     scoreView();
   }
 }
@@ -73,7 +85,8 @@ function release(control) {
 function strike(lane, control) {
   if (phase !== "playing") return;
   const t = chartTime();
-  action = { lane, t };
+  swing ^= 1;
+  action = { lane, t, swing };
   padTimes[lane] = t;
   judge(lane, t, control);
   draw(t);
@@ -91,6 +104,7 @@ function judge(lane, t, control) {
     }
   }
   if (!nearest) {
+    onImpact(t, lane, "empty");
     if (t >= notes[0].time - 0.205) {
       missedPresses++;
       points = Math.max(0, points - 25);
@@ -134,12 +148,12 @@ function judge(lane, t, control) {
             ? words.early
             : words.late,
   };
-  tone(
-    hz(lane ? 62 : 74),
-    audio.currentTime,
-    0.082,
-    perfect ? 0.085 : 0.055,
-    "sine",
+  if (chord && action) action.chord = true;
+  onImpact(
+    t,
+    lane,
+    chord ? "chord" : perfect ? "perfect" : "great",
+    Boolean(chord),
   );
   scoreView();
 }
@@ -155,6 +169,7 @@ function advanceScore(t) {
       counts[2]++;
       missedTimes.add(n.time);
       lastHit = { t, lane: n.lane, label: "Miss", miss: true };
+      onImpact(t, n.lane, "miss");
       scoreView();
     }
   }

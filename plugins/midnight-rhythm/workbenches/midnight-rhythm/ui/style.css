@@ -187,8 +187,7 @@ body[data-phase="playing"] nav button {
 .board,
 .playing-song,
 .pads,
-.meter,
-#chain {
+.meter {
   position: absolute;
 }
 .board {
@@ -230,21 +229,7 @@ body[data-phase="playing"] nav button {
 .combo small {
   color: var(--sun);
 }
-#chain {
-  top: 14%;
-  left: 35%;
-  width: 30%;
-  text-align: center;
-  color: var(--sun);
-  text-shadow: 3px 4px var(--pink);
-  paint-order: stroke fill;
-  -webkit-text-stroke: 0.13em var(--ink);
-  font:
-    1000 italic clamp(24px, min(5.3vw, 7vh), 92px)/1 system-ui,
-    sans-serif;
-  white-space: nowrap;
-  pointer-events: none;
-}
+
 .playing-song {
   display: flex;
   align-items: center;
@@ -503,11 +488,6 @@ body:not([data-phase="playing"]) .rider * {
     width: 96%;
     left: 2%;
   }
-  #chain {
-    width: 64%;
-    left: 18%;
-    top: 17%;
-  }
 }
 @media (max-height: 490px) {
   .playing-song {
@@ -531,10 +511,7 @@ body:not([data-phase="playing"]) .rider * {
   .combo {
     display: none;
   }
-  #chain {
-    top: 13%;
-    font-size: 6vh;
-  }
+
   body[data-phase="playing"] nav button {
     width: 36px;
     font-size: 15px;

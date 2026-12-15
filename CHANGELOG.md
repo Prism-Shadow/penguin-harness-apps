@@ -8,9 +8,9 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 Frostline opens at 24 m/s. Tap anywhere to jump, hold to backflip and release to line up the landing. The game stays at full speed through every approach. Race the snow, ride a fox, deploy a sail and earn twelve stamps across four regions. Left-handed controls and a 560 m gate course are available.
 
-### @penguinharness/midnight-rhythm 0.2.0-rc.7
+### @penguinharness/midnight-rhythm 0.2.0-rc.8
 
-Browse five illustrated sleeves and preview 16 beats of any song offline. Play on a full-screen city stage with animated notes, hold ribbons and linked chords. Check your timing distribution, then jump straight into the four bars with the most misses. Practice scores stay separate from full-song records.
+Preview five offline recordings, including Hard Battle 2 and Pure Raceway. The charts follow measured attacks in the music. Uppercuts and slide kicks land on the stars, linked chords flash across both lanes and a streak of fifteen lights up the city. Check your timing distribution, then jump straight into the four bars with the most misses. Practice scores stay separate from full-song records.
 
 ### @penguinharness/worlds-anthems 0.1.0-rc.6
 

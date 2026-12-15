@@ -12,6 +12,7 @@
 
     <link rel="stylesheet" href="./poses.css" />
     <link rel="stylesheet" href="./results.css" />
+    <link rel="stylesheet" href="./energy.css" />
   </head>
   <body data-phase="ready">
     <svg aria-hidden="true" class="sprites" xmlns="http://www.w3.org/2000/svg">
@@ -424,6 +425,169 @@
                 stroke-width="1.2"
               />
             </g>
+            <!-- Removable stage costume. The star on the cuffs echoes the headphones. -->
+            <g id="mr-mitt" stroke="#151434" stroke-width="2.6">
+              <path
+                d="M-16 -8Q-13 -18 -1 -18L9 -17Q19 -15 20 -5Q22 5 16 12Q10 18 -6 15L-19 8Z"
+                fill="var(--mitt)"
+              />
+              <path
+                d="M-5 -16Q13 -19 17 -9L15 1Q10 -12 -10 -9Z"
+                fill="var(--mitt-lit)"
+                stroke="none"
+              />
+              <path
+                d="M-6 -14Q-3 -17 7 -14"
+                stroke="white"
+                stroke-width="2.6"
+                fill="none"
+              />
+              <path
+                d="M17 -5Q19 9 11 12L-5 14L-9 7Q8 11 17 -5Z"
+                fill="var(--mitt-dark)"
+                stroke="none"
+              />
+              <path
+                d="M-16 -1Q-7 -6 -2 0Q3 0 2 5Q1 11 -8 10Q-13 10 -16 7"
+                fill="var(--mitt)"
+                stroke-width="2.2"
+              />
+              <path
+                d="M-12 0Q-7 -2 -4 1"
+                stroke="var(--mitt-lit)"
+                fill="none"
+                stroke-width="2"
+              />
+              <path
+                d="M-1 -7Q7 -5 8 -1M10 -9Q14 -8 15 -5"
+                fill="none"
+                stroke="var(--mitt-dark)"
+                stroke-width="1.5"
+              />
+              <path
+                d="M-25 -10L-14 -11Q-11 -3 -13 12L-25 11Q-28 -1 -25 -10Z"
+                fill="#5253cb"
+              />
+              <path
+                d="M-26 -6L-14 -7L-14 -3L-26 -2ZM-25 7L-14 7L-14 10L-25 10Z"
+                stroke="none"
+                fill="#faffdd"
+              />
+              <use
+                href="#mr-star"
+                transform="translate(-18 1) scale(.78)"
+                fill="#ffe239"
+                stroke-width="1.9"
+              />
+            </g>
+            <!-- Foreshortened high-top with a chunky rubber sole and a winged ankle patch. -->
+            <g id="mr-boot" stroke="#171532" stroke-width="2.5">
+              <path
+                d="M-20 6L-25 -10L-12 -13L-4 -10L6 -19Q14 -21 17 -13L18 10Q15 18 4 18Q-2 17 -14 11Z"
+                fill="var(--boot)"
+              />
+              <path
+                d="M-15 9L-3 -1L7 -7L14 -6L14 12L6 15L-1 14Z"
+                fill="var(--boot-dark)"
+                stroke="none"
+              />
+              <path
+                d="M-4 -10Q8 -25 15 -13L15 -7Q8 -13 -1 -5Z"
+                fill="#fff2c5"
+                stroke-width="1.9"
+              />
+              <path
+                d="M13 -18Q17 -19 19 -12L20 11Q19 20 9 19L1 17L1 12Q11 14 11 7Z"
+                fill="#ffdb43"
+              />
+              <path
+                d="M19 -5L15 -5M20 0L15 0M20 5L15 5M18 11L14 10"
+                fill="none"
+                stroke-width="1.8"
+              />
+              <path
+                d="M-6 -8L-2 -4M-11 -8L-6 -3"
+                stroke="#fff7d4"
+                stroke-width="2.5"
+              />
+              <path
+                d="M-22 -7L-26 -17L-8 -3L-17 3L-28 -5Z"
+                fill="#fff4ba"
+                stroke-width="1.8"
+              />
+              <circle cx="-11" cy="4" r="7" fill="#ffdb43" stroke-width="2.1" />
+              <use
+                href="#mr-star"
+                transform="translate(-11 4) rotate(-9) scale(.63)"
+                stroke="none"
+                fill="#cd2757"
+              />
+              <path d="M1 2L7 -1M2 6L7 3" stroke="#fff5cf" stroke-width="2.4" />
+            </g>
+            <g id="mr-battle-face">
+              <use href="#mr-head" />
+              <circle
+                cx="31.5"
+                cy="28.5"
+                r="10.5"
+                fill="none"
+                stroke="var(--mr-ring,transparent)"
+                stroke-width="1.8"
+              />
+              <path
+                d="M58 34Q62 36 70 33Q70 43 65 43Q60 42 58 34Z"
+                fill="#9a203e"
+                stroke="#231532"
+                stroke-width="1.6"
+              />
+              <path d="M62 40Q64 37 68 39Q67 43 62 40" fill="#ff8193" />
+              <path
+                d="M20 18L18 12L25 15L25 9L32 15"
+                fill="#ffe445"
+                stroke="#211635"
+                stroke-width="1.8"
+                style="display: var(--mr-crown, none)"
+              />
+              <g style="display: var(--mr-spark-eyes, none)">
+                <use
+                  href="#mr-star"
+                  transform="translate(54.5 27) scale(.49)"
+                  fill="#ffe434"
+                />
+                <use
+                  href="#mr-star"
+                  transform="translate(70.5 25.4) scale(.42)"
+                  fill="#ffe434"
+                />
+              </g>
+            </g>
+            <g id="mr-twisted">
+              <path
+                d="M29 37Q19 40 17 53L8 57L17 61Q23 74 47 68Q65 64 60 39Z"
+                fill="#443aa2"
+                stroke="#151434"
+                stroke-width="2.7"
+              />
+              <path d="M13 57L24 56Q25 65 41 67Q22 70 19 59Z" fill="#27225a" />
+              <path
+                d="M42 42Q28 55 37 64Q47 71 57 59Q65 49 51 42Z"
+                fill="#fff6de"
+              />
+              <path d="M37 58Q47 65 58 54Q50 71 37 62Z" fill="#fcd4b8" />
+            </g>
+            <g id="mr-seated">
+              <path
+                d="M17 47L45 32Q64 34 69 59Q64 71 42 69Q24 68 17 47Z"
+                fill="#43399e"
+                stroke="#151434"
+                stroke-width="2.7"
+              />
+              <path
+                d="M34 46Q57 39 66 58Q56 66 44 65Q36 62 34 46Z"
+                fill="#fff8e5"
+              />
+              <path d="M40 55Q47 62 62 58Q47 69 40 55" fill="#fbd4bb" />
+            </g>
           </defs>
 
           <g class="mr-combo" display="none">
@@ -603,6 +767,137 @@
             <use href="#mr-foot" transform="translate(29 64) rotate(4)" />
             <use href="#mr-foot" transform="translate(61 62) rotate(-9)" />
             <use href="#mr-head" transform="translate(0 13) scale(1 .9)" />
+          </g>
+          <!-- The stage advances these cels from its audio clock. No animation timer owns a hit. -->
+          <g class="mr-action" display="none">
+            <g class="mr-deck">
+              <use href="#mr-jet" class="mr-boost" />
+              <use href="#mr-board" />
+            </g>
+
+            <g class="mr-striker">
+              <g class="mr-lift">
+                <g transform="translate(-4 4) rotate(-32 31 42)">
+                  <use href="#mr-streamer" class="mr-stream" />
+                </g>
+                <use href="#mr-twisted" />
+                <use
+                  href="#mr-collar"
+                  transform="translate(-5 -2) rotate(-7 45 44)"
+                />
+                <g transform="translate(27 47)">
+                  <use href="#mr-wing" class="mr-backhand" />
+                </g>
+                <use href="#mr-foot" transform="translate(25 64) rotate(17)" />
+                <use
+                  href="#mr-foot"
+                  class="mr-knee"
+                  transform="translate(54 59) rotate(-33)"
+                />
+                <g transform="translate(-8 -1) rotate(-7 48 36)">
+                  <use href="#mr-battle-face" class="mr-attack-head" />
+                </g>
+              </g>
+
+              <g class="mr-slide">
+                <use
+                  href="#mr-wing"
+                  transform="translate(54 40) rotate(157) scale(1.02 .9)"
+                />
+                <use href="#mr-seated" />
+                <g
+                  transform="translate(-10 -3) rotate(12 31 42) scale(1.2 1.1)"
+                >
+                  <use href="#mr-streamer" class="mr-stream" />
+                </g>
+                <use
+                  href="#mr-collar"
+                  transform="translate(-8 6) rotate(8 45 44)"
+                />
+                <path
+                  d="M29 46Q15 47 5 68Q4 72 12 70Q26 66 34 51"
+                  fill="#534ebc"
+                  stroke="#171632"
+                  stroke-width="2.8"
+                />
+                <path d="M9 66L23 56L15 65Z" fill="#797ffd" />
+                <use href="#mr-foot" transform="translate(43 64) rotate(3)" />
+                <g transform="translate(-15 4) rotate(11 42 34)">
+                  <use href="#mr-battle-face" class="mr-attack-head" />
+                </g>
+              </g>
+            </g>
+
+            <g class="mr-strike-leg">
+              <path
+                class="mr-long"
+                d="M49 57Q61 48 70 51L89 48L92 65L65 66Q52 70 49 57Z"
+                fill="#343277"
+                stroke="#171632"
+                stroke-width="2.6"
+              />
+              <path
+                class="mr-long"
+                d="M57 55L79 52L80 56L56 60Z"
+                fill="#8886fb"
+              />
+              <path
+                class="mr-long"
+                d="M72 52L74 64M77 52L79 64"
+                stroke="#fff4bf"
+                stroke-width="2.2"
+              />
+              <path
+                class="mr-fold"
+                d="M50 57Q52 48 58 49Q63 47 72 59L69 66Q60 69 54 64Z"
+                fill="#4944a1"
+                stroke="#151434"
+                stroke-width="2.5"
+              />
+              <path
+                class="mr-fold"
+                d="M53 56Q55 49 60 52L64 56Z"
+                fill="#8886fb"
+              />
+              <g class="mr-shoe">
+                <use href="#mr-boot" />
+              </g>
+            </g>
+
+            <g class="mr-strike-arm">
+              <path
+                class="mr-long"
+                d="M44 48Q52 40 62 41L88 27L94 39L65 54Q46 62 44 48Z"
+                fill="#4c47bb"
+                stroke="#171532"
+                stroke-width="2.8"
+              />
+              <path
+                class="mr-long"
+                d="M49 48L63 44L83 33L83 37L61 48Z"
+                fill="#979aff"
+              />
+              <path
+                class="mr-long"
+                d="M47 51Q55 55 67 49L83 41Q57 59 47 51Z"
+                fill="#2d2569"
+              />
+              <path
+                class="mr-fold"
+                d="M39 50Q44 46 57 47L68 42Q79 42 75 53Q63 56 56 59Q44 61 39 55Z"
+                fill="#4b43a8"
+                stroke="#171532"
+                stroke-width="2.6"
+              />
+              <path
+                class="mr-fold"
+                d="M43 51Q48 48 65 47L54 52Z"
+                fill="#958eff"
+              />
+              <g class="mr-punch">
+                <use href="#mr-mitt" />
+              </g>
+            </g>
           </g>
         </svg>
 
@@ -813,6 +1108,8 @@
     <script src="./audio.js"></script>
     <script src="./scoring.js"></script>
     <script src="./scenery.js"></script>
+    <script src="./energy.js"></script>
+    <script src="./impact.js"></script>
     <script src="./stage.js"></script>
     <script src="./controls.js"></script>
     <script src="./practice.js"></script>

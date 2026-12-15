@@ -377,12 +377,13 @@ function platform(w, h, k, drift, flash, bar, y) {
       );
   }
 }
+const feverPalette = ["#6a0b59", "#bb1657", "#f34563", "#ff794c", "#ffc834"];
 function nightRail(w, h, t, platformY) {
-  const pulse = motion ? t / beat : 0;
+  const pulse = motion ? beatClock(t) : 0;
   const flash = motion ? Math.pow(1 - (pulse % 1), 3) : 0;
   const drift = motion ? t : 0;
   const k = Math.max(0.42, Math.min(h / 540, w / 600, 1.75));
-  const palette = nightColours[route] || nightColours[0];
+  const palette = combo >= 15 ? feverPalette : nightColours[route];
   const bar = Math.floor(pulse) % 4;
   firmament(w, h, drift, flash, palette, k);
   skyFerry(w, h, drift, k, palette, flash);

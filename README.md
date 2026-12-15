@@ -27,7 +27,7 @@ The linked source revisions retain contributor history, including Yaowei Zheng (
 
 [Pocket Arcade](plugins/pocket-arcade) includes ten original keyboard and touch games that also open offline.
 
-[Midnight Rhythm](plugins/midnight-rhythm) is an original two-lane rhythm game with keyboard and touch controls. Choose from five tracks, including three bundled recordings, and three difficulty levels.
+[Midnight Rhythm](plugins/midnight-rhythm) is an original two-lane rhythm game with keyboard and touch controls. Choose from five bundled recordings, each with three difficulty levels and a chart timed to the music.
 
 [Download the workbench packages from GitHub Releases](https://github.com/Prism-Shadow/penguin-harness-apps/releases).
 

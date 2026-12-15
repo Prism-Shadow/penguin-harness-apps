@@ -1,6 +1,6 @@
 "use strict";
 
-// Use the same recordings and synthesizer as the game. A preview never starts
+// Use the same local recording as the game. A preview never starts
 // a chart, advances the score or gets permission to resume after a song change.
 let audition = null;
 function setListening(on) {
@@ -38,13 +38,9 @@ async function listen() {
   setListening(true);
   try {
     prepareSound();
-    const from = 16 * beat;
-    if (music) music.currentTime = from;
-    else nextTick = 32;
-    await resumeSound(false);
+    music.currentTime = clubTracks[route].preview;
+    await resumeSound();
     if (request !== audition) return;
-    origin -= from;
-    startSchedule();
     request.timer = setTimeout(stopPreview, beat * 16000);
   } catch {
     if (request !== audition) return;
@@ -138,8 +134,8 @@ sleeve.addEventListener("lostpointercapture", () => {
 });
 const controlsCopy = zh
   ? [
-      ["上轨", "按 F 或 ↑，也可以点左侧青色键。"],
-      ["下轨", "按 J 或 ↓，也可以点右侧橙色键。"],
+      ["上轨", "按 F 或 ↑，也可以点左侧青色键出拳。"],
+      ["下轨", "按 J 或 ↓，也可以点右侧橙色键滑铲。"],
       ["长音与双押", "光带从头按到尾。遇到金色连线，同时按下两键。"],
       ["选曲", "左右键换曲，上下键切难度。也可以左右滑动封面。"],
     ]

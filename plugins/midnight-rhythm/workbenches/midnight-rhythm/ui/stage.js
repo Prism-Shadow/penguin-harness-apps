@@ -4,81 +4,128 @@ function riderScale(w, h) {
   return Math.max(0.58, Math.min(1.98, w / 470, h / 310));
 }
 
+// Use the chart clock for every pose, so pausing cannot advance an attack.
+// Hit-stop affects the drawing only. The music and incoming notes never wait.
 function paintRider(w, h, gate, lanes, t) {
-  // The strike owns the pose even before a note arrives. Only judge() owns score and timing.
-  const age =
-    activeHold && activeHold.note.lane === action?.lane
-      ? 0.2
-      : action
-        ? Math.max(0, t - action.t)
-        : Infinity;
-  const size = riderScale(w, h);
-  const recoil = motion && age < 0.19 ? Math.sin((Math.PI * age) / 0.19) : 0;
-  const x = gate - 46 * size + recoil * 6 * size;
-  const ground = lanes[1] - 9 * size;
-  const high = lanes[0] - 3 * size;
+  const size = riderScale(w, h),
+    hot = combo >= 15;
+  const holding = activeHold && activeHold.note.lane === action?.lane;
+  const age = action ? Math.max(0, (t - action.t) / tempo()) : Infinity;
+  const upper = action?.lane === 0 && !action.chord;
+  const strike = age < 0.275 || holding;
+  const step =
+    motion && age < 0.024
+      ? "windup"
+      : age < 0.11 || holding || !motion
+        ? "impact"
+        : age < 0.195
+          ? "follow"
+          : "recover";
+  const pose =
+    upper && (age < 0.51 || holding)
+      ? "flight"
+      : strike || (!upper && age < 0.35)
+        ? "carve"
+        : upper && age < 0.63
+          ? "land"
+          : "coast";
+  const ground = lanes[1] - 9 * size,
+    high = lanes[0] + 20 * size;
+  const lunge =
+    motion && strike
+      ? step === "windup"
+        ? -10
+        : step === "follow"
+          ? 3
+          : step === "recover"
+            ? -4
+            : 0
+      : 0;
+  let x = gate - (strike ? 51 - lunge : 53) * size;
   let y = ground,
-    angle = 0,
-    pose = "coast";
-  if (action?.lane === 0 && age < 0.56) {
-    pose = "flight";
-    const lift =
-      age < 0.13
-        ? 0.73 + 0.27 * Math.sin(((age / 0.13) * Math.PI) / 2)
-        : age < 0.29
-          ? 1
-          : 1 - Math.pow((age - 0.29) / 0.27, 1.65);
-    y = motion ? ground + (high - ground) * lift : high;
-    angle = motion ? -10 + 18 * Math.max(0, (age - 0.29) / 0.27) : -4;
-  } else if (action && (action.lane === 1 ? age < 0.43 : age < 0.7)) {
-    pose = action.lane === 1 ? "carve" : "land";
-    y = ground + (motion ? 7 + 3 * Math.sin(age * 16) : 9) * size;
-    angle = -2;
+    angle = 0;
+  if (pose === "flight") {
+    // The glove lands on the star, then the board falls in a short arc.
+    const rise = age < 0.024 ? 0.79 + (0.21 * age) / 0.024 : 1;
+    const fall = holding ? 0 : Math.max(0, (age - 0.225) / 0.285);
+    y = motion ? ground + (high - ground) * rise * (1 - fall * fall) : high;
+    if (motion)
+      angle =
+        age < 0.024
+          ? -9
+          : holding
+            ? 0
+            : age < 0.115
+              ? 0
+              : -7 * Math.sin(((age - 0.115) / 0.395) * Math.PI) + 13 * fall;
+  } else if (pose !== "coast") {
+    y +=
+      size *
+      (age < 0.024 || pose === "land" || impacts.at(-1)?.kind === "empty"
+        ? 8
+        : -3);
+    if (motion) angle = pose === "land" ? 5 : step === "follow" ? -4 : 0;
   } else if (motion) {
-    y -= (1 - Math.cos((t / beat) * Math.PI * 2)) * 2.1 * size;
+    y -= size * 2.3 * (1 - Math.cos(beatClock(t) * Math.PI * 2));
   }
   const rider = $("rider");
-  if (rider.dataset.pose !== pose) rider.dataset.pose = pose;
+  const attrs = {
+    pose,
+    fever: String(hot),
+    strike: strike ? (action.chord ? "both" : upper ? "upper" : "lower") : null,
+    step: strike ? step : null,
+    swing: strike ? String(action.swing) : null,
+  };
+  for (const key in attrs) {
+    const value = attrs[key];
+    if (value === null) {
+      if (key in rider.dataset) delete rider.dataset[key];
+    } else if (rider.dataset[key] !== value) rider.dataset[key] = value;
+  }
+  const squash = motion && age < 0.024 ? 0.9 : 1;
   rider.style.transform =
     "translate(" +
     (x - 52) +
     "px," +
     (y - 44) +
     "px) scale(" +
-    size * (1 + recoil * 0.08) +
+    size +
+    "," +
+    size * squash +
     ") rotate(" +
     angle +
     "deg)";
   $("high").classList.toggle(
     "struck",
-    t - padTimes[0] < 0.15 || activeHold?.note.lane === 0,
+    t - padTimes[0] < 0.15 * tempo() || activeHold?.note.lane === 0,
   );
   $("low").classList.toggle(
     "struck",
-    t - padTimes[1] < 0.15 || activeHold?.note.lane === 1,
+    t - padTimes[1] < 0.15 * tempo() || activeHold?.note.lane === 1,
   );
-  if (!motion || !action) return;
-  const burst = action.lane === 0 && age >= 0.56 ? age - 0.56 : age;
-  if (burst > 0.3) return;
+  if (!motion || (!hot && !strike)) return;
   ctx.save();
-  ctx.globalAlpha = (1 - burst / 0.3) * 0.85;
-  const originY =
-    action.lane === 0 && age < 0.56 ? y + 13 * size : y + 23 * size;
+  ctx.translate(x, y);
+  ctx.scale(size, size);
+  const power = holding ? 0.8 : Math.max(0, 1 - age / 0.275);
+  const trail = hot ? 1 : power;
+  ctx.globalAlpha = 0.5 + 0.48 * trail;
   for (let i = 0; i < 7; i++) {
-    const length = (9 + (i % 4) * 5) * size;
-    const dx = (28 + burst * (66 + i * 29)) * size;
-    const dy = (i - 3) * (2 + burst * 13) * size;
+    const length = (18 + ((i * 29) % 35)) * trail;
+    const dy = (i - 3) * 6;
+    const dx = -27 - ((i * 61 + t * 186) % 31);
     line(
-      x - dx,
-      originY + dy,
-      x - dx - length,
-      originY + dy + 3 * size,
-      i % 2 ? "#ffe5ae" : "#a5fff4",
-      (2.8 - (i % 3) * 0.5) * size,
+      dx,
+      dy,
+      dx - length,
+      dy + 2,
+      hot ? (i % 2 ? "#ff476c" : "#ffe785") : i % 2 ? peach : mint,
+      (i % 3) + 1.3,
     );
   }
   ctx.restore();
 }
+
 // Each courier has a different silhouette. The arrow is always upright
 // relative to its lane and the face stays right-side-up in both lanes.
 function note(x, y, r, lane, charged, phase) {
@@ -220,50 +267,77 @@ function linkNotes(x, lanes, r) {
     );
   }
 }
-function impact(x, y, r, age, colour) {
-  ctx.save();
-  ctx.translate(x, y);
-  const travel = 1 - (1 - age) * (1 - age);
-  const ring = r * (0.98 + travel * 1.55);
-  ctx.globalAlpha = 1 - age;
-  ctx.lineWidth = Math.max(1, r * (0.26 - 0.24 * travel));
-  ctx.strokeStyle = colour;
-  ctx.beginPath();
-  ctx.arc(0, 0, ring, 0, Math.PI * 2);
-  ctx.stroke();
-  if (age < 0.44) {
+// Only the distant scenery moves on contact. The hit circles and both note
+// streams are drawn later at exactly the same coordinates as in normal play.
+function stageBackdrop(w, h, t, platformY) {
+  const hot = combo >= 15;
+  const hit = impacts.at(-1);
+  const age = hit ? (t - hit.t) / tempo() : Infinity;
+  const kick =
+    motion &&
+    age >= 0 &&
+    age < 0.13 &&
+    hit.kind !== "miss" &&
+    hit.kind !== "empty"
+      ? Math.sin(age * 65) *
+        (1 - age / 0.13) ** 2 *
+        (hit.pair ? 8 : hot ? 5 : 3)
+      : 0;
+  if (kick) {
     ctx.save();
-    ctx.scale(r / 23, r / 23);
-    ctx.rotate(travel * 0.45);
-    ctx.globalAlpha = (1 - age / 0.44) * 0.95;
-    motif(
-      "M-13 -14L-9 -37L1 -18L27 -34L18 -10L46 1L18 8L26 30L5 15L-8 34L-14 11L-39 8L-20 -3L-36 -26Z",
-      colour,
-    );
-    motif(
-      "M-7 -6L0 -26L4 -8L23 -5L8 2L11 16L0 9L-19 15L-10 1L-21 -9Z",
-      "#fffee4",
-    );
-    ctx.restore();
+    ctx.translate(kick - 6, -Math.abs(kick) * 0.52);
+    ctx.scale(1 + 12 / w, 1 + 8 / h);
   }
-  for (let i = 0; i < 8; i++) {
-    const angle = i * Math.PI * 0.25 + 0.32 * travel;
-    const d = ring + r * travel * (i % 3 === 0 ? 1.45 : 0.42);
-    const px = Math.cos(angle) * d,
-      py = Math.sin(angle) * d;
-    if (i % 2) sparkle(px, py, r * (0.58 - 0.37 * age), "#fff5b2");
-    else
-      line(
-        px,
-        py,
-        px + Math.cos(angle) * r * 0.48,
-        py + Math.sin(angle) * r * 0.48,
-        colour,
-        r * 0.14,
+  nightRail(w, h, t, platformY);
+  if (kick) ctx.restore();
+  if (!hot) return;
+  const since = (t - ignition) / tempo();
+  const surge = motion ? Math.max(0, 1 - since / 0.7) : 0;
+  const pulse = motion ? Math.pow(1 - (beatClock(t) % 1), 3) : 0;
+  const dx = w * 0.52,
+    dy = h * 0.5;
+  ctx.save();
+  // Broken beams accelerate outwards on ignition. Keep the middle quiet.
+  for (let i = 0; i < 32; i++) {
+    const sign = i % 2 === 0 ? 1 : -1;
+    const a = (i * 0.618034) % 1;
+    const z = motion ? (a + t * (0.58 + (i % 4) * 0.05)) % 1 : a;
+    const y = dy + sign * h * (0.3 + z * 0.24);
+    const x = dx + (1.5 * ((i * 0.41421) % 1) - 0.75) * w * (1 + z * 0.4);
+    const size = (0.18 + surge * 0.38) * z + 0.04;
+    const breadth = (2 + surge * 6 + z * 6) * Math.min(1, w / 750);
+    ctx.globalAlpha = Math.min(1, 0.4 + surge + 0.28 * pulse);
+    shape(
+      [
+        [x - breadth, y],
+        [x + breadth, y],
+        [x + (dx - x) * size, y + (dy - y) * size],
+      ],
+      i % 3 ? "#ffc336" : "#ffdbdc",
+    );
+  }
+  ctx.globalAlpha = 1;
+  for (const side of [0, 1]) {
+    const edge = side ? h : 0,
+      dir = side ? -1 : 1;
+    const height = Math.max(3, Math.min(10, h * 0.01)) * (1 + pulse * 0.64);
+    block(0, edge, w, dir * height, "#ff356d");
+    for (let j = 0; j < 24; j++) {
+      const x = (j / 24) * w;
+      const k = height * (1.1 + ((j * 19) % 5) * 0.28 + surge * 2) * dir;
+      shape(
+        [
+          [x, edge],
+          [x + w * 0.042, edge],
+          [x - (j % 3) * 6, edge + k],
+        ],
+        j % 3 ? "#ff4772" : "#ffe754",
       );
+    }
   }
   ctx.restore();
 }
+
 function judgement(hit, age, w, h, gate, lanes, radius) {
   ctx.save();
   const fade = Math.min(1, (0.65 - age) * 5);
@@ -276,7 +350,7 @@ function judgement(hit, age, w, h, gate, lanes, radius) {
         ? peach
         : mint;
   const fontSize =
-    Math.max(13, Math.min(32, radius * 1.13)) * (1 + punch * 0.075);
+    Math.max(13, Math.min(32, radius * 1.13)) * (1 + punch * 0.22);
   ctx.font = "italic 950 " + fontSize + "px system-ui";
   const label = hit.label === "Miss" ? (zh ? "漏拍" : "Miss") : hit.label;
   // SVG artwork sits above the canvas. Leave room for its widest recoil,
@@ -289,6 +363,7 @@ function judgement(hit, age, w, h, gate, lanes, radius) {
   const side = width / 2 + fontSize * 0.38;
   const depth = fontSize * 0.72;
   ctx.translate(x, y);
+  if (motion) ctx.rotate(-0.09 * punch);
   ctx.globalAlpha = fade;
   shape(
     [
@@ -349,19 +424,12 @@ function draw(t) {
   const platformY =
     lanes[1] +
     Math.min(h * 0.079, Math.max(radius * 1.44, riderScale(w, h) * 29));
-  nightRail(w, h, t, platformY);
+  stageBackdrop(w, h, t, platformY);
   // Eighth-note clusters retain room for the wings at phone widths.
   const approach = Math.min(2.45, ((w - gate) * beat) / (radius * 5.95));
   const pitch = ((w - gate) * beat) / approach;
-  const clock = motion ? t / beat : 0;
+  const clock = motion ? beatClock(t) : 0;
   const pulse = motion ? Math.pow(1 - (clock % 1), 3) : 0;
-  if (combo >= 15 && motion) {
-    for (let i = 0; i < 12; i++) {
-      const x = w * (1 - ((i * 0.618 + t * (0.75 + (i % 3) * 0.18)) % 1));
-      const y = h * (i % 2 ? 0.17 + 0.01 * i : 0.867 - 0.004 * i);
-      line(x, y, x + w * 0.095, y, i % 2 ? "#ffc398af" : "#a4fbd9b0", 2);
-    }
-  }
   for (let lane = 0; lane < 2; lane++)
     rails(w, lanes[lane], lane, gate, radius, pitch, clock, pulse);
   const visible = phase === "ready" ? chart : notes;
@@ -431,20 +499,10 @@ function draw(t) {
     ctx.fillText(caption, cx, cy - 11);
     ctx.restore();
   }
-  if (lastHit && t >= lastHit.t && t - lastHit.t < 0.65) {
-    const age = t - lastHit.t;
-    if (!lastHit.miss && motion && age < 0.32) {
-      for (let lane = 0; lane < 2; lane++) {
-        if (lastHit.chord || lane === lastHit.lane)
-          impact(
-            gate,
-            lanes[lane],
-            radius,
-            age / 0.32,
-            lastHit.chord ? "#ffe477" : lane ? peach : mint,
-          );
-      }
-    }
+  paintImpacts(w, h, gate, lanes, t);
+  energy.paint(t);
+  if (lastHit && t >= lastHit.t && t - lastHit.t < 0.65 * tempo()) {
+    const age = (t - lastHit.t) / tempo();
     judgement(lastHit, age, w, h, gate, lanes, radius);
   }
   const stop = Math.min(3, Math.max(0, Math.floor((t / duration) * 4)));

@@ -1,5 +1,5 @@
 // Practice a later phrase offline, repeat it, then return to ranked play.
-// The same controls and song clock must work for both kinds of soundtrack.
+// Both recordings must use the selected rate and preserve their own song clocks.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium } from "playwright-core";
@@ -9,7 +9,7 @@ for (const [route, rate] of [
   ["tour", "0.85"],
 ]) {
   test(
-    "practise the second phrase of " + route + " at reduced speed",
+    "practise a later phrase of " + route + " at reduced speed",
     async (t) => {
       const browser = await chromium.launch({ channel: "chromium" });
       t.after(() => browser.close());
@@ -25,7 +25,19 @@ for (const [route, rate] of [
       );
       await page.locator("#" + route).tap();
       await page.locator("#practice").tap();
-      await page.locator("#part").selectOption("1");
+      const segment = await page.evaluate(() => {
+        const part = phrases().find(
+          (p) => p.from > 0 && p.index > 0 && p.slice.length,
+        );
+        return {
+          index: part.index,
+          first: part.first,
+          count: part.slice.length,
+          from: part.from,
+          to: part.to,
+        };
+      });
+      await page.locator("#part").selectOption(String(segment.index));
       await page.locator("#speed").selectOption(rate);
       await page.locator("#run-practice").tap();
       await page.waitForFunction(
@@ -36,21 +48,27 @@ for (const [route, rate] of [
       assert.equal(await page.evaluate(() => combo), 1);
       assert.ok(
         await page.evaluate(
-          () =>
-            drill.from > 0 &&
+          ({ part, speed }) =>
+            drill.from === part.from &&
+            notes.length === part.count &&
             notes.length < chart.length &&
-            notes[0].time === drill.first &&
-            (!music || Math.abs(music.playbackRate - tempo()) < 0.001),
+            notes[0].time === part.first &&
+            music.currentTime >= part.first &&
+            !music.paused &&
+            Math.abs(music.playbackRate - speed) < 0.001 &&
+            tempo() === speed,
+          { part: segment, speed: Number(rate) },
         ),
       );
       await page.locator("#pause").tap();
-      const paused = await page.evaluate(() => elapsed());
+      const paused = await page.evaluate(() => music.currentTime);
       await page.waitForTimeout(140);
-      assert.equal(await page.evaluate(() => elapsed()), paused);
+      assert.equal(await page.evaluate(() => music.currentTime), paused);
       await page.locator("#start").tap();
-      await page
-        .getByRole("button", { name: "Repeat phrase" })
-        .waitFor({ timeout: 22000 });
+      await page.getByRole("button", { name: "Repeat phrase" }).waitFor({
+        timeout:
+          Math.ceil(((segment.to - segment.from) * 1000) / Number(rate)) + 5000,
+      });
       assert.equal(
         await page.evaluate(() => localStorage.getItem(recordKey())),
         null,
@@ -59,7 +77,12 @@ for (const [route, rate] of [
       await page.waitForFunction(() => phase === "playing");
       assert.ok(
         await page.evaluate(
-          () => points === 0 && elapsed() < drill.first && drill.index === 1,
+          (part) =>
+            points === 0 &&
+            music.currentTime >= part.from - 0.1 &&
+            music.currentTime < part.first &&
+            drill.index === part.index,
+          segment,
         ),
       );
       await page.locator("#pause").tap();
@@ -70,6 +93,7 @@ for (const [route, rate] of [
         await page.evaluate(
           () =>
             !drill &&
+            music.playbackRate === 1 &&
             tempo() === 1 &&
             notes.length === chart.length &&
             elapsed() < 1,

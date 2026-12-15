@@ -24,12 +24,27 @@ test("preview changes recordings with the sleeve, keeps the beat on difficulty c
   const page = await selection(t, { locale: "zh-CN" });
   await page.locator("#listen").click();
   await page.waitForFunction(
-    () => audition && audio.state === "running" && nextTick > 32,
+    () =>
+      audition &&
+      music?.readyState >= 2 &&
+      !music.paused &&
+      music.currentTime > 0,
   );
-  const first = await page.evaluateHandle(() => audio);
+  const first = await page.evaluateHandle(() => music);
+  const startsAt = await first.evaluate((track) => track.currentTime);
+  await page.waitForFunction((s) => music.currentTime > s + 0.05, startsAt);
+  const source = await first.evaluate((track) => track.currentSrc);
+  assert.match(source, /\.mp3$/i);
   await page.keyboard.press("ArrowLeft");
-  await page.waitForFunction(() => music?.currentTime > 8.05 && !music.paused);
-  assert.equal(await first.evaluate((ctx) => ctx.state), "closed");
+  await page.waitForFunction(
+    (previous) =>
+      music?.readyState >= 2 &&
+      music.currentTime > 0 &&
+      !music.paused &&
+      music.currentSrc !== previous,
+    source,
+  );
+  assert.equal(await first.evaluate((track) => track.paused), true);
   assert.equal(
     await page.locator("#rush").getAttribute("aria-pressed"),
     "true",

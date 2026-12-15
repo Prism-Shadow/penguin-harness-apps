@@ -8,18 +8,12 @@ function setPanel(state) {
   document.body.dataset.phase = state;
   phase = state;
   const p = $("panel");
-  $("chain").hidden = state !== "playing" || combo < 5;
+  showEnergy();
   if (state !== "playing") p.querySelector(".card").scrollTop = 0;
   $("select-song").textContent = zh ? "换曲" : "Songs";
   $("select-song").hidden = state !== "paused" && state !== "done";
   $("mix").textContent =
-    state === "ready"
-      ? route === 4
-        ? "Vitalezzz"
-        : route >= 2
-          ? "MintoDog"
-          : "PenguinHarness"
-      : $("track").textContent;
+    state === "ready" ? clubTracks[route].artist : $("track").textContent;
   $("settings").hidden = state !== "ready";
   $("practice").hidden = state !== "ready";
   document.querySelector(".pads").hidden = state !== "playing";
@@ -113,13 +107,13 @@ async function start() {
       notes = (drill?.slice ?? chart).map((note) => ({ ...note, hit: false }));
       resetScore();
     }
-    await resumeSound(resume);
+    await resumeSound();
   } catch {
     playbackError();
     return;
   }
   setPanel("playing");
-  startSchedule();
+
   if (document.hidden || !inView) {
     pause();
     return;

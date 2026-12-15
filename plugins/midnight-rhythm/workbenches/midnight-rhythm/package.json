@@ -1,9 +1,9 @@
 {
   "name": "midnight-rhythm-workbench",
-  "version": "0.2.0-rc.7",
+  "version": "0.2.0-rc.8",
   "type": "module",
   "penguin": {
-    "version": "2026.12.15.4",
+    "version": "2026.12.15.5",
     "appCenter": {
       "show": true,
       "title": "Midnight Rhythm",
