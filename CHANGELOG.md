@@ -1,6 +1,6 @@
 # Changelog
 
-Release tags group the plugin versions listed in each section. A GitHub prerelease uses `vYYYY.MM.DD-rc.N`, a stable release `vYYYY.MM.DD`. Both attach the installable tarballs and their SHA-512 catalog.
+Release tags group the plugin versions listed in each section. A GitHub prerelease uses `vYYYY.MM.DD-rc.N`, a stable release `vYYYY.MM.DD`. Both attach the installable tarballs and their SHA-512 catalog. A plugin released on its own uses `<slug>-v<version>`, takes its `### @penguinharness/<slug> <version>` section as notes and attaches only its own tarball.
 
 ## [Unreleased]
 
@@ -139,6 +139,14 @@ Build a course from a document, public link or topic. Find the supporting eviden
 ### @penguinharness/question-desk 0.1.0-rc.2
 
 Look up fourteen bilingual guides and follow their source links without calling a model. Ask questions in separate threads, follow up, pin and export conversations. The app keeps its own history alongside built-in Support.
+
+### @penguinharness/design-styles 0.1.0
+
+A new Design Style Library app. Browse ten UI design styles, each a Skill with tokens, typography, component rules, a reference card and an offline example page. Select styles and choose Install: a dialog asks which Agent of the Project to install them on, shows that Agent's state of each style, and says what confirming will do. Uninstalling asks the same way, listing only the Agents that hold a copy the app made. A same-name Skill the app did not install, or a copy edited on the Agent, is replaced or removed only when that dialog says so and you confirm. Each style has a startup prompt to copy and send in a new Session, shown in its detail view and after an install.
+
+### @penguinharness/penguin-hut 0.1.0
+
+A new Penguin Hut app: an illustrated bedroom and living room where a small penguin keeps its own day. Pat it, hand it a snack, switch the lamps and curtains, let it keep you company while you read or work, leave it notes, play a twelve-card memory game, collect keepsakes and save a photo. Only the chat calls a model, in a Session that may not run tools.
 
 ## [2026.12.14]
 

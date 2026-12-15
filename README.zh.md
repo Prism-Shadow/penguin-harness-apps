@@ -20,6 +20,8 @@
 | [Screen Studio 录屏工坊](plugins/screen-studio/README.zh.md) | 带弹簧物理自动缩放与原生鼠标追踪的录屏与演示视频工坊 | 原创工作台 |
 | [遥测与外传检测](plugins/privacy-guard/README.zh.md) | 本地拆解 macOS 应用包并监测实时网络流量，排查统计遥测、会话历史与本地代码库外传风险 | 原创工作台 |
 | [电子圣诞树](plugins/christmas-tree/README.zh.md) | 七层枝冠的星尘圣诞树，支持 14 秒开场长镜头、落雪、烟花、无极调色、挂照片、背景音乐与摄像头手势指挥 | 原创工作台 |
+| [设计风格库](plugins/design-styles/README.zh.md) | 十种界面设计风格 Skill 的图鉴，复制到你选择的 Agent，每种附参考卡片和可离线打开的示例页 | 原创工作台 |
+| [企鹅小屋](plugins/penguin-hut/README.zh.md) | 插画风格的两间小屋，一只小企鹅自己过日子：陪伴计时、小纸条、手账、翻牌小游戏与纪念卡 | 原创工作台 |
 
 原始代码中的提交记录保留了 Yaowei Zheng（hiyouga）及社区贡献者的署名。各包保留原有许可证、致谢、包名和工作台标识。角色对话依赖宿主的[应用数据目录](https://github.com/Prism-Shadow/penguin-harness/pull/1579)与[禁用工具的会话](https://github.com/Prism-Shadow/penguin-harness/pull/1588)，旧角色卡和记忆本的迁移方式见其说明。
 
@@ -49,6 +51,8 @@
 ## 发布
 
 各插件保留自己的版本号。同一次 GitHub 发布收录 `main` 上同一份已验证代码的全部插件，以日期标签标识。`v2026.11.23-rc.1` 是预发布，当天再次预发布时递增 RC 序号；`v2026.11.23` 是正式发布。先在 [CHANGELOG.md](CHANGELOG.md) 写下同名版本节，待源码与说明合并、验证通过后，再为该提交打标签。
+
+单个插件也可以单独发布，标签为 `<插件标识>-v<插件版本>`，例如 `penguin-hut-v0.1.0`。版本必须与 `plugins/<插件标识>/package.json` 一致，发布说明取 [CHANGELOG.md](CHANGELOG.md) 中该插件的 `### @penguinharness/<插件标识> <插件版本>` 一节。这样的发布只附带 `<插件标识>-<插件版本>.tgz` 和只有一行的 `packages.json`；插件版本是预发布版本时，它也是预发布，且不会成为最新发布。
 
 [发布工作流](.github/workflows/release.yml)运行检查、重建街机游戏，并为每个插件打包两次。每份发布都附上 `<插件标识>-<插件版本>.tgz` 和 `packages.json`；清单记录包名、版本、文件名与 SHA-512 摘要。工作流核对既有发布，确保同一包版本的内容一致。重试发布时会校验已上传的附件，再向草稿补发缺失文件。
 
