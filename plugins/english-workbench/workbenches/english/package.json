@@ -3,12 +3,12 @@
   "version": "1.0.0",
   "type": "module",
   "penguin": {
-    "version": "2026.11.21.1",
+    "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "English Learning Workbench",
+      "title": "English Learning",
       "titleZh": "英语学习工作台",
-      "icon": "ui/icon.svg"
+      "icon": "ui/mark.svg"
     },
     "modules": [
       {
@@ -27,7 +27,7 @@
             {
               "id": "english.main",
               "key": "main",
-              "title": "English Learning Workbench",
+              "title": "English Learning",
               "titleZh": "英语学习工作台",
               "renderer": {
                 "iframe": {
