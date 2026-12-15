@@ -13,7 +13,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         title: "PyBot · Self-Evolving Bot",
         titleZh: "PyBot · 自进化规则机器人",
         descriptionZh:
-          "基于纯 Python 标准库三阶段规则引擎（observe → modules.respond → arbiter.choose）的本地对话与白盒透视工作台。支持新建中文/双语模板 Bot 或导入 PyBot 兼容规则包，点击任意回复透视记忆变化、候选竞争、仲裁理由与源码行号，并通过 PenguinHarness Agent 驱动单点坏例修复与批量多轮自进化（含纯标准库 AST 安全检查、单测防退化门控、Judge 评分对比与自动热加载）。",
+          "与纯 Python 规则机器人在本地对话，查看每条回复背后的决策链路，并让 Agent 在回归测试与评分把关下自动进化规则。",
         shortDescription:
           "Chat with pure-Python rule bots, inspect decision traces, and evolve rules with an Agent.",
         shortDescriptionZh:

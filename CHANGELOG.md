@@ -56,6 +56,19 @@ Thirteen games and animations from 粑猪游戏厅 (play.gros-michel.com) by 白
 | `@penguinharness/bazhu-trackshift` | 0.1.0-rc.2 |
 | `@penguinharness/bazhu-undertow` | 0.1.0-rc.2 |
 
+The plugin descriptions shown on a plugin's detail page are one or two sentences in both languages. Humanizer, Remote Claude Code and Firecrawl Search gain a Chinese description where they showed the English one. The LaTeX paper desk's Chinese description matches its English one, and PyBot's descriptions are cut the same way. The Skills, hooks and workbenches are unchanged.
+
+`npm test` now holds every plugin's descriptions (`description` in package.json, and the card's `descriptionZh`, `shortDescription` and `shortDescriptionZh`) to 300 characters, a CJK character counting as 2.5, as PenguinHarness does for its own copy.
+
+| Package | Version |
+| --- | --- |
+| `@penguinharness/a2ui` | 0.2.20 |
+| `@penguinharness/continual-learning` | 0.2.21 |
+| `@penguinharness/humanizer` | 0.2.19-rc.2 |
+| `@penguinharness/skill-porting` | 0.2.20 |
+| `@penguinharness/use-claude-code` | 0.2.19-rc.2 |
+| `@penguinharness/use-firecrawl` | 0.2.21 |
+
 ### @penguinharness/penguin-snowboard 0.3.0-rc.1
 
 Frostline opens at 24 m/s. Tap anywhere to jump, hold to backflip and release to line up the landing. The game stays at full speed through every approach. Race the snow, ride a fox, deploy a sail and earn twelve stamps across four regions. Left-handed controls and a 560 m gate course are available.

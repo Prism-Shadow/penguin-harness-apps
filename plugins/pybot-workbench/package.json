@@ -1,7 +1,7 @@
 {
   "name": "@penguinharness/pybot-workbench",
   "version": "0.1.1",
-  "description": "A pure-Python rule-based chatbot self-evolution workbench: chat locally with zero LLM inference, inspect white-box observe/respond/arbiter decision traces, and drive Agent-based rule evolution with regression tests and judge evaluation.",
+  "description": "Chat locally with a pure-Python rule-based bot, inspect the decision trace behind each reply, and let an Agent evolve its rules under regression tests and judge scoring.",
   "keywords": [
     "penguin-plugin",
     "workbench",
