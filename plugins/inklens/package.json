@@ -1,7 +1,7 @@
 {
   "name": "@penguinharness/inklens",
   "version": "0.1.0",
-  "description": "A desk for documents, tables and interviews: segment Chinese text, count and co-occur keywords, code with a codebook and inter-coder reliability, run survey statistics, and export publication-ready charts and reports. Analysis runs in the page; nothing leaves the machine.",
+  "description": "A desk for documents, tables and interviews: segment Chinese text, count and co-occur keywords, code with a codebook and inter-coder reliability, run survey statistics, and export publication-ready charts and reports. Statistics and charts are computed in the page.",
   "keywords": [
     "penguin-plugin",
     "workbench",
@@ -28,6 +28,7 @@
   },
   "files": [
     "icon.svg",
+    "mark.svg",
     "src",
     "workbenches",
     "ifaces.json",

@@ -97,6 +97,10 @@ Build a course from a document, public link or topic. Find the supporting eviden
 
 Look up fourteen bilingual guides and follow their source links without calling a model. Ask questions in separate threads, follow up, pin and export conversations. The app keeps its own history alongside built-in Support.
 
+### @penguinharness/inklens 0.1.0
+
+Import tables, reference exports, text-based PDFs and pasted text into a research project. Segment Chinese text, code records with a codebook and two-coder reliability, and run survey statistics that treat blank cells as missing values. Draw editable publication-style charts and export three-line tables, charts and text as a report. Only AI arrange calls the Project’s model, and it sends the table’s column structure rather than its records.
+
 ## [2026.12.14]
 
 ### @penguinharness/use-keenable 0.2.22

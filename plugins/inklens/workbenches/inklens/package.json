@@ -7,9 +7,9 @@
     "version": "2026.12.08.1",
     "appCenter": {
       "show": true,
-      "title": "InkLens Workbench",
-      "titleZh": "墨析工作台",
-      "icon": "ui/logo.svg"
+      "title": "InkLens · Research Data Desk",
+      "titleZh": "墨析 · 科研数据分析台",
+      "icon": "ui/mark.svg"
     },
     "modules": [
       {
@@ -28,8 +28,8 @@
             {
               "id": "inklens.main",
               "key": "main",
-              "title": "InkLens Workbench",
-              "titleZh": "墨析工作台",
+              "title": "InkLens · Research Data Desk",
+              "titleZh": "墨析 · 科研数据分析台",
               "shortName": "墨析",
               "renderer": {
                 "iframe": {

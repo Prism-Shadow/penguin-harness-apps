@@ -126,7 +126,11 @@ async function api(path, options = {}) {
     ...options,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  if (!res.ok) {
+    const error = new Error(data.error || `HTTP ${res.status}`);
+    error.status = res.status;
+    throw error;
+  }
   return data;
 }
 
@@ -358,9 +362,9 @@ async function saveNow() {
     setSave("done");
   } catch (error) {
     setSave("danger", String(error.message || error).slice(0, 40));
-    /* 别处（另一个标签页 / 另一台设备）已经存过新版本：不能假装没事，
-       也不能闷头用旧版本覆盖别人的改动。本地没改就自动跟上，有改动就让用户选。 */
-    if (String(error.message).includes("过期")) handleStaleDocument();
+    /* A newer version was saved elsewhere (another tab or device): neither ignore it nor
+       overwrite it with this older one. Follow it when nothing changed here; otherwise ask. */
+    if (error.status === 409) handleStaleDocument();
   } finally {
     saving = false;
   }
@@ -2095,7 +2099,7 @@ function renderStudio() {
           </div>
           <span class="tiny faint">${esc(kindName(ds.kind))} · N = ${chart.filter?.field && chart.filter.value ? `${filterRecords(ds.records, chart).length} / ${ds.records.length}` : ds.records.length}</span>
           <button class="btn btn-xs btn-ghost" data-act="chartData" title="这张图的数据：换数据集、粘一张表、或传文件">${icon("table", "ico-sm")}换数据</button>
-          <button class="btn btn-xs btn-ghost" data-act="aiToggle" aria-expanded="${ui.ai.open}" title="用一句话说明这张表该怎么整理：AI 只读列名与取值个数，数值仍由工作台自己算">${icon("spark", "ico-sm")}AI 整理</button>
+          <button class="btn btn-xs btn-ghost" data-act="aiToggle" aria-expanded="${ui.ai.open}" title="用一句话说明这张表该怎么整理：AI 只读表名、行数、列名、类型、取值个数与数值列的范围，数值仍由工作台自己算">${icon("spark", "ico-sm")}AI 整理</button>
           <span class="grow"></span>
           <button class="btn btn-sm btn-ghost" data-act="undoChart" title="撤销 ⌘Z">${icon("undo", "ico-sm")}</button>
           <button class="btn btn-sm btn-ghost" data-act="redoChart" title="重做 ⇧⌘Z">${icon("redo", "ico-sm")}</button>
@@ -3893,16 +3897,7 @@ function numericCols(ds) {
     (c) =>
       !SURVEY_META.has(c) &&
       !c.startsWith("_") &&
-      ds.records.filter((r) => {
-        const v = r[c];
-        return (
-          v !== "" &&
-          v !== null &&
-          v !== undefined &&
-          !Array.isArray(v) &&
-          Number.isFinite(Number(v))
-        );
-      }).length >=
+      ds.records.filter((r) => Number.isFinite(st.toNumber(r[c]))).length >=
         ds.records.length * 0.6,
   );
 }
@@ -3915,7 +3910,7 @@ function categoricalCols(ds) {
       !SURVEY_META.has(c) &&
       !c.startsWith("_") &&
       !num.has(c) &&
-      ds.records.some((r) => r[c] !== undefined && r[c] !== ""),
+      ds.records.some((r) => !st.isMissing(r[c])),
   );
 }
 function surveyDatasets() {
@@ -3924,24 +3919,28 @@ function surveyDatasets() {
 
 function surveyLikert(ds) {
   const nums = numericCols(ds).filter((c) => {
-    const vals = ds.records.map((r) => Number(r[c])).filter(Number.isFinite);
+    const vals = st.columnValues(ds.records, c);
     return vals.length && vals.every((v) => v >= 1 && v <= 5) && c !== "编号";
   });
   const likert = nums.map((c) => {
+    const vals = st.columnValues(ds.records, c);
     const dist = {};
-    ds.records.forEach((r) => {
-      const v = Number(r[c]);
-      if (Number.isFinite(v)) dist[v] = (dist[v] || 0) + 1;
+    vals.forEach((v) => {
+      dist[v] = (dist[v] || 0) + 1;
     });
-    const vals = ds.records.map((r) => Number(r[c])).filter(Number.isFinite);
     return {
       name: c.replace(/^Q\d+_/, ""),
       column: c,
       dist,
-      mean: vals.reduce((s, v) => s + v, 0) / (vals.length || 1),
+      n: vals.length,
+      mean: vals.length ? st.mean(vals) : NaN,
     };
   });
-  return { likert, likertN: ds.records.length };
+  /* Respondents who answered at least one item; blank cells are missing, not 0. */
+  const likertN = ds.records.filter((r) =>
+    nums.some((c) => Number.isFinite(st.toNumber(r[c]))),
+  ).length;
+  return { likert, likertN };
 }
 
 function surveyGroupMeans(ds) {
@@ -3953,14 +3952,7 @@ function surveyGroupMeans(ds) {
     numericCols(ds).find((c) => !/^Q\d/.test(c)) ||
     numericCols(ds)[0];
   if (!group || !metric) return [];
-  const groups = new Map();
-  ds.records.forEach((r) => {
-    const g = String(r[group] || "未填");
-    const v = Number(r[metric]);
-    if (!Number.isFinite(v)) return;
-    if (!groups.has(g)) groups.set(g, []);
-    groups.get(g).push(v);
-  });
+  const { groups } = st.groupValues(ds.records, group, metric);
   return [...groups.entries()]
     .filter(([, v]) => v.length >= 2)
     .slice(0, 8)
@@ -3992,18 +3984,10 @@ function renderSurvey() {
   const cats = categoricalCols(ds).filter((c) => c !== "编号");
   const tab = ui.survey.tab;
   const likert = surveyLikert(ds);
-  const scaleRows =
-    likert.likert.length >= 2
-      ? ds.records.filter((r) =>
-          likert.likert.every((it) => Number.isFinite(Number(r[it.column]))),
-        )
-      : [];
-  const alpha =
-    scaleRows.length > 2 && likert.likert.length >= 2
-      ? st.cronbach(
-          likert.likert.map((it) => scaleRows.map((r) => Number(r[it.column]))),
-        )
-      : { alpha: NaN };
+  const alpha = st.cronbachRecords(
+    ds.records,
+    likert.likert.map((it) => it.column),
+  );
   return `<div class="page wide">
     <div class="page-head">
       <div><div class="eyebrow">Survey & Experiment</div><h1>问卷与实验</h1><p class="page-sub">描述统计、量表信度、t 检验 / 方差分析、卡方、相关与回归。结果能直接变成误差线图、森林图和三线表。</p></div>
@@ -4040,27 +4024,24 @@ function renderSurvey() {
 function surveyDesc(ds, nums, likert, alpha) {
   return `<div class="grid grid-2">
     <div class="card"><div class="card-head"><div><div class="card-title">描述统计</div><div class="card-desc">均值、标准差、极值与缺失。</div></div><button class="btn btn-xs" data-act="surveyChartMeans">${icon("chart", "ico-sm")}误差线</button></div>
-      <div class="table-wrap"><table class="data"><thead><tr><th>变量</th><th class="num">N</th><th class="num">均值</th><th class="num">标准差</th><th class="num">最小</th><th class="num">最大</th></tr></thead><tbody>
+      <div class="table-wrap"><table class="data"><thead><tr><th>变量</th><th class="num">有效 N</th><th class="num">缺失</th><th class="num">均值</th><th class="num">标准差</th><th class="num">最小</th><th class="num">最大</th></tr></thead><tbody>
         ${nums
           .map((c) => {
-            const vals = ds.records
-              .map((r) => Number(r[c]))
-              .filter(Number.isFinite);
-            const m = vals.reduce((s, v) => s + v, 0) / (vals.length || 1);
-            const sd = Math.sqrt(
-              vals.reduce((s, v) => s + (v - m) ** 2, 0) /
-                Math.max(1, vals.length - 1),
-            );
-            return `<tr><td class="row-title">${esc(c)}</td><td class="num">${vals.length}</td><td class="num">${m.toFixed(2)}</td><td class="num">${sd.toFixed(2)}</td><td class="num">${Math.min(...vals).toFixed(1)}</td><td class="num">${Math.max(...vals).toFixed(1)}</td></tr>`;
+            /* Blank cells are missing values: they count in 缺失, never as 0. */
+            const vals = st.columnValues(ds.records, c);
+            const fix = (x, d) => (Number.isFinite(x) ? x.toFixed(d) : "—");
+            const lo = vals.length ? Math.min(...vals) : NaN;
+            const hi = vals.length ? Math.max(...vals) : NaN;
+            return `<tr><td class="row-title">${esc(c)}</td><td class="num">${vals.length}</td><td class="num">${ds.records.length - vals.length}</td><td class="num">${fix(st.mean(vals), 2)}</td><td class="num">${fix(st.sd(vals), 2)}</td><td class="num">${fix(lo, 1)}</td><td class="num">${fix(hi, 1)}</td></tr>`;
           })
           .join("")}
       </tbody></table></div>
     </div>
     <div class="card"><div class="card-head"><div><div class="card-title">量表信度</div><div class="card-desc">Cronbach's α，≥ .70 可接受。</div></div><span class="badge ${alpha.alpha >= 0.7 ? "green" : "gold"}">${Number.isFinite(alpha.alpha) ? alpha.alpha.toFixed(3) : "—"}</span></div>
-      <div class="three-line-wrap"><table class="three-line"><thead><tr><th>题项</th><th class="num">均值</th><th class="num">1–5 分布</th></tr></thead><tbody>
-        ${(likert.likert || []).map((item) => `<tr><td>${esc(item.name)}</td><td class="num">${item.mean.toFixed(2)}</td><td class="num">${[1, 2, 3, 4, 5].map((k) => item.dist[k] || 0).join(" / ")}</td></tr>`).join("") || `<tr><td colspan="3" class="table-empty">未识别到 1–5 量表题</td></tr>`}
+      <div class="three-line-wrap"><table class="three-line"><thead><tr><th>题项</th><th class="num">有效 n</th><th class="num">均值</th><th class="num">1–5 分布</th></tr></thead><tbody>
+        ${(likert.likert || []).map((item) => `<tr><td>${esc(item.name)}</td><td class="num">${item.n}</td><td class="num">${item.mean.toFixed(2)}</td><td class="num">${[1, 2, 3, 4, 5].map((k) => item.dist[k] || 0).join(" / ")}</td></tr>`).join("") || `<tr><td colspan="4" class="table-empty">未识别到 1–5 量表题</td></tr>`}
       </tbody></table></div>
-      <div class="row" style="margin-top:12px"><button class="btn btn-sm" data-act="surveyChartLikert">${icon("chart", "ico-sm")}Likert 堆叠图</button><span class="tiny faint">α = k/(k−1) × (1 − Σσ²ᵢ/σ²ₜ)</span></div>
+      <div class="row" style="margin-top:12px"><button class="btn btn-sm" data-act="surveyChartLikert">${icon("chart", "ico-sm")}Likert 堆叠图</button><span class="tiny faint">α 按全部题项都作答的 ${alpha.n} 份计算（有空白的整份剔除）</span><span class="tiny faint">α = k/(k−1) × (1 − Σσ²ᵢ/σ²ₜ)</span></div>
     </div>
   </div>`;
 }
@@ -4069,15 +4050,10 @@ function surveyCompare(ds, nums, cats) {
   const group = ui.survey.group || cats[0] || "";
   const metric =
     ui.survey.metric || nums.find((n) => !/^Q\d/.test(n)) || nums[0] || "";
-  const groups = new Map();
-  ds.records.forEach((r) => {
-    const g = String(r[group] || "未填");
-    const v = Number(r[metric]);
-    if (!Number.isFinite(v)) return;
-    if (!groups.has(g)) groups.set(g, []);
-    groups.get(g).push(v);
-  });
+  /* A record with a blank group or a blank value is missing: it is left out, not read as 0. */
+  const { groups, missing } = st.groupValues(ds.records, group, metric);
   const arr = [...groups.entries()].filter(([, v]) => v.length >= 2);
+  const validN = arr.reduce((s, [, v]) => s + v.length, 0);
   const result =
     arr.length === 2
       ? st.tTest(arr[0][1], arr[1][1])
@@ -4090,13 +4066,14 @@ function surveyCompare(ds, nums, cats) {
       <div class="field"><label>分组变量</label><select class="select input-sm" data-act="surveyGroup">${cats.map((c) => `<option ${group === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
       <div class="field"><label>数值变量</label><select class="select input-sm" data-act="surveyMetric">${nums.map((c) => `<option ${metric === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
     </div>
+    <p class="tiny faint" style="margin-bottom:10px">有效 N = ${validN}；分组或数值为空的 ${missing} 份按缺失剔除，不计为 0。</p>
     ${
       result.error
         ? `<div class="notice warn">${icon("alert")}<div>${esc(result.error)}</div></div>`
         : arr.length === 2
           ? `
       <div class="three-line-wrap"><table class="three-line"><thead><tr><th>组别</th><th class="num">n</th><th class="num">均值</th><th class="num">标准差</th></tr></thead><tbody>
-        ${result.n1 ? `<tr><td>${esc(arr[0][0])}</td><td class="num">${result.n1}</td><td class="num">${result.mean1.toFixed(2)}</td><td class="num">—</td></tr><tr><td>${esc(arr[1][0])}</td><td class="num">${result.n2}</td><td class="num">${result.mean2.toFixed(2)}</td><td class="num">—</td></tr>` : ""}
+        ${result.n1 ? `<tr><td>${esc(arr[0][0])}</td><td class="num">${result.n1}</td><td class="num">${result.mean1.toFixed(2)}</td><td class="num">${st.sd(arr[0][1]).toFixed(2)}</td></tr><tr><td>${esc(arr[1][0])}</td><td class="num">${result.n2}</td><td class="num">${result.mean2.toFixed(2)}</td><td class="num">${st.sd(arr[1][1]).toFixed(2)}</td></tr>` : ""}
       </tbody></table></div>
       <div class="grid grid-4" style="margin-top:14px">
         <div class="kpi"><span class="kpi-label">t</span><span style="font-size:22px;font-weight:600">${result.t.toFixed(2)}</span></div>
@@ -4122,27 +4099,21 @@ function surveyCompare(ds, nums, cats) {
 function surveyCross(ds, cats) {
   const rowKey = ui.survey.crossRow || cats[0] || "";
   const colKey = ui.survey.crossCol || cats[1] || cats[0] || "";
-  const rowVals = [
-    ...new Set(ds.records.map((r) => String(r[rowKey] || "未填"))),
-  ].slice(0, 8);
-  const colVals = [
-    ...new Set(ds.records.map((r) => String(r[colKey] || "未填"))),
-  ].slice(0, 8);
-  const matrix = rowVals.map((rv) =>
-    colVals.map(
-      (cv) =>
-        ds.records.filter(
-          (r) => String(r[rowKey]) === rv && String(r[colKey]) === cv,
-        ).length,
-    ),
-  );
-  const result = st.chiSquareTest(matrix);
+  /* Every category that occurs is counted; a blank row or column value is missing, not a category. */
+  const tab = st.crossTab(ds.records, rowKey, colKey);
+  const { rowVals, colVals, matrix } = tab;
+  const result = tab.tooMany
+    ? {
+        error: `行变量有 ${tab.tooMany.rows} 类、列变量有 ${tab.tooMany.cols} 类，超过每边 ${tab.tooMany.limit} 类的上限，没有计算卡方。请先筛选数据或合并类别。`,
+      }
+    : st.chiSquareTest(matrix);
   return `<div class="card">
-    <div class="card-head"><div><div class="card-title">交叉表与卡方检验</div><div class="card-desc">期望频数 &lt;5 的格子会被标注，建议合并类别或使用精确检验。</div></div><button class="btn btn-sm" data-act="surveyChartHeat">${icon("chart")}交叉热力图</button></div>
+    <div class="card-head"><div><div class="card-title">交叉表与卡方检验</div><div class="card-desc">用全部类别计算；期望频数 &lt;5 的格子会被标注，建议合并类别或使用精确检验。</div></div><button class="btn btn-sm" data-act="surveyChartHeat">${icon("chart")}交叉热力图</button></div>
     <div class="grid grid-2" style="margin-bottom:14px">
       <div class="field"><label>行变量</label><select class="select input-sm" data-act="surveyCrossRow">${cats.map((c) => `<option ${rowKey === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
       <div class="field"><label>列变量</label><select class="select input-sm" data-act="surveyCrossCol">${cats.map((c) => `<option ${colKey === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
     </div>
+    <p class="tiny faint" style="margin-bottom:10px">有效 N = ${tab.n}；行或列为空的 ${tab.missing} 份按缺失剔除。</p>
     ${
       result.error
         ? `<div class="notice warn">${icon("alert")}<div>${esc(result.error)}</div></div>`
@@ -4162,21 +4133,35 @@ function surveyCross(ds, cats) {
 }
 
 function surveyCorr(ds, nums) {
+  /* Values stay aligned by respondent (NaN where blank) so each pair uses the rows that answered both. */
   const cols = nums.slice(0, 8).map((c) => ({
     name: c,
-    values: ds.records.map((r) => Number(r[c])).filter(Number.isFinite),
+    values: ds.records.map((r) => st.toNumber(r[c])),
   }));
   const cm = cols.length >= 2 ? st.correlationMatrix(cols) : null;
+  const pairNs = cm
+    ? cm.n.flatMap((row, i) => row.filter((_, j) => j !== i))
+    : [];
+  const nMin = pairNs.length ? Math.min(...pairNs) : 0;
+  const nMax = pairNs.length ? Math.max(...pairNs) : 0;
   return `<div class="card">
     <div class="card-head"><div><div class="card-title">相关矩阵</div><div class="card-desc">Pearson r；数值变量最多显示 8 个。</div></div><button class="btn btn-sm" data-act="surveyChartCorr">${icon("chart")}相关矩阵图</button></div>
     ${
       cm
         ? `<div class="table-wrap"><table class="data"><thead><tr><th></th>${cm.names.map((n) => `<th class="num">${esc(n)}</th>`).join("")}</tr></thead><tbody>
-      ${cm.names.map((n, i) => `<tr><td class="row-title">${esc(n)}</td>${cm.matrix[i].map((r, j) => `<td class="num">${r.toFixed(2)}${i !== j && cm.p[i][j] < 0.05 ? "*" : ""}</td>`).join("")}</tr>`).join("")}
-    </tbody></table></div><p class="tiny faint" style="margin-top:8px">* p &lt; .05。相关不等于因果。</p>`
+      ${cm.names.map((n, i) => `<tr><td class="row-title">${esc(n)}</td>${cm.matrix[i].map((r, j) => `<td class="num">${Number.isFinite(r) ? r.toFixed(2) : "—"}${i !== j && cm.p[i][j] < 0.05 ? "*" : ""}</td>`).join("")}</tr>`).join("")}
+    </tbody></table></div><p class="tiny faint" style="margin-top:8px">* p &lt; .05。缺失值成对剔除，每对变量的有效 N 为 ${nMin === nMax ? nMin : `${nMin}–${nMax}`}。相关不等于因果。</p>`
         : `<div class="notice warn">${icon("alert")}<div>至少需要 2 个数值变量。</div></div>`
     }
   </div>`;
+}
+
+/* Listwise deletion: only records with a number in Y and in every X; a blank is missing, not 0. */
+function surveyRegression(ds, y, xs) {
+  const [ys, ...xcols] = st.completeCases(ds.records, [y, ...xs]);
+  return ys.length > xs.length + 2
+    ? st.regression(ys, xcols, xs)
+    : { error: `有效样本不足（有效 N = ${ys.length}）` };
 }
 
 function surveyReg(ds, nums) {
@@ -4186,20 +4171,10 @@ function surveyReg(ds, nums) {
       ? ui.survey.xs
       : nums.filter((n) => n !== y)
   ).slice(0, 5);
-  const rows = ds.records.filter((r) =>
-    [y, ...xs].every((k) => Number.isFinite(Number(r[k]))),
-  );
-  const res =
-    rows.length > xs.length + 2
-      ? st.regression(
-          rows.map((r) => Number(r[y])),
-          xs.map((k) => rows.map((r) => Number(r[k]))),
-          xs,
-        )
-      : { error: "有效样本不足" };
+  const res = surveyRegression(ds, y, xs);
   ui.survey.regression = res;
   return `<div class="card">
-    <div class="card-head"><div><div class="card-title">多元线性回归</div><div class="card-desc">OLS 估计；检查 VIF、残差与样本量，不要把显著写成因果。</div></div><button class="btn btn-sm" data-act="surveyChartForest">${icon("chart")}森林图</button></div>
+    <div class="card-head"><div><div class="card-title">多元线性回归</div><div class="card-desc">OLS 估计；Y 或任一 X 为空的记录整行剔除。检查 VIF、残差与样本量，不要把显著写成因果。</div></div><button class="btn btn-sm" data-act="surveyChartForest">${icon("chart")}森林图</button></div>
     <div class="grid grid-2" style="margin-bottom:14px">
       <div class="field"><label>因变量 Y</label><select class="select input-sm" data-act="surveyY">${nums.map((c) => `<option ${y === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>
       <div class="field"><label>自变量 X（多选，最多 5）</label><select class="select input-sm" multiple size="3" data-act="surveyX">${nums
@@ -7274,7 +7249,7 @@ async function aiRun() {
         ui.ai.note = res.text;
         render();
         toast(
-          `AI 已照你的话整理这张表${ui.ai.samples ? "" : "（只发了列名）"}`,
+          `AI 已照你的话整理这张表${ui.ai.samples ? "" : "（只发了列结构）"}`,
         );
         return;
       }
@@ -7283,7 +7258,7 @@ async function aiRun() {
       if (Date.now() - started > 130000)
         throw new Error("等太久（130 秒），稍后再试");
       setAiStatus(
-        `AI 正在读表… ${Math.round((Date.now() - started) / 1000)}s（只发了列名和取值个数）`,
+        `AI 正在读表… ${Math.round((Date.now() - started) / 1000)}s（只发了列结构，没有发记录）`,
       );
       await new Promise((r) => setTimeout(r, 1000));
     }
@@ -7305,11 +7280,11 @@ function aiBar() {
       data-act="aiText" aria-label="用一句话说明这张表该怎么整理"
       placeholder="一句话说明这张表该怎么整理：只看图 4，按类别分组比较两个模型的数值"${running ? " disabled" : ""} />
     <button class="btn btn-sm btn-primary" data-act="aiPlanRun"${running ? " disabled" : ""}>${running ? "读表中…" : "整理"}</button>
-    <label class="ai-priv" title="默认只发列名、类型和取值个数；勾上才带少量例值（可能是真实数据）">
+    <label class="ai-priv" title="默认只发表名、行数、列名、类型、取值个数与数值列的范围；勾上才另带每列至多 3 个例值（可能是真实数据）">
       <input type="checkbox" data-act="aiSamples"${st.samples ? " checked" : ""}${running ? " disabled" : ""} />带例值
     </label>
     <button class="btn btn-sm btn-ghost" data-act="aiClose" title="收起" aria-label="收起 AI 整理">×</button>
-    ${running ? `<div class="ai-line"><span id="ai-status">AI 正在读表…（只发了列名和取值个数）</span></div>` : ""}
+    ${running ? `<div class="ai-line"><span id="ai-status">AI 正在读表…（只发了列结构，没有发记录）</span></div>` : ""}
     ${st.error ? `<div class="ai-line warn">${icon("alert", "ico-sm")}<span>${esc(st.error)}</span></div>` : ""}
     ${st.status === "done" && st.note ? `<div class="ai-line">${icon("check", "ico-sm")}<span>AI 这样理解：${esc(st.note)}</span></div>` : ""}
   </div>`;
@@ -8844,18 +8819,12 @@ const ACTIONS = {
     const xs = (
       ui.survey.xs?.length ? ui.survey.xs : nums.filter((n) => n !== y)
     ).slice(0, 5);
-    const rows = ds.records.filter((r) =>
-      [y, ...xs].every((k) => Number.isFinite(Number(r[k]))),
-    );
-    if (rows.length <= xs.length + 2) {
-      toast("有效样本不足，无法估计回归", "warn");
+    const res = surveyRegression(ds, y, xs);
+    if (res.error) {
+      toast(`无法估计回归：${res.error}`, "warn");
       return;
     }
-    ui.survey.regression = st.regression(
-      rows.map((r) => Number(r[y])),
-      xs.map((k) => rows.map((r) => Number(r[k]))),
-      xs,
-    );
+    ui.survey.regression = res;
     surveyChart("forest", {
       name: "回归系数森林图",
       mapping: { x: "", y: "", group: "", size: "", label: "" },

@@ -1,5 +1,85 @@
 /** Statistics used by InkLens — all local, no service call. */
 
+/* ---------- missing values ---------- */
+/**
+ * Whether a cell holds no answer: absent, null, an empty or whitespace-only string, or an empty
+ * list. A missing cell is left out of every statistic; it is never read as 0.
+ */
+export function isMissing(v) {
+  return (
+    v === null ||
+    v === undefined ||
+    (typeof v === "string" && v.trim() === "") ||
+    (Array.isArray(v) && !v.length)
+  );
+}
+
+/** A cell's numeric value, or NaN when it is missing or not a number. */
+export function toNumber(v) {
+  if (isMissing(v) || Array.isArray(v)) return NaN;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+/** The numeric values of one column across records, missing and non-numeric cells left out. */
+export function columnValues(records, key) {
+  return records.map((r) => toNumber(r[key])).filter(Number.isFinite);
+}
+
+/**
+ * A metric's values per group. A record whose group or metric is missing is left out and counted
+ * in `missing`; groups keep the order they first appear in.
+ */
+export function groupValues(records, groupKey, metricKey) {
+  const groups = new Map();
+  let missing = 0;
+  for (const r of records) {
+    const v = toNumber(r[metricKey]);
+    if (isMissing(r[groupKey]) || !Number.isFinite(v)) {
+      missing++;
+      continue;
+    }
+    const g = String(r[groupKey]).trim();
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(v);
+  }
+  return { groups, missing };
+}
+
+/** The most categories a cross-tab takes on either side before it asks the user to filter. */
+export const CROSS_TAB_LIMIT = 30;
+
+/**
+ * Count a cross-tab of two categorical columns over every category that occurs. A record whose
+ * row or column value is missing is left out and counted in `missing`. When either side has more
+ * than `limit` categories the matrix is not built and `tooMany` says how many each side has.
+ */
+export function crossTab(records, rowKey, colKey, limit = CROSS_TAB_LIMIT) {
+  const valid = records.filter(
+    (r) => !isMissing(r[rowKey]) && !isMissing(r[colKey]),
+  );
+  const missing = records.length - valid.length;
+  const rowVals = [...new Set(valid.map((r) => String(r[rowKey]).trim()))];
+  const colVals = [...new Set(valid.map((r) => String(r[colKey]).trim()))];
+  if (rowVals.length > limit || colVals.length > limit)
+    return {
+      rowVals,
+      colVals,
+      matrix: null,
+      n: valid.length,
+      missing,
+      tooMany: { rows: rowVals.length, cols: colVals.length, limit },
+    };
+  const rowIndex = new Map(rowVals.map((v, i) => [v, i]));
+  const colIndex = new Map(colVals.map((v, i) => [v, i]));
+  const matrix = rowVals.map(() => colVals.map(() => 0));
+  for (const r of valid)
+    matrix[rowIndex.get(String(r[rowKey]).trim())][
+      colIndex.get(String(r[colKey]).trim())
+    ]++;
+  return { rowVals, colVals, matrix, n: valid.length, missing, tooMany: null };
+}
+
 export function mean(a) {
   if (!a.length) return NaN;
   return a.reduce((s, v) => s + v, 0) / a.length;
@@ -276,8 +356,19 @@ export function anova(groups) {
   };
 }
 
-export function pearson(x, y) {
-  const n = Math.min(x.length, y.length);
+/**
+ * Pearson r over the positions where both x and y hold a number (pairwise deletion): x[i] and
+ * y[i] are one respondent's answers, NaN where one is missing.
+ */
+export function pearson(xIn, yIn) {
+  const x = [],
+    y = [];
+  for (let i = 0; i < Math.min(xIn.length, yIn.length); i++)
+    if (Number.isFinite(xIn[i]) && Number.isFinite(yIn[i])) {
+      x.push(xIn[i]);
+      y.push(yIn[i]);
+    }
+  const n = x.length;
   if (n < 3) return { r: NaN, p: NaN, n };
   const mx = mean(x),
     my = mean(y);
@@ -294,14 +385,17 @@ export function pearson(x, y) {
   return { r, p: tP(t, n - 2), n };
 }
 
+/** columns: [{ name, values }], values aligned by respondent with NaN where a cell is missing. */
 export function correlationMatrix(columns) {
   const names = columns.map((c) => c.name);
+  const cells = columns.map((a) =>
+    columns.map((b) => pearson(a.values, b.values)),
+  );
   return {
     names,
-    matrix: columns.map((a) =>
-      columns.map((b) => pearson(a.values, b.values).r),
-    ),
-    p: columns.map((a) => columns.map((b) => pearson(a.values, b.values).p)),
+    matrix: cells.map((row) => row.map((c) => c.r)),
+    p: cells.map((row) => row.map((c) => c.p)),
+    n: cells.map((row) => row.map((c) => c.n)),
   };
 }
 
@@ -391,10 +485,31 @@ export function cronbach(items) {
   return { alpha: (k / (k - 1)) * (1 - varSum / varTotal), k };
 }
 
-/** items: array of respondent rows, each row values per item. */
-export function cronbachRows(rows, indices) {
-  const items = indices.map((j) => rows.map((r) => Number(r[j])));
-  return cronbach(items);
+/**
+ * Cronbach's α over the records that answered every item (listwise deletion); `n` is how many
+ * records that is.
+ */
+export function cronbachRecords(records, keys) {
+  const complete = records.filter((r) =>
+    keys.every((k) => Number.isFinite(toNumber(r[k]))),
+  );
+  if (keys.length < 2 || complete.length < 3)
+    return { alpha: NaN, k: keys.length, n: complete.length };
+  return {
+    ...cronbach(keys.map((k) => complete.map((r) => toNumber(r[k])))),
+    n: complete.length,
+  };
+}
+
+/**
+ * The records with a number in every one of `keys` (listwise deletion), as aligned columns:
+ * what a regression needs.
+ */
+export function completeCases(records, keys) {
+  const rows = records.filter((r) =>
+    keys.every((k) => Number.isFinite(toNumber(r[k]))),
+  );
+  return keys.map((k) => rows.map((r) => toNumber(r[k])));
 }
 
 /* ---------- reliability ---------- */

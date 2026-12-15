@@ -23,7 +23,7 @@ import {
   keywordsOf,
   centrality,
 } from "./analysis.js";
-import { correlationMatrix, pearson } from "./stats.js";
+import { correlationMatrix, toNumber } from "./stats.js";
 
 let uid = 0;
 const gid = () => `ink-grad-${++uid}`;
@@ -1679,11 +1679,17 @@ export function drawCorrelation(svg, defs, chart, ctx) {
       "textLength",
     ]
   ).map((k) => ({ key: k, label: fieldLabel(k) }));
+  // Values stay aligned by record (NaN where a cell is blank): each pair uses the records that
+  // hold both, and a blank is never read as 0.
   const cols = numericKeys.map((k) => ({
     name: k.label,
-    values: ctx.records.map((r) => numValue(r, k.key)).filter(Number.isFinite),
+    values: ctx.records.map((r) =>
+      k.key in r ? toNumber(r[k.key]) : numValue(r, k.key),
+    ),
   }));
-  const valid = cols.filter((c) => c.values.length >= 3);
+  const valid = cols.filter(
+    (c) => c.values.filter(Number.isFinite).length >= 3,
+  );
   if (valid.length < 2)
     return emptyState(
       svg,

@@ -11,20 +11,21 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
     "PluginLibraryModule.cards": [
       {
         id: "inklens.card",
-        title: "InkLens Workbench",
-        titleZh: "墨析工作台",
+        title: "InkLens · Research Data Desk",
+        titleZh: "墨析 · 科研数据分析台",
         descriptionZh:
           "文科科研的文献与文本分析工作台：导入表格、文献或粘贴文本，做中文分词、词频与共现、编码本与双人信度、问卷统计，配好可编辑的科研图表并导出报告。",
         shortDescription:
           "Import tables and documents, code them, and export publication-ready charts and reports.",
         shortDescriptionZh: "把文献与表格做成可复核的分析、图表与报告。",
         category: "office-productivity",
-        icon: "icon.svg",
+        icon: "mark.svg",
         preinstall: false,
         quickStart: {
           prompt:
-            "Open InkLens Workbench from the App Center, import a table, and draw a first chart from it.",
-          promptZh: "从应用中心打开墨析工作台，导入一张表格，再画出一张图。",
+            "Open InkLens · Research Data Desk from the App Center, import a table, and draw a first chart from it.",
+          promptZh:
+            "从应用中心打开墨析 · 科研数据分析台，导入一张表格，再画出一张图。",
         },
       },
     ],
