@@ -69,6 +69,38 @@ The plugin descriptions shown on a plugin's detail page are one or two sentences
 | `@penguinharness/use-claude-code` | 0.2.19-rc.2 |
 | `@penguinharness/use-firecrawl` | 0.2.21 |
 
+### @penguinharness/a2ui 0.2.20
+
+A2UI's description on its detail page is one or two sentences in English and Chinese. The Skill is unchanged.
+
+### @penguinharness/continual-learning 0.2.21
+
+Continual Learning's description on its detail page is one sentence in English and Chinese. The learning hook is unchanged.
+
+### @penguinharness/humanizer 0.2.19-rc.2
+
+Humanizer's description on its detail page is one sentence, and the page gains a Chinese description where it showed the English one. The Skill is unchanged.
+
+### @penguinharness/skill-porting 0.2.20
+
+External Plugin Porting's description on its detail page is one or two sentences in English and Chinese. The Skill is unchanged.
+
+### @penguinharness/use-claude-code 0.2.19-rc.2
+
+Remote Claude Code's description on its detail page is two sentences, and the page gains a Chinese description where it showed the English one. The Skill is unchanged.
+
+### @penguinharness/use-firecrawl 0.2.21
+
+Firecrawl Search's description on its detail page is two sentences, and the page gains a Chinese description where it showed the English one. The Skill is unchanged.
+
+### @penguinharness/latex-desk 0.1.4
+
+LaTeX Paper Desk shows its own mark on its App Center tile, its sidebar row and its market card, instead of the default app icon. Its Chinese description now says what the English one says. The workbench is unchanged.
+
+### @penguinharness/pybot-workbench 0.1.1
+
+PyBot shows its own mark on its App Center tile, its sidebar row and its market card, and its title says what it is: “PyBot · Self-Evolving Bot” / 「PyBot · 自进化规则机器人」. Its descriptions are one sentence each. The workbench is unchanged.
+
 ### @penguinharness/penguin-snowboard 0.3.0-rc.1
 
 Frostline opens at 24 m/s. Tap anywhere to jump, hold to backflip and release to line up the landing. The game stays at full speed through every approach. Race the snow, ride a fox, deploy a sail and earn twelve stamps across four regions. Left-handed controls and a 560 m gate course are available.
