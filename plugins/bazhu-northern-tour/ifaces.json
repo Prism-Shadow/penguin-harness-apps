@@ -20,7 +20,7 @@
         "PluginLibraryModule.cards": [
           {
             "id": "bazhu-northern-tour.card",
-            "title": "Northern Tour · Qin & Bear",
+            "title": "Northern Tour · Royal Ride",
             "titleZh": "北巡 · 秦始皇骑北极熊",
             "shortDescription": "A 2D SVG animation of Qin Shi Huang riding a polar bear across the snow. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
             "shortDescriptionZh": "秦始皇骑北极熊踏雪北巡的 2D SVG 动画。白龙娘发布于粑猪游戏厅，由 GPT-6.3 Astra 生成，离线运行。",

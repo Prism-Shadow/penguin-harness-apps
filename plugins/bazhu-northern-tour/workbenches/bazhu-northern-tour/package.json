@@ -1,12 +1,12 @@
 {
   "name": "bazhu-northern-tour-workbench",
-  "version": "0.1.0-rc.2",
+  "version": "0.1.0-rc.3",
   "type": "module",
   "penguin": {
-    "version": "2026.12.15.1",
+    "version": "2026.12.15.2",
     "appCenter": {
       "show": true,
-      "title": "Northern Tour · Qin & Bear",
+      "title": "Northern Tour · Royal Ride",
       "titleZh": "北巡 · 秦始皇骑北极熊",
       "icon": "ui/mark.svg"
     },
@@ -21,7 +21,7 @@
             {
               "id": "bazhu-northern-tour.animation",
               "key": "animation",
-              "title": "Northern Tour · Qin & Bear",
+              "title": "Northern Tour · Royal Ride",
               "titleZh": "北巡 · 秦始皇骑北极熊",
               "renderer": {
                 "iframe": {

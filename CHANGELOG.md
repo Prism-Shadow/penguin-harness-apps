@@ -4,6 +4,13 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 ## [Unreleased]
 
+Study Map's colour icon, in the app's header, is drawn in the app's own blue instead of teal, so it matches the app. 北巡 · 秦始皇骑北极熊 is now “Northern Tour · Royal Ride” in English. The 粑猪游戏厅 workflow now opens every work in headless Chromium on each change and checks that it starts offline and that the keyboard reaches it in a frame like the app's.
+
+| Package | Version |
+| --- | --- |
+| `@penguinharness/bazhu-northern-tour` | 0.1.0-rc.3 |
+| `@penguinharness/study-map` | 1.3.0-rc.5 |
+
 Every App Center app in this repository shows its own mark on its App Center tile, its sidebar row and its plugin-market card. Until now 23 of the 25 showed the default app icon there, because PenguinHarness draws a plugin's own icon on those tiles only when it is a monochrome SVG, and theirs were in colour. Each mark is drawn from the running app: a game's own character, vehicle or scene (Frostline's penguin on its board, the red kart of Aurora Drift, the piglet of Piggy Sticker World), and for a tool the job it does. The same drawing in colour is each app's icon on its own page.
 
 Fifteen apps take a title that says what they are and fits the App Center tile uncut, in Chinese and in English: the work's name, then what it is, such as 「运输船 · 3D 团队枪战」 and “Transport Ship · 3D Shooter”. The App Center tile, the app's tab and its market card carry it. Titles that already said what the app is keep it. “English Learning Workbench”, which the tile cut short, is now “English Learning”.

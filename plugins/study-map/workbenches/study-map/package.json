@@ -3,7 +3,7 @@
   "version": "1.3.0-rc.3",
   "type": "module",
   "penguin": {
-    "version": "2026.12.15.4",
+    "version": "2026.12.15.5",
     "appCenter": {
       "show": true,
       "title": "Study Map · Code Reader",

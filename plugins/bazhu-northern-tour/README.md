@@ -1,8 +1,8 @@
-# Northern Tour · Qin & Bear
+# Northern Tour · Royal Ride
 
 A 2D SVG animation of Qin Shi Huang riding a polar bear across the snow. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.
 
-Open **Northern Tour · Qin & Bear** in your Agent’s App Center. The animation plays on its own.
+Open **Northern Tour · Royal Ride** in your Agent’s App Center. The animation plays on its own.
 
 The workbench runs the author’s single HTML file, unchanged and offline. The work’s own interface is in Chinese; the bar above it follows the app’s language. **Prompt** shows the prompt that produced it, and **About** its credit and licence.
 

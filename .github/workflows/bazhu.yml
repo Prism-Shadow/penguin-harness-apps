@@ -29,3 +29,18 @@ jobs:
       - name: Check the plugins match the generator
         run: git diff --exit-code -- plugins/
       - run: npm test -- bazhu/
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Install Chromium for playwright-core
+        run: npx playwright-core install --with-deps --only-shell chromium
+      - name: Each work starts offline and takes the keyboard in an app's frame
+        run: node --test bazhu/originals.browser.mjs

@@ -1,7 +1,7 @@
 export default {
   "slug": "bazhu-northern-tour",
   "kind": "animations",
-  "name": "Northern Tour · Qin & Bear",
+  "name": "Northern Tour · Royal Ride",
   "zh": "北巡 · 秦始皇骑北极熊",
   "language": "zh",
   "titleOriginal": "北巡 · 秦始皇骑北极熊",

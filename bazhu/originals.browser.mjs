@@ -3,8 +3,10 @@
 // at an opaque origin. Then it frames each page the way PenguinHarness does, in a same-origin
 // frame of an app page that has the focus, and checks the keyboard reaches the work: when it
 // opens, and after the app took the focus back and the reader clicked the work. Needs a Chromium
-// for playwright-core, so it is not part of `npm test`:
+// for playwright-core, so it is not part of `npm test`; the 粑猪游戏厅 workflow
+// (.github/workflows/bazhu.yml) runs it on every change to the works:
 //
+//   npx playwright-core install --only-shell chromium
 //   node --test bazhu/originals.browser.mjs
 //
 // Set BAZHU_SHOTS=<dir> to also save a screenshot of each page.

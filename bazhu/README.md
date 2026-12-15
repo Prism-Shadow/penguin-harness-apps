@@ -32,7 +32,7 @@ If the original author or a rights holder objects, open an issue at https://gith
 - `shared/`: the workbench wrapper every plugin copies: `index.html`, `host.js`, `host.css` and the handler `index.ts`.
 - `build.mjs`: writes everything under `plugins/bazhu-*/` except the author's files, from the catalog, `shared/` and each plugin's `original/meta.json`.
 - `import.mjs`: copies a downloaded `source.html` and `meta.json` into a plugin, after checking the file against the digest recorded at download.
-- `bazhu.test.mjs` (part of `npm test`) and `originals.browser.mjs` (headless Chromium, run by hand: each work loads offline, and inside a frame like the app's it takes the keyboard on opening and again on a click after the app had it).
+- `bazhu.test.mjs` (part of `npm test`) and `originals.browser.mjs` (headless Chromium, run in CI by the 粑猪游戏厅 workflow: each work loads offline, and inside a frame like the app's it takes the keyboard on opening and again on a click after the app had it).
 
 Each plugin holds:
 
@@ -48,6 +48,7 @@ Use Node 24 at the repository root.
 ```sh
 node bazhu/build.mjs                       # regenerate the plugins after editing the catalog or shared/
 npm test -- bazhu/                         # offline guard, digests, notices, sandbox, generator output
+npx playwright-core install --only-shell chromium   # once, for the browser check below
 node --test bazhu/originals.browser.mjs    # each page in Chromium with the network cut off
 ```
 
