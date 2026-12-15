@@ -2,6 +2,14 @@
 
 Release tags group the plugin versions listed in each section. A GitHub prerelease uses `vYYYY.MM.DD-rc.N`, a stable release `vYYYY.MM.DD`. Both attach the installable tarballs and their SHA-512 catalog.
 
+## [2026.12.14]
+
+### @penguinharness/use-keenable 0.2.22
+
+Keenable Search moves here from the PenguinHarness repository, where it was never released. It adds a keyless `keenable` MCP server for web search and page reading, and a `keenable` Skill that falls back to curl against the Keenable REST API. An optional `KEENABLE_API_KEY` in the Agent's key vault lifts the keyless rate limits. It is not installed on new default Agents: install it on the Agents that should search the web with Keenable.
+
+This release also attaches the first tarballs of `@penguinharness/agent-teams-board` 0.2.4, `@penguinharness/christmas-tree` 1.0.0, `@penguinharness/latex-desk` 0.1.3, `@penguinharness/privacy-guard` 1.0.0, `@penguinharness/pybot-workbench` 0.1.0 and `@penguinharness/screen-studio` 1.0.0, merged since 2026.11.28. Every other package keeps the version it had in 2026.11.28.
+
 ## [2026.11.28]
 
 ### @penguinharness/use-firecrawl 0.2.20
