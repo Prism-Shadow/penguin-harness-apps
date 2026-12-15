@@ -20,6 +20,7 @@
 | [Screen Studio 录屏工坊](plugins/screen-studio/README.zh.md) | 带弹簧物理自动缩放与原生鼠标追踪的录屏与演示视频工坊 | 原创工作台 |
 | [遥测与外传检测](plugins/privacy-guard/README.zh.md) | 本地拆解 macOS 应用包并监测实时网络流量，排查统计遥测、会话历史与本地代码库外传风险 | 原创工作台 |
 | [电子圣诞树](plugins/christmas-tree/README.zh.md) | 七层枝冠的星尘圣诞树，支持 14 秒开场长镜头、落雪、烟花、无极调色、挂照片、背景音乐与摄像头手势指挥 | 原创工作台 |
+| [设计风格库](plugins/design-styles/README.zh.md) | 十种界面设计风格 Skill 的图鉴，复制到你选择的 Agent，每种附参考卡片和可离线打开的示例页 | 原创工作台 |
 
 原始代码中的提交记录保留了 Yaowei Zheng（hiyouga）及社区贡献者的署名。各包保留原有许可证、致谢、包名和工作台标识。角色对话依赖宿主的[应用数据目录](https://github.com/Prism-Shadow/penguin-harness/pull/1579)与[禁用工具的会话](https://github.com/Prism-Shadow/penguin-harness/pull/1588)，旧角色卡和记忆本的迁移方式见其说明。
 
