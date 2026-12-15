@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/bazhu-banana-yard",
-  "version": "0.1.0-rc.1",
+  "version": "0.1.0-rc.2",
   "type": "module",
   "description": "Guard four banana plants in a courtyard until dawn as a little white dragon, with level-ups and a rat king at the end. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
   "license": "SEE LICENSE IN NOTICE.md",

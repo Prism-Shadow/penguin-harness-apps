@@ -41,8 +41,11 @@ const tile = (slug, fill, body) =>
  * icon on its App Center and plugin-market tiles only when it is monochrome, as a white mark on a
  * coloured tile, and shows the default app icon for anything else.
  */
-/** Every plugin starts here; an entry that changes gets its own versions. */
-const first = { version: "0.1.0-rc.1", workbenchVersion: "2026.12.11.1" };
+/**
+ * The versions every plugin shares while the collection changes as one; an entry that changes on
+ * its own gets its own versions.
+ */
+const first = { version: "0.1.0-rc.2", workbenchVersion: "2026.12.15.1" };
 
 export const works = [
   {

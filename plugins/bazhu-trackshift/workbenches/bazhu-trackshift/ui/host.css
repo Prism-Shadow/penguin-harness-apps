@@ -125,6 +125,10 @@ iframe {
   border: 0;
   background: #000;
 }
+#shield {
+  position: absolute;
+  inset: 0;
+}
 dialog {
   width: min(680px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);

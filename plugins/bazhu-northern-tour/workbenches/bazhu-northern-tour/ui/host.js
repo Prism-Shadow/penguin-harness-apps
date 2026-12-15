@@ -231,16 +231,60 @@ for (const dialog of document.querySelectorAll("dialog")) {
     // A click on the backdrop lands on the dialog itself, outside its sheet.
     if (event.target === dialog) dialog.close();
   });
-  dialog.addEventListener("close", () => byId("work").focus());
+  dialog.addEventListener("close", giveKeys);
 }
 for (const button of document.querySelectorAll("[data-close]"))
   button.onclick = () => button.closest("dialog").close();
 
+// The keyboard. A work reads keys on its own window, which gets them only while its frame has
+// the focus. Opened on its own, this page has the focus, and focusing the work's frame is enough.
+// In PenguinHarness this page is itself a frame that the browser has not focused, and focusing
+// the work from here does nothing until this page's own frame has the focus. The app serves this
+// page from its own origin, so the bar focuses its frame element in the app first.
+// A click cannot be relied on either: many works cancel `pointerdown` on their canvas, and that
+// also cancels the focus a click would move into their frame. So while the work does not have
+// the keys, a clear layer covers it, and the first click on the layer gives them to the work.
+const shield = byId("shield");
+
+function workHasKeys() {
+  return document.hasFocus() && document.activeElement === byId("work");
+}
+
+function syncShield() {
+  shield.hidden = workHasKeys();
+}
+
+// `frameElement` is null on its own and in a page of another origin: there is nothing above to
+// focus, and nothing to check.
+function giveKeys() {
+  window.frameElement?.focus({ preventScroll: true });
+  byId("work").focus({ preventScroll: true });
+  syncShield();
+}
+
+/** Whether this page is on screen, not in a hidden tab or a minimized window of the app. */
+function shown() {
+  return (
+    window.frameElement?.checkVisibility?.({ visibilityProperty: true }) ?? true
+  );
+}
+
+// On the click, not the press: the browser settles its own focus for a press after the press's
+// handlers have run, which would take the keys back from the work.
+shield.addEventListener("click", giveKeys);
+// Nothing tells this page when the focus leaves the work for the app around it.
+setInterval(syncShield, 250);
+
+// Keys go to the work as soon as it opens, as they would in its own tab. A page that opens out of
+// sight leaves the focus where it is.
+const openKeys = () => (shown() ? giveKeys() : syncShield());
+
 function watchFrame(frame) {
-  // Keys go to the work as soon as it opens, as they would in its own tab.
-  frame.addEventListener("load", () => frame.focus());
+  frame.addEventListener("load", openKeys);
 }
 watchFrame(byId("work"));
+// The work may have loaded before this module ran, and its load event with it.
+openKeys();
 byId("restart").onclick = () => {
   const old = byId("work");
   const fresh = old.cloneNode(false);

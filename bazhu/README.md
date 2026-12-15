@@ -28,18 +28,18 @@ If the original author or a rights holder objects, open an issue at https://gith
 
 ## Layout
 
-- `works.mjs`: the catalog. One entry per work, with its slug, titles, descriptions, controls, colour icon (the workbench header) and monochrome mark (App Center and plugin-market tiles, which draw a third-party icon only when it is `currentColor`), versions, and whether it needs pointer lock, bundles Three.js or carries the shooter notice.
+- `works.mjs`: the catalog. One entry per work, with its slug, titles, descriptions, controls, colour icon (the workbench header) and monochrome mark (the App Center tile, the sidebar row and the plugin-market card, which draw a third-party icon only when it is `currentColor`), both drawn from the running work, versions, and whether it needs pointer lock, bundles Three.js or carries the shooter notice.
 - `shared/`: the workbench wrapper every plugin copies: `index.html`, `host.js`, `host.css` and the handler `index.ts`.
 - `build.mjs`: writes everything under `plugins/bazhu-*/` except the author's files, from the catalog, `shared/` and each plugin's `original/meta.json`.
 - `import.mjs`: copies a downloaded `source.html` and `meta.json` into a plugin, after checking the file against the digest recorded at download.
-- `bazhu.test.mjs` (part of `npm test`) and `originals.browser.mjs` (headless Chromium, run by hand).
+- `bazhu.test.mjs` (part of `npm test`) and `originals.browser.mjs` (headless Chromium, run by hand: each work loads offline, and inside a frame like the app's it takes the keyboard on opening and again on a click after the app had it).
 
 Each plugin holds:
 
 - `workbenches/<slug>/ui/original/source.html`: the author's file, byte for byte. Git and Prettier leave it alone (`.gitattributes`, `.prettierignore`).
 - `original/meta.json`: what the work's page published (title, model, reasoning effort, rounds, times, prompts, URLs) and the file's SHA-256 and length.
 - `original/PROMPT.md`: the prompt record, every round verbatim.
-- `workbenches/<slug>/ui/index.html`: the bar and the frame. The frame's sandbox is `allow-scripts allow-pointer-lock`, so the work runs at an opaque origin and cannot reach the PenguinHarness page or its API. Browser storage is unavailable there, so best scores are not kept.
+- `workbenches/<slug>/ui/index.html`: the bar and the frame. The frame's sandbox is `allow-scripts allow-pointer-lock`, so the work runs at an opaque origin and cannot reach the PenguinHarness page or its API. Browser storage is unavailable there, so best scores are not kept. While the work does not have the keyboard, a clear layer covers it, and a click on the layer gives the keys back to the work: a click on the work itself is not enough when it cancels `pointerdown`, and the bar first focuses its own frame in the app.
 
 ## Working on the collection
 

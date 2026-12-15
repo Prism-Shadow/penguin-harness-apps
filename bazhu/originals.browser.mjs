@@ -1,6 +1,9 @@
 // Opens every work's workbench page in headless Chromium with the network cut off, and checks the
 // work starts: no request leaves the local server, no uncaught error, and the author's file runs
-// at an opaque origin. Needs a Chromium for playwright-core, so it is not part of `npm test`:
+// at an opaque origin. Then it frames each page the way PenguinHarness does, in a same-origin
+// frame of an app page that has the focus, and checks the keyboard reaches the work: when it
+// opens, and after the app took the focus back and the reader clicked the work. Needs a Chromium
+// for playwright-core, so it is not part of `npm test`:
 //
 //   node --test bazhu/originals.browser.mjs
 //
@@ -27,6 +30,11 @@ let server, base, browser;
 before(async () => {
   server = createServer(async (request, response) => {
     const rel = decodeURIComponent(new URL(request.url, "http://x").pathname);
+    const app = /^\/app\/(bazhu-[a-z-]+)$/.exec(rel);
+    if (app) {
+      response.writeHead(200, { "content-type": TYPES[".html"] });
+      return response.end(appPage(app[1]));
+    }
     const file = path.join(plugins, rel);
     if (!file.startsWith(plugins + path.sep))
       return response.writeHead(403).end();
@@ -52,7 +60,75 @@ after(async () => {
   server?.close();
 });
 
+// The sandbox PenguinHarness gives a workbench page's frame (packages/web/src/lib/workbench-theme.ts).
+const APP_FRAME_SANDBOX =
+  "allow-scripts allow-same-origin allow-forms allow-popups allow-downloads";
+
+/** An app page in the shape of PenguinHarness's: a text box of its own, and the work's page framed. */
+function appPage(slug) {
+  const work = works.find((w) => w.slug === slug);
+  const sandbox =
+    APP_FRAME_SANDBOX + (work?.pointerLock ? " allow-pointer-lock" : "");
+  return `<!doctype html><meta charset="utf-8"><style>body{margin:0;display:flex;flex-direction:column;height:100vh}iframe{flex:auto;border:0}</style>
+<input id="composer" aria-label="composer">
+<iframe id="page" sandbox="${sandbox}" src="/${slug}/workbenches/${slug}/ui/index.html"></iframe>`;
+}
+
+/** Counts, in every frame, the keys that reach its window. */
+function countKeys() {
+  let keys = 0;
+  Object.defineProperty(window, "__keys", { get: () => keys });
+  addEventListener("keydown", () => keys++, true);
+}
+
 for (const work of works) {
+  test(`${work.slug} takes the keyboard inside an app's frame`, async () => {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 760 },
+    });
+    await context.route("**/*", (route) =>
+      route.request().url().startsWith(base) ||
+      /^(data|blob|about):/.test(route.request().url())
+        ? route.continue()
+        : route.abort(),
+    );
+    await context.addInitScript(countKeys);
+    const page = await context.newPage();
+    try {
+      await page.goto(`${base}/app/${work.slug}`, { waitUntil: "load" });
+      await page.waitForTimeout(4000);
+      const original = page
+        .frames()
+        .find((f) => f.url().endsWith("/original/source.html"));
+      assert.ok(original, "the original is framed");
+      const keysInWork = () => original.evaluate(() => window.__keys);
+
+      // Opened: the work has the keys, with no click.
+      await page.keyboard.press("KeyX");
+      assert.equal(
+        await keysInWork(),
+        1,
+        "a key reaches the work when it opens",
+      );
+
+      // The reader types in the app, then clicks the middle of the work.
+      await page.locator("#composer").click();
+      await page.keyboard.press("KeyX");
+      assert.equal(await keysInWork(), 1, "the app keeps the keys it took");
+      await page.waitForTimeout(600);
+      const box = await page.locator("#page").boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.6);
+      await page.keyboard.press("KeyX");
+      assert.equal(
+        await keysInWork(),
+        2,
+        "a click on the work gives it the keys back",
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
   test(`${work.slug} starts offline in its workbench page`, async () => {
     // No `serviceWorkers: "block"`: Playwright implements it with a script that reads
     // navigator.serviceWorker in every frame, which throws in the opaque-origin frame.
