@@ -9,7 +9,9 @@
 //   npx playwright-core install --only-shell chromium
 //   node --test bazhu/originals.browser.mjs
 //
-// Set BAZHU_SHOTS=<dir> to also save a screenshot of each page.
+// Set BAZHU_SHOTS=<dir> to also save a screenshot of each page. Set BAZHU_SHARD=<n>/<total> to
+// check only the works whose place in the catalog is n modulo total; CI spreads the works over
+// parallel jobs this way, since each work takes a minute or two in Chromium without a GPU.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { mkdir, readFile } from "node:fs/promises";
@@ -27,6 +29,14 @@ const TYPES = {
 };
 const plugins = path.join(root, "plugins");
 const shots = process.env.BAZHU_SHOTS;
+const [shard, shards] = (process.env.BAZHU_SHARD ?? "1/1")
+  .split("/")
+  .map(Number);
+if (![shard, shards].every(Number.isInteger) || shard < 1 || shard > shards)
+  throw new Error(
+    `BAZHU_SHARD=${process.env.BAZHU_SHARD}: expected <n>/<total>`,
+  );
+const picked = works.filter((_, i) => i % shards === shard - 1);
 
 let server, base, browser;
 before(async () => {
@@ -83,7 +93,7 @@ function countKeys() {
   addEventListener("keydown", () => keys++, true);
 }
 
-for (const work of works) {
+for (const work of picked) {
   test(`${work.slug} takes the keyboard inside an app's frame`, async () => {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 760 },

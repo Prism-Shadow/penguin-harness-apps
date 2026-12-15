@@ -33,6 +33,13 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # A work takes a minute or two in Chromium without a GPU, so the works are spread over jobs.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7]
+    env:
+      BAZHU_SHARD: ${{ matrix.shard }}/7
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
