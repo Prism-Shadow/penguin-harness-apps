@@ -28,6 +28,7 @@
   },
   "files": [
     "icon.svg",
+    "color-icon.svg",
     "mark.svg",
     "src",
     "workbenches",

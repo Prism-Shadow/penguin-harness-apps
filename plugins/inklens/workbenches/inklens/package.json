@@ -9,7 +9,8 @@
       "show": true,
       "title": "InkLens · Research Data Desk",
       "titleZh": "墨析 · 科研数据分析台",
-      "icon": "ui/mark.svg"
+      "icon": "ui/mark.svg",
+      "colorIcon": "ui/color-icon.svg"
     },
     "modules": [
       {

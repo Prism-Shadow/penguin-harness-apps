@@ -27,6 +27,7 @@
       "shortDescriptionZh": "把文献与表格做成可复核的分析、图表与报告。",
       "category": "office-productivity",
       "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "Open InkLens · Research Data Desk from the App Center, import a table, and draw a first chart from it.",

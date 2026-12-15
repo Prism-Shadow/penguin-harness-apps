@@ -20,6 +20,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         shortDescriptionZh: "把文献与表格做成可复核的分析、图表与报告。",
         category: "office-productivity",
         icon: "mark.svg",
+        colorIcon: "color-icon.svg",
         preinstall: false,
         quickStart: {
           prompt:
