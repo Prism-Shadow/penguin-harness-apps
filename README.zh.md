@@ -35,6 +35,7 @@
 
 - A2UI 交互式回答与外部插件移植为默认 Agent 提供技能。
 - Humanizer、Claude Code 与 Firecrawl 搜索提供随选写作、编码与网页搜索技能，持续学习提供停止钩子。
+- Keenable 搜索提供随选网页搜索技能和一个无需 key 的 MCP 服务器，源码来自 [PenguinHarness #2139](https://github.com/Prism-Shadow/penguin-harness/tree/fb48aed0194f32a6bbbad8b9a71860d497993622/plugins/use-keenable)，由 Ilya Bogin 贡献。
 - 会议行动项、每日抽签、冰箱管家、聚会猜词、阅读书桌与桌游台提供随选工作台，阅读书桌另附书库技能。
 
 ## 打包
