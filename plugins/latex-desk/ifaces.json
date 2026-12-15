@@ -1,5 +1,5 @@
 {
- "hash": "d736ab00bf70706bf7b07f487742a2b3ed71d0bded8a6040eae517cde7da6160",
+ "hash": "2c87b0b40a7951d9545f48ee59612ca8fe84db2955ebb053a71e408f114aa46d",
  "ifaces": {
   "@penguinharness/latex-desk#LatexDeskPlugin": {
    "name": "LatexDeskPlugin",
@@ -26,7 +26,7 @@
       "shortDescription": "Write, review and typeset a paper beside its PDF, with comments that jump to the line.",
       "shortDescriptionZh": "在 PDF 旁写、审、编译论文，审阅意见一点就跳到源码行。",
       "category": "office-productivity",
-      "icon": "icon.svg",
+      "icon": "mark.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "Open the sample paper, polish the introduction for a more formal register, then review the whole paper and apply the two most serious comments.",
