@@ -4,28 +4,26 @@
 let phase = "ready",
   frame = 0;
 function setPanel(state) {
+  if (state !== "ready") stopPreview();
+  document.body.dataset.phase = state;
   phase = state;
   const p = $("panel");
   $("chain").hidden = state !== "playing" || combo < 5;
   if (state !== "playing") p.querySelector(".card").scrollTop = 0;
   $("select-song").textContent = zh ? "换曲" : "Songs";
-  $("select-song").hidden = state !== "paused";
-  $("mix").textContent = [
-    route === 4 ? "Vitalezzz" : route >= 2 ? "MintoDog" : "PenguinHarness",
-    $("bpm").textContent + " BPM",
-    (drill?.slice ?? chart).length + (zh ? " 音符" : " notes"),
-    drill
-      ? words.practice +
-        " " +
-        (drill.index + 1) +
-        " · " +
-        Math.round(100 * tempo()) +
-        "%"
-      : words.record + " " + records[route],
-  ].join("  /  ");
-  $("mix").hidden = state === "done";
-  $("settings").hidden = !["ready", "done"].includes(state);
-  document.querySelector(".pads").hidden = !$("settings").hidden;
+  $("select-song").hidden = state !== "paused" && state !== "done";
+  $("mix").textContent =
+    state === "ready"
+      ? route === 4
+        ? "Vitalezzz"
+        : route >= 2
+          ? "MintoDog"
+          : "PenguinHarness"
+      : $("track").textContent;
+  $("settings").hidden = state !== "ready";
+  $("practice").hidden = state !== "ready";
+  document.querySelector(".pads").hidden = state !== "playing";
+  if (state === "ready") showTrack();
   $("start").disabled = state === "starting";
   p.hidden = state === "playing";
   $("results").hidden = state !== "done";
@@ -40,6 +38,7 @@ function setPanel(state) {
       : state === "paused"
         ? words.paused
         : $("track").textContent;
+  $("details").removeAttribute("role");
   $("details").textContent =
     state === "done"
       ? words.score + " · " + points.toLocaleString()
@@ -66,82 +65,34 @@ function setPanel(state) {
   }
   $("full-song").hidden = !(drill && state === "done");
   if (state === "done") {
-    const holds = notes.filter((note) => note.length > 0).length;
-    const accuracy = Math.round(
-      (100 * (counts[0] + 0.7 * counts[1] + 0.5 * heldNotes)) /
-        ((drill?.slice ?? chart).length + 0.5 * holds + missedPresses),
-    );
-    const grade =
-      accuracy >= 95
-        ? "S"
-        : accuracy >= 85
-          ? "A"
-          : accuracy >= 75
-            ? "B"
-            : accuracy >= 65
-              ? "C"
-              : "D";
-    $("details").textContent =
-      words.routes[route] +
-      " · " +
-      (accuracy >= 65 ? words.clear : words.practice) +
-      " " +
-      grade +
-      " · " +
-      accuracy +
-      "% " +
-      words.accuracy;
+    const previousBest = records[route];
     if (!drill) {
       records[route] = Math.max(records[route], points);
       try {
         localStorage.setItem(recordKey(), JSON.stringify(records));
       } catch {}
     }
-    $("panel").dataset.grade = grade;
-    $("results").replaceChildren();
-    for (const [name, val] of [
-      ["Perfect", counts[0]],
-      ["Great", counts[1]],
-      ["Miss", counts[2]],
-      [words.best, best],
-      [words.held, heldNotes + "/" + holds],
-      ...(drill ? [] : [[words.record, records[route]]]),
-      ...(mode === "duet"
-        ? [
-            [
-              zh ? "双押" : "Chords",
-              pairs + "/" + notes.filter((n) => n.pair).length / 2,
-            ],
-          ]
-        : []),
-      ...(timing.length
-        ? [
-            [
-              zh ? "平均偏差" : "Mean timing",
-              formatOffset(
-                Math.round(timing.reduce((x, y) => x + y, 0) / timing.length),
-              ),
-            ],
-          ]
-        : []),
-    ]) {
-      const item = document.createElement("span");
-      item.textContent = name + " · ";
-      const b = document.createElement("b");
-      b.textContent = val;
-      item.append(b);
-      $("results").append(item);
-    }
+    renderResults(previousBest);
   }
 }
 
 function preview(index) {
+  const switching = route !== index;
+  const keepListening = Boolean(audition && switching);
+  if (keepListening) stopPreview();
+  else if (!audition) stopSound();
   drill = null;
-  stopSound();
   chooseRoute(index);
+  const lastMisses = !switching && phase === "done" ? missedTimes : null;
   resetScore();
+  if (lastMisses) missedTimes = lastMisses;
   setPanel("ready");
   draw(0);
+  if (keepListening) void listen();
+}
+function showAudioError() {
+  $("details").setAttribute("role", "alert");
+  $("details").textContent = words.error;
 }
 function playbackError() {
   drill = null;
@@ -149,7 +100,7 @@ function playbackError() {
   resetScore();
   setPanel("ready");
   draw(0);
-  $("details").textContent = words.error;
+  showAudioError();
   $("start").focus({ preventScroll: true });
 }
 async function start() {
@@ -193,7 +144,7 @@ $("full-song").onclick = () => {
 $("start").onclick = start;
 $("pause").onclick = pause;
 $("select-song").onclick = () => {
-  if (phase !== "paused") return;
+  if (phase !== "paused" && phase !== "done") return;
   preview(route);
   $(routes[route]).focus();
 };
@@ -237,7 +188,10 @@ function tick() {
 let inView = true;
 new IntersectionObserver(([entry]) => {
   inView = entry.isIntersecting;
-  if (!inView) void pause();
+  if (!inView) {
+    stopPreview();
+    void pause();
+  }
 }).observe(canvas);
 window.addEventListener("pagehide", pause);
 

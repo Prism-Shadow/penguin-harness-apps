@@ -58,7 +58,7 @@ const roots = [50, 46, 53, 48],
     [0, 7, 5, 3, 0, 3, 5, 7],
   ];
 function schedule() {
-  if (phase !== "playing") return;
+  if (phase !== "playing" && !audition) return;
   const stepDuration = beat / (2 * tempo());
   while (
     nextTick < endBeat * 2 &&
@@ -119,10 +119,14 @@ function syncSound() {
   if (music) music.muted = muted;
   if (bus) bus.gain.setTargetAtTime(muted ? 0 : 0.64, audio.currentTime, 0.015);
   $("sound").setAttribute("aria-pressed", String(!muted));
-  $("sound").textContent = words.sound + (muted ? " ×" : " ♪");
+  $("sound").innerHTML = muted
+    ? '<svg aria-hidden="true"><use href="#i-muted"/></svg>'
+    : '<svg aria-hidden="true"><use href="#i-volume"/></svg>';
 }
 $("sound").onclick = () => {
   muted = !muted;
+  if (muted) stopPreview();
+  setListening(false);
   syncSound();
 };
 syncSound();
@@ -165,6 +169,7 @@ function prepareSound() {
 async function resumeSound(resume) {
   // A media promise can stay pending indefinitely if the workbench stops serving bytes.
   // Start both operations inside the original input gesture for mobile audio policies.
+  const context = audio;
   let timeout;
   try {
     await Promise.race([
@@ -179,6 +184,7 @@ async function resumeSound(resume) {
   } finally {
     clearTimeout(timeout);
   }
+  if (context !== audio) return;
   if (music && Number.isFinite(music.duration)) duration = music.duration;
   if (!resume) origin = audio.currentTime + 0.12 - trackOrigin() / tempo();
 }

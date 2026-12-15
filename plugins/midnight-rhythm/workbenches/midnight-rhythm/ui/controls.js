@@ -11,6 +11,7 @@ document.addEventListener("keydown", (e) => {
   if (
     $("trainer").open ||
     $("sync").open ||
+    $("help").open ||
     e.repeat ||
     e.altKey ||
     e.ctrlKey ||

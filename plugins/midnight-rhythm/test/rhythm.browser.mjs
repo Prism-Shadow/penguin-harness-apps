@@ -79,7 +79,7 @@ test("both touch lanes fit in portrait and landscape", async (t) => {
   await page.getByRole("button", { name: /Take flight/ }).tap();
   await page.setViewportSize({ width: 780, height: 360 });
   await atBeat(page, 4);
-  await page.getByRole("button", { name: /Ride the sled/ }).tap();
+  await page.getByRole("button", { name: /Ride the board/ }).tap();
   assert.equal(await page.locator("#combo").textContent(), "2×");
   assert.ok(
     await page.evaluate(
@@ -258,6 +258,12 @@ test("authored phrases, sustained notes and route grades reward two different pe
   assert.equal(await page.evaluate(() => lastHit.label), "Released early");
   await atBeat(page, 12);
   assert.equal(await page.evaluate(() => heldNotes), 0);
+  // Hit the first note of phrases 2 and 4. Phrase 3 now has the most
+  // misses, even though the first miss is in phrase 1.
+  for (const beat of [18, 50]) {
+    await atBeat(page, beat);
+    await page.keyboard.press("j");
+  }
   await page.locator("#results").waitFor({ timeout: 50000 });
   assert.match(await page.locator("#details").innerText(), /Practice D/);
   assert.equal(
@@ -266,6 +272,42 @@ test("authored phrases, sustained notes and route grades reward two different pe
       .filter({ hasText: "Route best" })
       .innerText(),
     personal,
+  );
+  const saved = await page.evaluate(() => localStorage.getItem(recordKey()));
+  assert.match(
+    await page.locator(".rr-clue").innerText(),
+    /Phrase 3 · 10 misses/,
+  );
+  await page.locator("#practice-weakest").click();
+  await page.waitForFunction(() => phase === "playing");
+  assert.deepEqual(
+    await page.evaluate(() => ({
+      index: drill.index,
+      rate: tempo(),
+      firstBeat: Math.round(notes[0].time / beat),
+      count: notes.length,
+      points,
+    })),
+    { index: 2, rate: 0.85, firstBeat: 34, count: 10, points: 0 },
+  );
+  await page.waitForFunction(() => chartTime() >= notes[0].time);
+  await page.keyboard.press("f");
+  assert.equal(await page.evaluate(() => combo), 1);
+  await page
+    .getByRole("button", { name: "Repeat phrase" })
+    .waitFor({ timeout: 22000 });
+  assert.equal(await page.locator("#practice-weakest").count(), 0);
+  assert.doesNotMatch(await page.locator("#results").innerText(), /Route best/);
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem(recordKey())),
+    saved,
+  );
+  await page.locator("#full-song").click();
+  await page.waitForFunction(() => phase === "playing");
+  assert.ok(
+    await page.evaluate(
+      () => !drill && tempo() === 1 && notes.length === chart.length,
+    ),
   );
 });
 

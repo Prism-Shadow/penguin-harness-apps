@@ -17,7 +17,7 @@ let missedTimes = new Set(),
   lastHit = null,
   action = null;
 function resetScore() {
-  missedTimes.clear();
+  missedTimes = new Set();
   padTimes.fill(-Infinity);
   timing = [];
   pairs = 0;
@@ -151,6 +151,7 @@ function advanceScore(t) {
     if (!n.hit) {
       n.hit = true;
       combo = 0;
+      n.missed = true;
       counts[2]++;
       missedTimes.add(n.time);
       lastHit = { t, lane: n.lane, label: "Miss", miss: true };

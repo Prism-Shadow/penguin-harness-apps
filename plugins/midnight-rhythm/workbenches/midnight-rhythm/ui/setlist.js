@@ -138,7 +138,11 @@ modes.forEach((key, i) => {
 });
 const formatOffset = (ms) => (ms > 0 ? "+" : "") + ms + " ms";
 const showDelay = () => {
-  $("adjust").textContent = (zh ? "校准 " : "Timing ") + formatOffset(offsetMs);
+  $("adjust").innerHTML =
+    '<svg aria-hidden="true"><use href="#i-sync"/></svg><span></span>';
+  const label = (zh ? "校准 " : "Timing ") + formatOffset(offsetMs);
+  $("adjust").querySelector("span").textContent = label;
+  $("adjust").setAttribute("aria-label", label);
 };
 showDelay();
 $("sync-title").textContent = zh ? "音画校准" : "Timing calibration";
@@ -191,14 +195,21 @@ function chooseRoute(index) {
   $("track").textContent =
     track?.title ?? (route ? words.encoreTrack : words.track);
   routes.forEach((id, i) => {
-    $(id).setAttribute("aria-label", words.routes[i]);
-    $(id).textContent = words.routes[i];
-    const tempo = document.createElement("small");
-    tempo.textContent = (clubTracks[i - 2]?.bpm ?? 112) + " BPM";
-    $(id).append(tempo);
     $(id).setAttribute("aria-pressed", String(i === route));
   });
 }
+routes.forEach((id, i) => {
+  $(id).setAttribute("aria-label", words.routes[i]);
+  const art = document.createElement("span");
+  art.className = "artwork";
+  art.dataset.art = i;
+  const caption = document.createElement("b");
+  caption.textContent = words.routes[i];
+  $(id).replaceChildren(art, caption);
+  const tempo = document.createElement("small");
+  tempo.textContent = (clubTracks[i - 2]?.bpm ?? 112) + " BPM";
+  $(id).append(tempo);
+});
 chooseRoute(0);
 for (const [index, id] of routes.entries())
   $(id).onclick = () => {
