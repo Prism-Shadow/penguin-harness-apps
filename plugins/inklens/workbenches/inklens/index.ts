@@ -22,7 +22,7 @@ type SaveBody = { doc?: unknown; revision?: number };
 
 const MAX_BYTES = 24 * 1024 * 1024;
 
-/** 一次「用一句话整理这张表」的 AI 任务；只活在进程内存里。 */
+/** One "arrange this table from a sentence" AI job; it lives in process memory only. */
 type AiJob = {
   id: string;
   status: "running" | "done" | "error";
@@ -39,7 +39,7 @@ const AI_MAX_JOBS = 40;
 const asRecord = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" ? (v as Record<string, unknown>) : {};
 
-/** 从模型回话里抠出第一个 JSON 对象（模型偶尔会套 Markdown 代码块或加解释）。 */
+/** Pull the first JSON object out of the model's reply (it sometimes adds a Markdown fence or prose). */
 const extractJson = (text: string): unknown => {
   const raw = String(text || "")
     .replace(/```json/gi, "")
@@ -62,22 +62,15 @@ export default {
         const host = use.host;
         let writer: Promise<void> = Promise.resolve();
 
-        // AI 任务与串行队列：同一时刻只让模型跑一个请求，避免两条指令互相串味。
+        // AI jobs run one at a time through a queue, so two requests never mix in the model.
         const aiJobs = new Map<string, AiJob>();
         let aiSeq = 0;
         let aiChain: Promise<void> = Promise.resolve();
 
-        const aiModelOf = (
-          raw: unknown,
-        ): { provider: string; modelId: string } | undefined => {
-          const m = asRecord(raw);
-          const provider =
-            typeof m.provider === "string" ? m.provider.trim() : "";
-          const modelId = typeof m.modelId === "string" ? m.modelId.trim() : "";
-          return provider && modelId ? { provider, modelId } : undefined;
-        };
-
-        /** 一列一行：列名｜类型｜取值数｜范围｜例值（用户允许时才带例值）。 */
+        /**
+         * One line per column: name, type, distinct-value count, numeric range, and sample values
+         * only when the user opted in.
+         */
         const columnLine = (raw: unknown, withSamples: boolean): string => {
           const c = asRecord(raw);
           const key = String(c.key ?? "").slice(0, 40);
@@ -96,7 +89,11 @@ export default {
           return parts.join("｜");
         };
 
-        /** 组给模型看的提示词。结构固定，字段名固定，数值一律不让模型写。 */
+        /**
+         * The prompt the model reads. Its structure and field names are fixed, and the model is
+         * never asked to write a number. It is written in Chinese on purpose: the plan's `note`
+         * is shown as it is in the workbench's Chinese UI.
+         */
         const buildPrompt = (body: unknown): string => {
           const b = asRecord(body);
           const ds = asRecord(b.dataset);
@@ -157,12 +154,10 @@ export default {
             const oldest = aiJobs.keys().next().value;
             if (oldest) aiJobs.delete(oldest);
           }
-          const model = aiModelOf(b.model);
           aiChain = aiChain.then(async () => {
             try {
               const created = await host.createSession({
                 approvalMode: "deny-all",
-                ...(model ? { model } : {}),
               });
               await host.run(created.sessionId, [{ text: buildPrompt(body) }]);
               const started = Date.now();
@@ -175,12 +170,12 @@ export default {
                   break;
                 }
                 if (snap.status === "failed") {
-                  job.error = snap.error || "模型返回失败";
+                  job.error = snap.error || "The model run failed";
                   job.status = "error";
                   break;
                 }
                 if (Date.now() - started > AI_WAIT_MS) {
-                  job.error = "AI 超时（120 秒）";
+                  job.error = "The model did not answer within 120 seconds";
                   job.status = "error";
                   break;
                 }
@@ -194,9 +189,9 @@ export default {
           return job;
         };
 
-        // 保存前留一份快照：误删、误清空之后还能找回来。
-        // 数据量变了就立刻留（删除 / 清空 / 导入都算），否则最多每分钟留一份，
-        // 免得连续输入把有用的版本挤出轮换。
+        // Keep a snapshot before a save, so a deletion or a wipe can still be undone.
+        // Take one at once when the data's shape changes (a deletion, a wipe, an import);
+        // otherwise at most one a minute, so continuous typing cannot rotate useful versions out.
         const KEEP_BACKUPS = 24;
         let lastSnapshotAt = 0;
         const shapeOf = (state: unknown) => {
@@ -272,7 +267,7 @@ export default {
                   return { body: { ok: true, workbench: "inklens" } };
                 }
 
-                /* ---------- AI：把一句话 + 表结构交给本项目的 Agent ---------- */
+                /* ---------- AI: hand one sentence and the table's schema to the Project's Agent ---------- */
                 if (req.path === "/ai/ping") {
                   try {
                     const agents = host.listAgents();
@@ -290,7 +285,10 @@ export default {
                 if (req.path === "/ai/plan" && req.method === "POST") {
                   const body = asRecord(req.body);
                   if (typeof body.prompt !== "string" || !body.prompt.trim()) {
-                    return { status: 400, body: { error: "prompt 不能为空" } };
+                    return {
+                      status: 400,
+                      body: { error: "prompt must be a non-empty string" },
+                    };
                   }
                   const job = startAiJob(req.body);
                   return { body: { jobId: job.id, status: job.status } };
@@ -302,7 +300,9 @@ export default {
                   if (!job) {
                     return {
                       status: 404,
-                      body: { error: "没有这个任务（可能服务重启过）" },
+                      body: {
+                        error: "No such job (the server may have restarted)",
+                      },
                     };
                   }
                   return {
@@ -323,64 +323,86 @@ export default {
                 if (req.path === "/state" && req.method === "POST") {
                   const body = (req.body ?? {}) as SaveBody;
                   if (!body.doc || typeof body.doc !== "object") {
-                    return { status: 400, body: { error: "doc 必须是对象" } };
+                    return {
+                      status: 400,
+                      body: { error: "doc must be an object" },
+                    };
                   }
                   let serialized = "";
                   try {
                     serialized = JSON.stringify(body.doc);
                   } catch {
-                    return { status: 400, body: { error: "文档无法序列化" } };
+                    return {
+                      status: 400,
+                      body: { error: "The document cannot be serialized" },
+                    };
                   }
                   if (serialized.length > MAX_BYTES) {
                     return {
                       status: 413,
-                      body: { error: "项目数据超过 24MB，请拆分项目后保存" },
-                    };
-                  }
-                  const current = readDoc();
-                  const incoming =
-                    typeof body.revision === "number" ? body.revision : -1;
-                  if (incoming >= 0 && incoming < current.revision) {
-                    return {
-                      status: 409,
-                      body: { ...current, error: "本地文档已过期，请重新加载" },
-                    };
-                  }
-                  const next = {
-                    doc: body.doc,
-                    revision: current.revision + 1,
-                    savedAt: new Date().toISOString(),
-                  };
-                  const previous = current.doc ? current : null;
-                  // Serialize read/modify/write so two tabs cannot interleave saves.
-                  writer = writer.then(async () => {
-                    if (previous) {
-                      try {
-                        if (snapshotDue(previous, next)) snapshot(previous);
-                      } catch (error) {
-                        host.log(`snapshot failed: ${String(error)}`);
-                      }
-                    }
-                    await host.setState(next);
-                  });
-                  try {
-                    await writer;
-                  } catch (error) {
-                    return {
-                      status: 500,
                       body: {
-                        error: "保存失败，请重试",
-                        detail: String(error),
+                        error:
+                          "The project is larger than 24 MB; split it before saving",
                       },
                     };
                   }
-                  return {
-                    body: {
-                      ok: true,
-                      revision: next.revision,
-                      savedAt: next.savedAt,
+                  const doc = body.doc;
+                  const incoming =
+                    typeof body.revision === "number" ? body.revision : -1;
+                  // The revision check and the write run as one step of the save queue, so two
+                  // saves from the same revision cannot both succeed: the second sees the first's
+                  // revision and gets 409.
+                  const saved = writer.then(
+                    async (): Promise<WorkbenchResponse> => {
+                      const current = readDoc();
+                      if (incoming >= 0 && incoming < current.revision) {
+                        return {
+                          status: 409,
+                          body: {
+                            ...current,
+                            error:
+                              "The document was saved elsewhere; reload it",
+                          },
+                        };
+                      }
+                      const next = {
+                        doc,
+                        revision: current.revision + 1,
+                        savedAt: new Date().toISOString(),
+                      };
+                      if (current.doc) {
+                        try {
+                          if (snapshotDue(current, next)) snapshot(current);
+                        } catch (error) {
+                          host.log(`snapshot failed: ${String(error)}`);
+                        }
+                      }
+                      try {
+                        await host.setState(next);
+                      } catch (error) {
+                        return {
+                          status: 500,
+                          body: {
+                            error: "The save failed; try again",
+                            detail: String(error),
+                          },
+                        };
+                      }
+                      return {
+                        body: {
+                          ok: true,
+                          revision: next.revision,
+                          savedAt: next.savedAt,
+                        },
+                      };
                     },
-                  };
+                  );
+                  // A failed step never leaves the queue rejected: the next save still runs.
+                  writer = saved.then(
+                    () => undefined,
+                    () => undefined,
+                  );
+                  return saved;
                 }
 
                 return { status: 404, body: { error: "no such route" } };
