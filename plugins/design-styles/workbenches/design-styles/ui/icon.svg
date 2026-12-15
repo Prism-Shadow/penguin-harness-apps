@@ -1,11 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <mask id="front">
-      <rect width="64" height="64" fill="#fff"/>
-      <rect x="20.5" y="6.5" width="23" height="53" rx="5" fill="#000"/>
-    </mask>
+    <clipPath id="front">
+      <path clip-rule="evenodd" d="M0 0H64V64H0Z M25.5 6.5H38.5A5 5 0 0 1 43.5 11.5V54.5A5 5 0 0 1 38.5 59.5H25.5A5 5 0 0 1 20.5 54.5V11.5A5 5 0 0 1 25.5 6.5Z"/>
+    </clipPath>
   </defs>
-  <g fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" mask="url(#front)">
+  <g fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" clip-path="url(#front)">
     <rect x="25" y="10" width="14" height="44" rx="3" transform="rotate(-30 32 50)"/>
     <rect x="25" y="10" width="14" height="44" rx="3" transform="rotate(30 32 50)"/>
   </g>

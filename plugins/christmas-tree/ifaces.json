@@ -26,7 +26,7 @@
             "shortDescription": "Light up an interactive stardust Christmas tree with snowfall, fireworks, photos, music, and gesture controls.",
             "shortDescriptionZh": "点亮星尘圣诞树：落雪、放烟花、换颜色、挂照片，支持 14 秒开场长镜头与手势互动。",
             "category": "entertainment",
-            "icon": "icon.svg",
+            "icon": "mark.svg",
             "preinstall": false,
             "quickStart": {
               "prompt": "Open the Stardust Christmas Tree workbench and add a new aurora color preset to its palette.",

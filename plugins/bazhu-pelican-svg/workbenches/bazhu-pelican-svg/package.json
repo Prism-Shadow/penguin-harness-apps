@@ -1,0 +1,37 @@
+{
+  "name": "bazhu-pelican-svg-workbench",
+  "version": "0.1.0-rc.2",
+  "type": "module",
+  "penguin": {
+    "version": "2026.12.15.1",
+    "appCenter": {
+      "show": true,
+      "title": "Pelican on a Bike · Cartoon",
+      "titleZh": "鹈鹕骑自行车 · 动画",
+      "icon": "ui/mark.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "bazhu-pelican-svg.animation",
+              "key": "animation",
+              "title": "Pelican on a Bike · Cartoon",
+              "titleZh": "鹈鹕骑自行车 · 动画",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

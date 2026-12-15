@@ -20,13 +20,13 @@
         "PluginLibraryModule.cards": [
           {
             "id": "screen-studio.card",
-            "title": "Screen Studio",
+            "title": "Screen Studio · Recorder",
             "titleZh": "Screen Studio 录屏工坊",
             "descriptionZh": "支持弹簧物理自动缩放、macOS 原生全局鼠标与点击追踪、多轨时间轴剪辑、摄像头画中画与背景边框美化的录屏演示视频工坊，可导出 MP4 与 WebM 视频。",
             "shortDescription": "Record and edit screen demos with spring-physics auto-zoom and cursor tracking.",
             "shortDescriptionZh": "带弹簧物理自动缩放与原生鼠标追踪的录屏与演示视频工坊。",
             "category": "utilities",
-            "icon": "icon.svg",
+            "icon": "mark.svg",
             "preinstall": false
           }
         ],

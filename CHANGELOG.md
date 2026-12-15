@@ -4,9 +4,97 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 ## [Unreleased]
 
+Every App Center app in this repository shows its own mark on its App Center tile, its sidebar row and its plugin-market card. Until now 23 of the 25 showed the default app icon there, because PenguinHarness draws a plugin's own icon on those tiles only when it is a monochrome SVG, and theirs were in colour. Each mark is drawn from the running app: a game's own character, vehicle or scene (Frostline's penguin on its board, the red kart of Aurora Drift, the piglet of Piggy Sticker World), and for a tool the job it does. The same drawing in colour is each app's icon on its own page.
+
+Fifteen apps take a title that says what they are and fits the App Center tile uncut, in Chinese and in English: the work's name, then what it is, such as 「运输船 · 3D 团队枪战」 and “Transport Ship · 3D Shooter”. The App Center tile, the app's tab and its market card carry it. Titles that already said what the app is keep it. “English Learning Workbench”, which the tile cut short, is now “English Learning”.
+
+`npm test` now checks that every plugin's App Center and market-card icons are monochrome SVGs the host draws.
+
+| Package | Version |
+| --- | --- |
+| `@penguinharness/action-minutes` | 0.2.19-rc.2 |
+| `@penguinharness/agent-teams-board` | 0.2.5 |
+| `@penguinharness/aurora-drift` | 1.1.2 |
+| `@penguinharness/character-chat` | 0.3.0-rc.4 |
+| `@penguinharness/christmas-tree` | 1.0.1 |
+| `@penguinharness/daily-draw` | 0.2.19-rc.2 |
+| `@penguinharness/english-workbench` | 0.3.1 |
+| `@penguinharness/fridge-keeper` | 0.2.19-rc.2 |
+| `@penguinharness/harbor-pulse` | 1.4.1 |
+| `@penguinharness/kaoyan-flashcards` | 0.2.21 |
+| `@penguinharness/latex-desk` | 0.1.4 |
+| `@penguinharness/midnight-rhythm` | 0.2.0-rc.9 |
+| `@penguinharness/party-charades` | 0.2.19-rc.2 |
+| `@penguinharness/pelican-post` | 1.1.1 |
+| `@penguinharness/penguin-snowboard` | 0.3.0-rc.2 |
+| `@penguinharness/perler-studio` | 0.2.21 |
+| `@penguinharness/piglet-stickers` | 0.2.20 |
+| `@penguinharness/pocket-arcade` | 0.2.0-rc.2 |
+| `@penguinharness/privacy-guard` | 1.0.1 |
+| `@penguinharness/pybot-workbench` | 0.1.1 |
+| `@penguinharness/reading-desk` | 0.2.20-rc.2 |
+| `@penguinharness/screen-studio` | 1.0.1 |
+| `@penguinharness/study-map` | 1.3.0-rc.4 |
+| `@penguinharness/tabletop-desk` | 0.2.19-rc.2 |
+| `@penguinharness/worlds-anthems` | 0.1.0-rc.7 |
+
+Thirteen games and animations from 粑猪游戏厅 (play.gros-michel.com) by 白龙娘 arrive as optional plugins, one per work. Each title names the work and says what it is, such as 赤砂风暴 · 沙漠射击, and each icon draws the work’s own hero or scene. Each opens in the App Center and runs the author’s single HTML file unchanged and offline, in a sandboxed frame. Its bar shows the prompt that produced the work, word for word, and its credit and licence in English and Chinese. The works are redistributed with credit and are not covered by Apache-2.0. Three first-person shooters lock the mouse in the workbench tab. A work takes the keyboard as soon as it opens; after you have used the rest of the app, a click on the work gives the keys back to it. Best scores are not kept between visits.
+
+| Package | Version |
+| --- | --- |
+| `@penguinharness/bazhu-banana-yard` | 0.1.0-rc.2 |
+| `@penguinharness/bazhu-cloud-voyage` | 0.1.0-rc.2 |
+| `@penguinharness/bazhu-dryfall` | 0.1.0-rc.2 |
+| `@penguinharness/bazhu-dustfall` | 0.1.0-rc.2 |
+| `@penguinharness/bazhu-musa` | 0.1.0-rc.2 |
+| `@penguinharness/bazhu-northern-tour` | 0.1.0-rc.2 |
+| `@penguinharness/bazhu-pelican-svg` | 0.1.0-rc.2 |
+| `@penguinharness/bazhu-petal-tide` | 0.1.0-rc.2 |
+| `@penguinharness/bazhu-sea-breeze` | 0.1.0-rc.2 |
+| `@penguinharness/bazhu-sunchaser` | 0.1.0-rc.2 |
+| `@penguinharness/bazhu-tide-rider` | 0.1.0-rc.2 |
+| `@penguinharness/bazhu-trackshift` | 0.1.0-rc.2 |
+| `@penguinharness/bazhu-undertow` | 0.1.0-rc.2 |
+
+### @penguinharness/penguin-snowboard 0.3.0-rc.1
+
+Frostline opens at 24 m/s. Tap anywhere to jump, hold to backflip and release to line up the landing. The game stays at full speed through every approach. Race the snow, ride a fox, deploy a sail and earn twelve stamps across four regions. Left-handed controls and a 560 m gate course are available.
+
+### @penguinharness/midnight-rhythm 0.2.0-rc.8
+
+Preview five offline recordings, including Hard Battle 2 and Pure Raceway. The charts follow measured attacks in the music. Uppercuts and slide kicks land on the stars, linked chords flash across both lanes and a streak of fifteen lights up the city. Check your timing distribution, then jump straight into the four bars with the most misses. Practice scores stay separate from full-song records.
+
+### @penguinharness/worlds-anthems 0.1.0-rc.6
+
+Queue and reorder songs across eight streaming entries and three offline instrumentals. Preview a seek, pick up where you left off and return to the original playlist after the queue ends.
+
+### @penguinharness/character-chat 0.3.0-rc.3
+
+Four illustrated prologues lead to sixteen endings. Enable voice to hear greetings, story lines and completed replies through the current Project’s speech model. Replay, adjust playback and stop a line without leaving the scene.
+
+### @penguinharness/study-map 1.3.0-rc.3
+
+Search across files from the chapter sidebar and jump to the highlighted source with Archify beside it. Pane sizes and bookmarks carry over to the offline HTML reader, which also supports full-text search.
+
+### @penguinharness/penguin-classroom 0.1.0-rc.3
+
+Build a course from a document, public link or topic. Find the supporting evidence in context, take quizzes, solve sentence puzzles and review mistakes. Try the tides lesson or practise from local documents without a model.
+
+### @penguinharness/question-desk 0.1.0-rc.2
+
+Look up fourteen bilingual guides and follow their source links without calling a model. Ask questions in separate threads, follow up, pin and export conversations. The app keeps its own history alongside built-in Support.
+
 ### @penguinharness/design-styles 0.1.0
 
 A new Design Style Library app. Browse ten UI design styles, each a Skill with tokens, typography, component rules, a reference card and an offline example page. Select styles and choose Install: a dialog asks which Agent of the Project to install them on, shows that Agent's state of each style, and says what confirming will do. Uninstalling asks the same way, listing only the Agents that hold a copy the app made. A same-name Skill the app did not install, or a copy edited on the Agent, is replaced or removed only when that dialog says so and you confirm. Each style has a startup prompt to copy and send in a new Session, shown in its detail view and after an install.
+
+## [2026.12.14]
+
+### @penguinharness/use-keenable 0.2.22
+
+Keenable Search moves here from the PenguinHarness repository, where it was never released. It adds a keyless `keenable` MCP server for web search and page reading, and a `keenable` Skill that falls back to curl against the Keenable REST API. An optional `KEENABLE_API_KEY` in the Agent's key vault lifts the keyless rate limits. It is not installed on new default Agents: install it on the Agents that should search the web with Keenable.
+
+This release also attaches the first tarballs of `@penguinharness/agent-teams-board` 0.2.4, `@penguinharness/christmas-tree` 1.0.0, `@penguinharness/latex-desk` 0.1.3, `@penguinharness/privacy-guard` 1.0.0, `@penguinharness/pybot-workbench` 0.1.0 and `@penguinharness/screen-studio` 1.0.0, merged since 2026.11.28. Every other package keeps the version it had in 2026.11.28.
 
 ## [2026.11.28]
 
