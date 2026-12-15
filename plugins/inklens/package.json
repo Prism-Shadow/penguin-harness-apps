@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/inklens",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A desk for documents, tables and interviews: segment Chinese text, count and co-occur keywords, code with a codebook and inter-coder reliability, run survey statistics, and export publication-ready charts and reports. Statistics and charts are computed in the page.",
   "keywords": [
     "penguin-plugin",

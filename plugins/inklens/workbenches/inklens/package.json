@@ -1,10 +1,10 @@
 {
   "name": "inklens-workbench",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "InkLens Workbench — a researcher's desk for documents, tables, coding and publication-ready charts.",
   "penguin": {
-    "version": "2026.12.08.1",
+    "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
       "title": "InkLens · Research Data Desk",

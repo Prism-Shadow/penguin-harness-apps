@@ -4,7 +4,7 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 ## [Unreleased]
 
-Every App Center app and 粑猪游戏厅 work that has a colour drawing beside its mark (all but Penguin Hut, whose icon is a mark only), InkLens included, now also names its full-colour icon, so a PenguinHarness that draws plugin colour icons ([penguin-harness #2254](https://github.com/Prism-Shadow/penguin-harness/pull/2254)) shows the app's own colour drawing on its App Center tile, its sidebar row and its plugin-market card, rounded and shaded like the built-in apps. Docks and launchers keep the monochrome mark, and a PenguinHarness that predates the field keeps drawing the mark as before. The colour icon is `color-icon.svg`, the same drawing as `icon.svg` without its own rounded corners, since the host's tile shape rounds it; `icon.svg` keeps its corners for the app's own page. `npm test` now also checks that every named colour icon exists, is at most 256 KB and is a colour SVG the host accepts or a raster image. InkLens is not released yet, so it keeps 0.1.0 and is not in the table below.
+Every App Center app and 粑猪游戏厅 work that has a colour drawing beside its mark (all but Penguin Hut, whose icon is a mark only), InkLens included, now also names its full-colour icon, so a PenguinHarness that draws plugin colour icons ([penguin-harness #2254](https://github.com/Prism-Shadow/penguin-harness/pull/2254)) shows the app's own colour drawing on its App Center tile, its sidebar row and its plugin-market card, rounded and shaded like the built-in apps. Docks and launchers keep the monochrome mark, and a PenguinHarness that predates the field keeps drawing the mark as before. The colour icon is `color-icon.svg`, the same drawing as `icon.svg` without its own rounded corners, since the host's tile shape rounds it; `icon.svg` keeps its corners for the app's own page. `npm test` now also checks that every named colour icon exists, is at most 256 KB and is a colour SVG the host accepts or a raster image.
 
 | Package | Version |
 | --- | --- |
@@ -30,6 +30,7 @@ Every App Center app and 粑猪游戏厅 work that has a colour drawing beside i
 | `@penguinharness/english-workbench` | 0.3.2 |
 | `@penguinharness/fridge-keeper` | 0.2.19-rc.3 |
 | `@penguinharness/harbor-pulse` | 1.4.2 |
+| `@penguinharness/inklens` | 0.1.1 |
 | `@penguinharness/kaoyan-flashcards` | 0.2.22 |
 | `@penguinharness/latex-desk` | 0.1.5 |
 | `@penguinharness/midnight-rhythm` | 0.2.0-rc.10 |
