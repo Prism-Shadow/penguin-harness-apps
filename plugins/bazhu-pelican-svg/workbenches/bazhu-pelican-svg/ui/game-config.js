@@ -1,8 +1,8 @@
 export default {
   "slug": "bazhu-pelican-svg",
   "kind": "animations",
-  "name": "Pelican on a Bicycle (SVG)",
-  "zh": "鹈鹕骑自行车",
+  "name": "Pelican on a Bike · Cartoon",
+  "zh": "鹈鹕骑自行车 · 动画",
   "language": "zh",
   "titleOriginal": "鹈鹕骑自行车 · 纯 SVG 2D 动画",
   "model": "Gemini 4 Krypton",

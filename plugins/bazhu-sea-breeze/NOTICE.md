@@ -1,4 +1,4 @@
-# Riding the Sea Breeze · 乘着海风: notice
+# Sea Breeze · Pelican Ride · 乘着海风 · 鹈鹕骑行动画: notice
 
 ## Original work and licence
 

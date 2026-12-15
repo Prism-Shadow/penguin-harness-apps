@@ -1,4 +1,4 @@
-# Sunchaser · Ship in a Bottle · 逐日号 · 瓶中远航: notice
+# Sunchaser · Bottle Voyage · 逐日号 · 瓶中帆船动画: notice
 
 ## Original work and licence
 

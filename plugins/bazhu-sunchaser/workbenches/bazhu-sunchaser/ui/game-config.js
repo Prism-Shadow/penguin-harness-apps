@@ -1,8 +1,8 @@
 export default {
   "slug": "bazhu-sunchaser",
   "kind": "animations",
-  "name": "Sunchaser · Ship in a Bottle",
-  "zh": "逐日号 · 瓶中远航",
+  "name": "Sunchaser · Bottle Voyage",
+  "zh": "逐日号 · 瓶中帆船动画",
   "language": "zh",
   "titleOriginal": "逐日号 · 瓶中远航",
   "model": "GPT-6.3 Astra",

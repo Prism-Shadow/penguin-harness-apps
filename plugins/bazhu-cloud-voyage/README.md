@@ -1,8 +1,8 @@
-# Cloud Voyage
+# Cloud Voyage · Fly a Dragon
 
 Glide a small white dragon over a sunset sea of clouds, through rings and a thunderstorm, to fly beside a giant whale. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.
 
-Open **Cloud Voyage** in your Agent’s App Center. Enter to take off. W to climb, S to dive, A/D to turn, Shift to speed up, R to retry, M to mute.
+Open **Cloud Voyage · Fly a Dragon** in your Agent’s App Center. Enter to take off. W to climb, S to dive, A/D to turn, Shift to speed up, R to retry, M to mute.
 
 The workbench runs the author’s single HTML file, unchanged and offline. The work’s own interface is in Chinese; the bar above it follows the app’s language. **Prompt** shows the prompt that produced it, and **About** its credit and licence. Best scores and settings are not kept between visits.
 

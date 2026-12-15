@@ -1,4 +1,4 @@
-# Tide Rider · 逐潮: notice
+# Tide Rider · 3D Pelican · 逐潮 · 3D 鹈鹕动画: notice
 
 ## Original work and licence
 

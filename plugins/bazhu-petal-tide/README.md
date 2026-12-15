@@ -1,8 +1,8 @@
-# Petal Tide
+# Petal Tide · Voxel Sakura
 
 A voxel pagoda garden with cherry blossoms in 3D. Drag to orbit and scroll to zoom. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.
 
-Open **Petal Tide** in your Agent’s App Center. Drag to orbit, scroll or pinch to zoom.
+Open **Petal Tide · Voxel Sakura** in your Agent’s App Center. Drag to orbit, scroll or pinch to zoom.
 
 The workbench runs the author’s single HTML file, unchanged and offline. The work’s own interface is in English; the bar above it follows the app’s language. **Prompt** shows the prompt that produced it, and **About** its credit and licence.
 

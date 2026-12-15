@@ -1,8 +1,8 @@
 export default {
   "slug": "bazhu-tide-rider",
   "kind": "animations",
-  "name": "Tide Rider",
-  "zh": "逐潮",
+  "name": "Tide Rider · 3D Pelican",
+  "zh": "逐潮 · 3D 鹈鹕动画",
   "language": "zh",
   "titleOriginal": "逐潮 · Tide Rider",
   "model": "GPT-6.3 Astra",

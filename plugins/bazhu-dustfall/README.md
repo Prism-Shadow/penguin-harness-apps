@@ -1,8 +1,8 @@
-# Dustfall
+# Dustfall · Desert FPS
 
 A first-person shooter in a burning desert port: link the beacons and get out within five minutes. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.
 
-Open **Dustfall** in your Agent’s App Center. Click the game to lock the mouse. WASD to move, mouse to aim and shoot, Shift to sprint, Space to jump, Esc to pause.
+Open **Dustfall · Desert FPS** in your Agent’s App Center. Click the game to lock the mouse. WASD to move, mouse to aim and shoot, Shift to sprint, Space to jump, Esc to pause.
 
 The workbench runs the author’s single HTML file, unchanged and offline. The work’s own interface is in Chinese; the bar above it follows the app’s language. **Prompt** shows the prompt that produced it, and **About** its credit and licence. Best scores and settings are not kept between visits.
 

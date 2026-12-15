@@ -1,8 +1,8 @@
 export default {
   "slug": "bazhu-petal-tide",
   "kind": "animations",
-  "name": "Petal Tide",
-  "zh": "Petal Tide · 花潮",
+  "name": "Petal Tide · Voxel Sakura",
+  "zh": "Petal Tide · 体素樱花园",
   "language": "en",
   "titleOriginal": "Petal Tide",
   "model": "GPT-6.3 Astra",

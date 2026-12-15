@@ -1,8 +1,8 @@
-# Pelican on a Bicycle (SVG)
+# Pelican on a Bike · Cartoon
 
 A 2D SVG animation of a pelican riding a bicycle. Click or press Space to make it react. By 白龙娘 on 粑猪游戏厅, made with Gemini 4 Krypton. Runs offline.
 
-Open **Pelican on a Bicycle (SVG)** in your Agent’s App Center. Click the picture or press Space to interact.
+Open **Pelican on a Bike · Cartoon** in your Agent’s App Center. Click the picture or press Space to interact.
 
 The workbench runs the author’s single HTML file, unchanged and offline. The work’s own interface is in Chinese; the bar above it follows the app’s language. **Prompt** shows the prompt that produced it, and **About** its credit and licence.
 

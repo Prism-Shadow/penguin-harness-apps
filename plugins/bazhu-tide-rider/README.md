@@ -1,8 +1,8 @@
-# Tide Rider
+# Tide Rider · 3D Pelican
 
 A white pelican pedals a vintage bicycle along the coast in 3D. Orbit the camera, change the speed and switch the light. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.
 
-Open **Tide Rider** in your Agent’s App Center. Drag to orbit, scroll to zoom. Space pauses, ←/→ change the speed, 1–6 change the camera, L switches the light.
+Open **Tide Rider · 3D Pelican** in your Agent’s App Center. Drag to orbit, scroll to zoom. Space pauses, ←/→ change the speed, 1–6 change the camera, L switches the light.
 
 The workbench runs the author’s single HTML file, unchanged and offline. The work’s own interface is in Chinese; the bar above it follows the app’s language. **Prompt** shows the prompt that produced it, and **About** its credit and licence.
 

@@ -6,8 +6,8 @@
     "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "Dustfall",
-      "titleZh": "赤砂风暴",
+      "title": "Dustfall · Desert FPS",
+      "titleZh": "赤砂风暴 · 沙漠射击",
       "icon": "ui/mark.svg"
     },
     "modules": [
@@ -21,8 +21,8 @@
             {
               "id": "bazhu-dustfall.game",
               "key": "game",
-              "title": "Dustfall",
-              "titleZh": "赤砂风暴",
+              "title": "Dustfall · Desert FPS",
+              "titleZh": "赤砂风暴 · 沙漠射击",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html",

@@ -1,8 +1,8 @@
-# Arc · MUSA
+# Arc · Banana Epic Film
 
 A wordless short film seen by a banana, from the rainforest to tables around the world, with music and sound made in code. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.
 
-Open **Arc · MUSA** in your Agent’s App Center. Select play or press Space to start the film. Space pauses and resumes it.
+Open **Arc · Banana Epic Film** in your Agent’s App Center. Select play or press Space to start the film. Space pauses and resumes it.
 
 The workbench runs the author’s single HTML file, unchanged and offline. The work’s own interface is in Chinese; the bar above it follows the app’s language. **Prompt** shows the prompt that produced it, and **About** its credit and licence.
 

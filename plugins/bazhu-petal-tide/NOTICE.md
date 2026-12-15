@@ -1,4 +1,4 @@
-# Petal Tide · Petal Tide · 花潮: notice
+# Petal Tide · Voxel Sakura · Petal Tide · 体素樱花园: notice
 
 ## Original work and licence
 

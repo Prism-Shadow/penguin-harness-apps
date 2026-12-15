@@ -6,8 +6,8 @@
     "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "Banana Yard Defense",
-      "titleZh": "蕉园保卫战",
+      "title": "Banana Yard · Rat Defense",
+      "titleZh": "蕉园保卫战 · 龙战鼠群",
       "icon": "ui/mark.svg"
     },
     "modules": [
@@ -21,8 +21,8 @@
             {
               "id": "bazhu-banana-yard.game",
               "key": "game",
-              "title": "Banana Yard Defense",
-              "titleZh": "蕉园保卫战",
+              "title": "Banana Yard · Rat Defense",
+              "titleZh": "蕉园保卫战 · 龙战鼠群",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html"

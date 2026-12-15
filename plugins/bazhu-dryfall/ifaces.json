@@ -20,8 +20,8 @@
         "PluginLibraryModule.cards": [
           {
             "id": "bazhu-dryfall.card",
-            "title": "Operation Dryfall",
-            "titleZh": "断流行动",
+            "title": "Operation Dryfall · FPS",
+            "titleZh": "断流行动 · 水坝突袭射击",
             "shortDescription": "A first-person shooter at a canyon dam: upload three pieces of intel and get out within five minutes. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
             "shortDescriptionZh": "在峡谷水坝作战的第一人称射击游戏，五分钟内上传三份情报并撤离。白龙娘发布于粑猪游戏厅，由 GPT-6.3 Astra 生成，离线运行。",
             "descriptionZh": "在峡谷水坝作战的第一人称射击游戏，五分钟内上传三份情报并撤离。白龙娘发布于粑猪游戏厅，由 GPT-6.3 Astra 生成，离线运行。",

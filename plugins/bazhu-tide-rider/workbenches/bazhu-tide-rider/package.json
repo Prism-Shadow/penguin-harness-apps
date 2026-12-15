@@ -6,8 +6,8 @@
     "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "Tide Rider",
-      "titleZh": "逐潮",
+      "title": "Tide Rider · 3D Pelican",
+      "titleZh": "逐潮 · 3D 鹈鹕动画",
       "icon": "ui/mark.svg"
     },
     "modules": [
@@ -21,8 +21,8 @@
             {
               "id": "bazhu-tide-rider.animation",
               "key": "animation",
-              "title": "Tide Rider",
-              "titleZh": "逐潮",
+              "title": "Tide Rider · 3D Pelican",
+              "titleZh": "逐潮 · 3D 鹈鹕动画",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html"

@@ -6,8 +6,8 @@
     "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "Riding the Sea Breeze",
-      "titleZh": "乘着海风",
+      "title": "Sea Breeze · Pelican Ride",
+      "titleZh": "乘着海风 · 鹈鹕骑行动画",
       "icon": "ui/mark.svg"
     },
     "modules": [
@@ -21,8 +21,8 @@
             {
               "id": "bazhu-sea-breeze.animation",
               "key": "animation",
-              "title": "Riding the Sea Breeze",
-              "titleZh": "乘着海风",
+              "title": "Sea Breeze · Pelican Ride",
+              "titleZh": "乘着海风 · 鹈鹕骑行动画",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html"

@@ -1,8 +1,8 @@
 export default {
   "slug": "bazhu-banana-yard",
   "kind": "games",
-  "name": "Banana Yard Defense",
-  "zh": "蕉园保卫战",
+  "name": "Banana Yard · Rat Defense",
+  "zh": "蕉园保卫战 · 龙战鼠群",
   "language": "zh",
   "titleOriginal": "蕉园保卫战",
   "model": "GPT-6.3 Astra",

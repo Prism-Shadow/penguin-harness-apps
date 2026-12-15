@@ -1,8 +1,8 @@
 export default {
   "slug": "bazhu-undertow",
   "kind": "games",
-  "name": "Undertow",
-  "zh": "暗潮",
+  "name": "Undertow · Dockyard FPS",
+  "zh": "暗潮 · 雨夜码头射击",
   "language": "zh",
   "titleOriginal": "暗潮 · UNDERTOW",
   "model": "GPT-6.3 Astra",

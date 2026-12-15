@@ -6,8 +6,8 @@
     "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "Arc · MUSA",
-      "titleZh": "弧光 · MUSA",
+      "title": "Arc · Banana Epic Film",
+      "titleZh": "弧光 · 香蕉史诗短片",
       "icon": "ui/mark.svg"
     },
     "modules": [
@@ -21,8 +21,8 @@
             {
               "id": "bazhu-musa.animation",
               "key": "animation",
-              "title": "Arc · MUSA",
-              "titleZh": "弧光 · MUSA",
+              "title": "Arc · Banana Epic Film",
+              "titleZh": "弧光 · 香蕉史诗短片",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html"

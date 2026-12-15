@@ -1,8 +1,8 @@
 export default {
   "slug": "bazhu-sea-breeze",
   "kind": "animations",
-  "name": "Riding the Sea Breeze",
-  "zh": "乘着海风",
+  "name": "Sea Breeze · Pelican Ride",
+  "zh": "乘着海风 · 鹈鹕骑行动画",
   "language": "zh",
   "titleOriginal": "乘着海风 · 鹈鹕骑行",
   "model": "GPT-6.3 Astra",

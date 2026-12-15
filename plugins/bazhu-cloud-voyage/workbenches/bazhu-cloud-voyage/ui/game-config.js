@@ -1,8 +1,8 @@
 export default {
   "slug": "bazhu-cloud-voyage",
   "kind": "games",
-  "name": "Cloud Voyage",
-  "zh": "云海飞行",
+  "name": "Cloud Voyage · Fly a Dragon",
+  "zh": "云海飞行 · 操控小白龙",
   "language": "zh",
   "titleOriginal": "云海飞行",
   "model": "GPT-6.3 Astra",

@@ -4,7 +4,7 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 ## [Unreleased]
 
-Thirteen games and animations from 粑猪游戏厅 (play.gros-michel.com) by 白龙娘 arrive as optional plugins, one per work. Each opens in the App Center and runs the author’s single HTML file unchanged and offline, in a sandboxed frame. Its bar shows the prompt that produced the work, word for word, and its credit and licence in English and Chinese. The works are redistributed with credit and are not covered by Apache-2.0. Three first-person shooters lock the mouse in the workbench tab. A work takes the keyboard as soon as it opens; after you have used the rest of the app, a click on the work gives the keys back to it. Best scores are not kept between visits.
+Thirteen games and animations from 粑猪游戏厅 (play.gros-michel.com) by 白龙娘 arrive as optional plugins, one per work. Each title names the work and says what it is, such as 赤砂风暴 · 沙漠射击, and each icon draws the work’s own hero or scene. Each opens in the App Center and runs the author’s single HTML file unchanged and offline, in a sandboxed frame. Its bar shows the prompt that produced the work, word for word, and its credit and licence in English and Chinese. The works are redistributed with credit and are not covered by Apache-2.0. Three first-person shooters lock the mouse in the workbench tab. A work takes the keyboard as soon as it opens; after you have used the rest of the app, a click on the work gives the keys back to it. Best scores are not kept between visits.
 
 | Package | Version |
 | --- | --- |

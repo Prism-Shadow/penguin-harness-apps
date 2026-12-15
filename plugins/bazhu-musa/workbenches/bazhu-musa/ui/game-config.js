@@ -1,8 +1,8 @@
 export default {
   "slug": "bazhu-musa",
   "kind": "animations",
-  "name": "Arc · MUSA",
-  "zh": "弧光 · MUSA",
+  "name": "Arc · Banana Epic Film",
+  "zh": "弧光 · 香蕉史诗短片",
   "language": "zh",
   "titleOriginal": "弧光 · MUSA",
   "model": "GPT-6.3 Astra",

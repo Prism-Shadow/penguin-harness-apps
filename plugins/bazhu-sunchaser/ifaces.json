@@ -20,8 +20,8 @@
         "PluginLibraryModule.cards": [
           {
             "id": "bazhu-sunchaser.card",
-            "title": "Sunchaser · Ship in a Bottle",
-            "titleZh": "逐日号 · 瓶中远航",
+            "title": "Sunchaser · Bottle Voyage",
+            "titleZh": "逐日号 · 瓶中帆船动画",
             "shortDescription": "A voxel ship sails a small ocean inside a glass bottle. Drag to look around, click the water to make waves and switch day and night. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
             "shortDescriptionZh": "体素小船在玻璃瓶里的海洋中航行，可拖动环视、点水起浪、切换日夜。白龙娘发布于粑猪游戏厅，由 GPT-6.3 Astra 生成，离线运行。",
             "descriptionZh": "体素小船在玻璃瓶里的海洋中航行，可拖动环视、点水起浪、切换日夜。白龙娘发布于粑猪游戏厅，由 GPT-6.3 Astra 生成，离线运行。",

@@ -1,4 +1,4 @@
-# Northern Tour · 北巡 · 秦始皇骑北极熊: notice
+# Northern Tour · Qin & Bear · 北巡 · 秦始皇骑北极熊: notice
 
 ## Original work and licence
 

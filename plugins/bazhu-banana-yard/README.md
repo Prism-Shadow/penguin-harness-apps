@@ -1,8 +1,8 @@
-# Banana Yard Defense
+# Banana Yard · Rat Defense
 
 Guard four banana plants in a courtyard until dawn as a little white dragon, with level-ups and a rat king at the end. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.
 
-Open **Banana Yard Defense** in your Agent’s App Center. Enter to start. WASD or the arrow keys to move, Space to dash, P to pause.
+Open **Banana Yard · Rat Defense** in your Agent’s App Center. Enter to start. WASD or the arrow keys to move, Space to dash, P to pause.
 
 The workbench runs the author’s single HTML file, unchanged and offline. The work’s own interface is in Chinese; the bar above it follows the app’s language. **Prompt** shows the prompt that produced it, and **About** its credit and licence. Best scores and settings are not kept between visits.
 

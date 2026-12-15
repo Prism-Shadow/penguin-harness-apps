@@ -1,8 +1,8 @@
 export default {
   "slug": "bazhu-dustfall",
   "kind": "games",
-  "name": "Dustfall",
-  "zh": "赤砂风暴",
+  "name": "Dustfall · Desert FPS",
+  "zh": "赤砂风暴 · 沙漠射击",
   "language": "zh",
   "titleOriginal": "赤砂风暴 · DUSTFALL",
   "model": "GPT-6.3 Astra",

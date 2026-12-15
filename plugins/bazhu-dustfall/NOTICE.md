@@ -1,4 +1,4 @@
-# Dustfall · 赤砂风暴: notice
+# Dustfall · Desert FPS · 赤砂风暴 · 沙漠射击: notice
 
 ## Original work and licence
 

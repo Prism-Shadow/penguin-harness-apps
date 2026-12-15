@@ -6,7 +6,7 @@
     "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "Northern Tour",
+      "title": "Northern Tour · Qin & Bear",
       "titleZh": "北巡 · 秦始皇骑北极熊",
       "icon": "ui/mark.svg"
     },
@@ -21,7 +21,7 @@
             {
               "id": "bazhu-northern-tour.animation",
               "key": "animation",
-              "title": "Northern Tour",
+              "title": "Northern Tour · Qin & Bear",
               "titleZh": "北巡 · 秦始皇骑北极熊",
               "renderer": {
                 "iframe": {

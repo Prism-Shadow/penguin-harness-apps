@@ -1,8 +1,8 @@
-# Riding the Sea Breeze
+# Sea Breeze · Pelican Ride
 
 A short SVG animation of a pelican cycling along the sea in the breeze. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.
 
-Open **Riding the Sea Breeze** in your Agent’s App Center. The animation plays on its own. Space pauses and resumes it.
+Open **Sea Breeze · Pelican Ride** in your Agent’s App Center. The animation plays on its own. Space pauses and resumes it.
 
 The workbench runs the author’s single HTML file, unchanged and offline. The work’s own interface is in Chinese; the bar above it follows the app’s language. **Prompt** shows the prompt that produced it, and **About** its credit and licence.
 

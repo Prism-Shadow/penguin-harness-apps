@@ -6,8 +6,8 @@
     "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "Cloud Voyage",
-      "titleZh": "云海飞行",
+      "title": "Cloud Voyage · Fly a Dragon",
+      "titleZh": "云海飞行 · 操控小白龙",
       "icon": "ui/mark.svg"
     },
     "modules": [
@@ -21,8 +21,8 @@
             {
               "id": "bazhu-cloud-voyage.game",
               "key": "game",
-              "title": "Cloud Voyage",
-              "titleZh": "云海飞行",
+              "title": "Cloud Voyage · Fly a Dragon",
+              "titleZh": "云海飞行 · 操控小白龙",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html"

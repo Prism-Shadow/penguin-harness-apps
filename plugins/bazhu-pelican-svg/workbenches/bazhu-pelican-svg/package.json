@@ -6,8 +6,8 @@
     "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "Pelican on a Bicycle (SVG)",
-      "titleZh": "鹈鹕骑自行车",
+      "title": "Pelican on a Bike · Cartoon",
+      "titleZh": "鹈鹕骑自行车 · 动画",
       "icon": "ui/mark.svg"
     },
     "modules": [
@@ -21,8 +21,8 @@
             {
               "id": "bazhu-pelican-svg.animation",
               "key": "animation",
-              "title": "Pelican on a Bicycle (SVG)",
-              "titleZh": "鹈鹕骑自行车",
+              "title": "Pelican on a Bike · Cartoon",
+              "titleZh": "鹈鹕骑自行车 · 动画",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html"

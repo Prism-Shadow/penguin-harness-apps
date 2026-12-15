@@ -1,8 +1,8 @@
 export default {
   "slug": "bazhu-trackshift",
   "kind": "games",
-  "name": "Trackshift",
-  "zh": "越轨",
+  "name": "Trackshift · Mech Racing",
+  "zh": "越轨 · 机甲列车竞速",
   "language": "zh",
   "titleOriginal": "越轨 · TRACKSHIFT",
   "model": "GPT-6.3 Astra",

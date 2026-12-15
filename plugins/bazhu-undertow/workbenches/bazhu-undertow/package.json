@@ -6,8 +6,8 @@
     "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "Undertow",
-      "titleZh": "暗潮",
+      "title": "Undertow · Dockyard FPS",
+      "titleZh": "暗潮 · 雨夜码头射击",
       "icon": "ui/mark.svg"
     },
     "modules": [
@@ -21,8 +21,8 @@
             {
               "id": "bazhu-undertow.game",
               "key": "game",
-              "title": "Undertow",
-              "titleZh": "暗潮",
+              "title": "Undertow · Dockyard FPS",
+              "titleZh": "暗潮 · 雨夜码头射击",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html",

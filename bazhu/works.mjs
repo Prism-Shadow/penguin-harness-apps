@@ -36,10 +36,12 @@ const tile = (slug, fill, body) =>
   `<g clip-path="url(#${slug}-tile)"><rect width="64" height="64" fill="${fill}"/>${body}</g>`;
 
 /**
- * Each work has two drawings. `icon` is its full-colour artwork, shown in the workbench header.
- * `mark` is a 24-unit line drawing in `currentColor` only: the host draws a third-party plugin's
- * icon on its App Center and plugin-market tiles only when it is monochrome, as a white mark on a
- * coloured tile, and shows the default app icon for anything else.
+ * Each work has two drawings of the same subject, taken from the running work: its protagonist or
+ * its scene as it appears there. `icon` is the full-colour artwork in the work's own palette,
+ * shown in the workbench header. `mark` is a 24-unit silhouette in `currentColor` only, its tones
+ * made with opacity: the host draws a third-party plugin's icon on its App Center tile, its
+ * sidebar mark and its plugin-market card only when it is monochrome, as a white mark on a tile
+ * whose colour it picks from the app's id, and shows the default app icon for anything else.
  */
 /**
  * The versions every plugin shares while the collection changes as one; an entry that changes on
@@ -53,8 +55,8 @@ export const works = [
     ...first,
     kind: "games",
     id: "481edf10d2ca66a6",
-    name: "Dustfall",
-    zh: "赤砂风暴",
+    name: "Dustfall · Desert FPS",
+    zh: "赤砂风暴 · 沙漠射击",
     description:
       "A first-person shooter in a burning desert port: link the beacons and get out within five minutes. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
     descriptionZh:
@@ -67,11 +69,11 @@ export const works = [
     genre: true,
     three: null,
     language: "zh",
-    mark: '<path d="M4 5h13"/><path d="M10.5 5v3"/><path d="M7 8h6a4 4 0 0 1 4 4v1H7a2.5 2.5 0 0 1 0-5z"/><path d="M17 11h5"/><path d="M22 9v4"/><path d="M10 13v4"/><path d="M14 13v4"/><path d="M7 17h10"/>',
+    mark: '<g fill="currentColor" stroke="none"><circle cx="17.6" cy="6.4" r="3.6" opacity=".4"/><rect x="2.4" y="4.4" width="15.4" height="1.6" rx=".8"/><rect x="9.3" y="5.4" width="1.7" height="2.9"/><path fill-rule="evenodd" d="M3.4 12.3c0-2.4 2-4.3 4.5-4.3h5.4c2.1 0 3.6 1.5 3.6 3.4v1.4c0 1-.8 1.8-1.8 1.8H5.2c-1 0-1.8-.8-1.8-1.8zm2.4-1.4c0-.8.6-1.4 1.4-1.4h2v2.8H7.2c-.8 0-1.4-.6-1.4-1.4z"/><path d="M5.8 10.9c0-.8.6-1.4 1.4-1.4h2v2.8H7.2c-.8 0-1.4-.6-1.4-1.4z" opacity=".4"/><path d="M15.8 9.7 21.6 8.2v2l-5.6 2.7z"/><rect x="20.7" y="5.8" width="1.5" height="5.6" rx=".75"/><rect x="7.2" y="14.2" width="1.2" height="1.9"/><rect x="12.6" y="14.2" width="1.2" height="1.9"/><rect x="5" y="15.6" width="11.2" height="1.3" rx=".65"/><path d="M2 21.6c3-2.3 6.4-2.5 9.8-.9 3.3 1.5 6.8 1.1 10.2-1.3V22H2z" opacity=".45"/></g>',
     icon: tile(
       "bazhu-dustfall",
-      "#e3995a",
-      '<circle cx="47" cy="17" r="8" fill="#fbe2a8"/><path d="M0 46c12-6 22-4 32 0s22 4 32-2v20H0Z" fill="#b9582f"/><path d="M0 55c14-4 26 2 38 0s18-4 26-2v11H0Z" fill="#8a3a22"/><path d="M5 14h13M3 21h8M48 37h11" stroke="#fbe2a8" stroke-width="2" stroke-linecap="round"/><path d="M11 24h33M28 24v4" stroke="#3a1f17" stroke-width="2.5" stroke-linecap="round"/><path d="M17 34c0-4 4-6 9-6h7c5 0 8 3 8 6s-3 5-8 5h-9c-4 0-7-2-7-5Z" fill="#3a1f17"/><path d="m39 31 14-4v3l-13 5Z" fill="#3a1f17"/><path d="M53 24v9" stroke="#3a1f17" stroke-width="2" stroke-linecap="round"/><path d="M18 34c0-3 2-5 6-5v5Z" fill="#f3c07a"/><path d="M19 43h21M24 39v4M35 39v4" stroke="#3a1f17" stroke-width="2" stroke-linecap="round"/>',
+      "#e9a05f",
+      '<defs><linearGradient id="df-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6c27e"/><stop offset="1" stop-color="#d9783f"/></linearGradient></defs><rect width="64" height="64" fill="url(#df-sky)"/><circle cx="47" cy="17" r="11" fill="#fbd9a0" opacity=".55"/><circle cx="47" cy="17" r="6.5" fill="#fff1cf"/><path d="M2 46c4-9 9-14 15-16-3 4-4 8-3 12z" fill="#6e4636" opacity=".45"/><path d="M0 50h64v14H0z" fill="#9c4a2a"/><path d="M5 44h14v8H5z" fill="#c8572c"/><path d="M5 44h14v2H5z" fill="#e2774a"/><path d="M19 46h13v6H19z" fill="#3d6f90"/><path d="M19 46h13v1.6H19z" fill="#5a8fb0"/><path d="M42 47h16v5H42z" fill="#d9a441"/><path d="M8 20h33" stroke="#262b33" stroke-width="2" stroke-linecap="round"/><path d="M23.5 21h2.4v3.4h-2.4z" fill="#262b33"/><path d="M12 31.5c0-4.4 3.7-8 8.2-8h9.6c4 0 6.8 2.7 6.8 6.2v2.6c0 1.9-1.5 3.4-3.4 3.4H15.4c-1.9 0-3.4-1.5-3.4-3.4z" fill="#3a424d"/><path d="M12.4 28.6c1-3 3.9-5.1 7.8-5.1h9.6c3 0 5.3 1.5 6.3 3.8z" fill="#56606d"/><path d="M15 28.8c0-1.6 1.2-2.8 2.8-2.8h4v5.2h-4c-1.6 0-2.8-1.1-2.8-2.4z" fill="#9fd0ea"/><path d="m35.6 27 15-4.4v4l-14.6 6z" fill="#3a424d"/><rect x="49.6" y="18.5" width="3" height="12" rx="1.5" fill="#262b33"/><path d="M17 38.6h18" stroke="#262b33" stroke-width="2" stroke-linecap="round"/><path d="M20 35.6v3M31 35.6v3" stroke="#262b33" stroke-width="2"/><circle cx="33" cy="33.4" r="1.6" fill="#ff4a3a"/>',
     ),
   },
   {
@@ -79,8 +81,8 @@ export const works = [
     ...first,
     kind: "games",
     id: "6ef1354f18e7e0f0",
-    name: "Cloud Voyage",
-    zh: "云海飞行",
+    name: "Cloud Voyage · Fly a Dragon",
+    zh: "云海飞行 · 操控小白龙",
     description:
       "Glide a small white dragon over a sunset sea of clouds, through rings and a thunderstorm, to fly beside a giant whale. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
     descriptionZh:
@@ -93,11 +95,11 @@ export const works = [
     genre: false,
     three: null,
     language: "zh",
-    mark: '<path d="M7 4.5c1.5-1.5 3-1.5 4.5 0 1.5-1.5 3-1.5 4.5 0"/><path d="M17.5 21H9a5 5 0 1 1 4.8-6.5h3.7a3.25 3.25 0 1 1 0 6.5z"/>',
+    mark: '<g fill="currentColor" stroke="none"><path d="M2 22v-1.2a2.3 2.3 0 0 1 3.7-1.9 3 3 0 0 1 5.6-.7 2.6 2.6 0 0 1 4.7.6 2.4 2.4 0 0 1 4.2 1.4l-.2 1.8z" opacity=".45"/><path d="M10.8 9.4 2 7.6c.4 1.1 1 1.8 1.8 2.2l-.8 1.3c.9.1 1.8 0 2.5-.3l-.3 1.5c.9-.2 1.8-.6 2.4-1.2l.2 1.4c.9-.6 1.5-1.3 1.9-2.2z"/><path d="M13.2 9.4 22 7.6c-.4 1.1-1 1.8-1.8 2.2l.8 1.3c-.9.1-1.8 0-2.5-.3l.3 1.5c-.9-.2-1.8-.6-2.4-1.2l-.2 1.4c-.9-.6-1.5-1.3-1.9-2.2z"/><ellipse cx="12" cy="10.6" rx="2" ry="3.8"/><ellipse cx="12" cy="5.6" rx="1.6" ry="1.5"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.1" d="m11.1 4.6-1.2-2.2M12.9 4.6l1.2-2.2"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M12 14.2c.2 2-.8 3.4-2.8 4.2"/></g>',
     icon: tile(
       "bazhu-cloud-voyage",
-      "#ef9f5c",
-      '<path d="M0 0h64v22H0Z" fill="#d6645a"/><circle cx="46" cy="31" r="9" fill="#ffe1a1"/><path d="M0 41c6-4 12-4 16 0 4-5 12-5 16 0 4-4 12-4 16 0 5-4 11-3 16 0v23H0Z" fill="#fff4e6"/><path d="M0 52c8-3 14-3 20 0 6-3 14-3 20 0 6-3 16-3 24 0v12H0Z" fill="#f6d9c4"/><path d="M11 29c6-6 12-6 17-2s10 5 17-1" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="11" cy="29" r="3.6" fill="#fff"/><path d="m21 26-5-9 11 6Zm9 1 1-10 5 11Z" fill="#fff"/><circle cx="10" cy="28" r="1" fill="#6b3b3b"/>',
+      "#c9a2c2",
+      '<defs><linearGradient id="cv-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a993c8"/><stop offset="1" stop-color="#f7c9a6"/></linearGradient></defs><rect width="64" height="64" fill="url(#cv-sky)"/><circle cx="18" cy="22" r="11" fill="#ffe8c8" opacity=".5"/><circle cx="18" cy="22" r="6" fill="#fff6e4"/><path d="M36 12c5-3.4 12-4 18-1.4 2.4 1 2.8 2.8.8 3.8-6 2.8-13 2.4-18.4-.4-.8-.4-.8-1.4-.4-2z" fill="#a8d9f6" opacity=".85"/><path d="M53 11l5-3-.8 4z" fill="#a8d9f6" opacity=".85"/><path d="M0 50c4-4 9-4 12-1 3-4 10-5 14-1 4-4 11-4 14 0 4-3 10-3 13 1 4-2 8-2 11 0v15H0z" fill="#fff6ee"/><path d="M0 57c6-2 12-2 18 0s14 2 20 0 16-2 26 0v7H0z" fill="#f1d4cf"/><path d="M28.6 26.6 4 21.6c1 2.8 2.8 4.6 4.8 5.6l-2 3.2c2.4.4 4.8 0 6.6-.8l-.8 3.8c2.4-.4 4.8-1.4 6.4-3l.6 3.6c2.2-1.4 4-3.2 5-5.6z" fill="#fdfdff"/><path d="M35.4 26.6 60 21.6c-1 2.8-2.8 4.6-4.8 5.6l2 3.2c-2.4.4-4.8 0-6.6-.8l.8 3.8c-2.4-.4-4.8-1.4-6.4-3l-.6 3.6c-2.2-1.4-4-3.2-5-5.6z" fill="#fdfdff"/><path d="M8.8 27.2c3.6 1 8 1.2 12 .6M55.2 27.2c-3.6 1-8 1.2-12 .6" stroke="#c9d6ea" stroke-width="1.2" fill="none" stroke-linecap="round"/><path d="M32 40c.6 5-1.6 8.6-6.4 10.8" stroke="#fdfdff" stroke-width="3.6" stroke-linecap="round" fill="none"/><path d="M25.6 50.8c-2 .2-3.8 1.2-4.8 3 2 .4 4 0 5.6-1.4z" fill="#5fb4c9"/><ellipse cx="32" cy="30.4" rx="5.2" ry="10" fill="#fdfdff"/><path d="M32 22v16" stroke="#5fb4c9" stroke-width="1.6" stroke-linecap="round" opacity=".85"/><path d="M27.4 28.6h9.2" stroke="#e5b54a" stroke-width="1.4"/><ellipse cx="32" cy="17.4" rx="4" ry="3.6" fill="#fdfdff"/><path d="m29.6 15-3-5.4M34.4 15l3-5.4M28.4 12.6l-2.4-.4M35.6 12.6l2.4-.4" stroke="#e5b54a" stroke-width="2" stroke-linecap="round"/>',
     ),
   },
   {
@@ -105,8 +107,8 @@ export const works = [
     ...first,
     kind: "games",
     id: "7c9748ca8cf88abd",
-    name: "Banana Yard Defense",
-    zh: "蕉园保卫战",
+    name: "Banana Yard · Rat Defense",
+    zh: "蕉园保卫战 · 龙战鼠群",
     description:
       "Guard four banana plants in a courtyard until dawn as a little white dragon, with level-ups and a rat king at the end. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
     descriptionZh:
@@ -118,11 +120,11 @@ export const works = [
     genre: false,
     three: null,
     language: "zh",
-    mark: '<path d="M4 20C4 11 10 4 20 4c0 10-7 16-16 16z"/><path d="M4 20 15 9"/><path d="M9 15v-3.5"/><path d="M12 12V8.5"/>',
+    mark: '<g fill="currentColor" stroke="none"><path d="M2 15.5C2.6 9.6 6.4 5.6 11 4.4 9 7.6 6.6 11.4 2 15.5zM22 15.5c-.6-5.9-4.4-9.9-9-11.1 2 3.2 4.4 7 9 11.1z" opacity=".35"/><path d="M17 19.2c2.2-.2 3.6-1.8 3.4-4 1.2 1 1.7 2.3 1.6 3.6-.2 2.2-2.2 3.6-4.8 3.4z" opacity=".6"/><path fill-rule="evenodd" d="M6.4 17.4c0-2.6 2.5-4.6 5.6-4.6s5.6 2 5.6 4.6-2.5 4.6-5.6 4.6-5.6-2-5.6-4.6zm3.2.4c0-1.4 1.1-2.4 2.4-2.4s2.4 1 2.4 2.4-1.1 2.6-2.4 2.6-2.4-1.2-2.4-2.6z"/><path d="M9.6 17.8c0-1.4 1.1-2.4 2.4-2.4s2.4 1 2.4 2.4-1.1 2.6-2.4 2.6-2.4-1.2-2.4-2.6z" opacity=".55"/><path fill-rule="evenodd" d="M6.8 11.2a5.2 5 0 1 1 10.4 0 5.2 5 0 1 1-10.4 0zm2.4.2a1 1.1 0 1 0 2 0 1 1.1 0 1 0-2 0zm3.6 0a1 1.1 0 1 0 2 0 1 1.1 0 1 0-2 0z"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.3" d="M9.4 6.8 8.4 3.6M8.9 5.2 7 4.5M14.6 6.8l1-3.2M15.1 5.2l1.9-.7"/></g>',
     icon: tile(
       "bazhu-banana-yard",
-      "#2e6a4a",
-      '<path d="M6 58C12 32 28 13 58 6c-6 24-22 43-52 52Z" fill="#7bc26a"/><path d="M6 58 58 6M18 46l-4-12M18 46l12 2M28 36l-3-13M28 36l13 2M38 26l-2-12M38 26l12 1" fill="none" stroke="#3e8d4d" stroke-width="2" stroke-linecap="round"/><circle cx="45" cy="47" r="9.5" fill="#fff"/><path d="m41 38-3-6 6 4Zm8-1 1-6 3 7Z" fill="#fff"/><circle cx="48.5" cy="45" r="1.7" fill="#28302b"/><path d="M54 48c4-3 6-2 9 0-3 3-5 4-9 2Z" fill="#ff9a3c"/><path d="M38 54c-4 1-6 4-5 6 3 0 5-2 6-4Z" fill="#fff"/>',
+      "#5f8f3a",
+      '<defs><linearGradient id="by-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0a56d"/><stop offset="1" stop-color="#c76a6a"/></linearGradient></defs><rect width="64" height="64" fill="#5f8f3a"/><rect width="64" height="14" fill="url(#by-sky)"/><rect y="12" width="64" height="5" fill="#a9493a"/><path d="M0 13h64" stroke="#c9634b" stroke-width="1"/><path d="M-2 46C0 30 10 20 24 16c-6 9-12 20-26 30zM66 46C64 30 54 20 40 16c6 9 12 20 26 30z" fill="#7cc44a"/><path d="M-2 46C6 36 14 26 24 16M66 46C58 36 50 26 40 16" stroke="#4d8a2a" stroke-width="1.6" fill="none"/><path d="M44 49c5-.4 8.4-4 8-9 3 2.4 4.4 5.6 4 8.8-.6 5-5.4 8.4-11.2 7.8z" fill="#ff8a2a"/><path d="M45 50c3-.4 5.4-2.6 5.4-5.6 1.6 1.6 2.2 3.4 1.8 5.4-.6 2.6-3.6 4.2-7 3.6z" fill="#ffd04a"/><ellipse cx="32" cy="48" rx="13" ry="11" fill="#f4f7fb"/><ellipse cx="32" cy="50" rx="7" ry="6.4" fill="#ffffff"/><path d="M22 40c3 2 6.6 3 10 3s7-1 10-3" stroke="#d9423a" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="32" cy="43.6" r="2.4" fill="#f2c230"/><path d="M19 27c-2 2-2.6 5-1.6 7.4L21 33zM45 27c2 2 2.6 5 1.6 7.4L43 33z" fill="#4fb8b8"/><circle cx="32" cy="29" r="13" fill="#ffffff"/><path d="M19.4 32c1.6 5.4 6.6 9 12.6 9s11-3.6 12.6-9c-3.4 2.4-7.8 3.6-12.6 3.6S22.8 34.4 19.4 32z" fill="#e6edf4"/><path d="M24 18 21 9M22.6 13.6l-4.4-2M40 18l3-9M41.4 13.6l4.4-2" stroke="#f2b632" stroke-width="3" stroke-linecap="round"/><ellipse cx="27" cy="29" rx="2.4" ry="3" fill="#2b4a8a"/><ellipse cx="37" cy="29" rx="2.4" ry="3" fill="#2b4a8a"/><circle cx="27.8" cy="28" r=".9" fill="#fff"/><circle cx="37.8" cy="28" r=".9" fill="#fff"/><ellipse cx="23" cy="34" rx="2.4" ry="1.4" fill="#ffb3c0"/><ellipse cx="41" cy="34" rx="2.4" ry="1.4" fill="#ffb3c0"/><path d="M30 34.6c1.2 1.2 2.8 1.2 4 0" stroke="#2b4a8a" stroke-width="1.4" fill="none" stroke-linecap="round"/>',
     ),
   },
   {
@@ -130,8 +132,8 @@ export const works = [
     ...first,
     kind: "games",
     id: "99f206cb44ed5b75",
-    name: "Trackshift",
-    zh: "越轨",
+    name: "Trackshift · Mech Racing",
+    zh: "越轨 · 机甲列车竞速",
     description:
       "Race two-legged walkers across the roofs of moving freight trains in a rainy valley, with a replayable 18-second film. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
     descriptionZh:
@@ -143,11 +145,11 @@ export const works = [
     genre: false,
     three: three180,
     language: "zh",
-    mark: '<path d="M5 21 9 3"/><path d="M19 21 15 3"/><path d="M8.3 6h7.4"/><path d="M7.2 11h9.6"/><path d="M6.1 16h11.8"/>',
+    mark: '<g fill="currentColor" stroke="none"><rect x="2" y="21" width="20" height="1.3" rx=".65" opacity=".45"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" opacity=".5" d="M12.6 12.2 16 14.8l-1.4 4.6h3"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M10.6 12.2 7.6 15.6l3.4 3.8h3.2"/><circle cx="10.6" cy="12.2" r="1.6"/><path d="M3.6 8.4c0-.9.7-1.6 1.6-1.6h10.6l5.6 2.5c.5.2.5.9 0 1.2l-2.8 1.3H6.2c-1.4 0-2.6-1.1-2.6-2.6z"/><path d="M3.6 8.4c0-.9.7-1.6 1.6-1.6h10.6l2 .9H5.4c-.6 0-1 .3-1 .8v1.8c-.5-.4-.8-1-.8-1.6z" opacity=".55"/><circle cx="10.4" cy="3.9" r="1.9"/><path d="M8.6 5.4h3.6l.9 1.6H7.8z"/></g>',
     icon: tile(
       "bazhu-trackshift",
-      "#3c4f63",
-      '<path d="M0 35 14 20l10 9 12-14 14 13 14-8v15H0Z" fill="#5c7187"/><path d="m11 6-3 8m24-9-3 8m25-4-3 8" stroke="#a9bccf" stroke-width="1.5" stroke-linecap="round"/><path d="M0 46h64v18H0Z" fill="#26303b"/><path d="M0 46h64" stroke="#7d8d9c" stroke-width="2"/><path d="M8 50v10m12-10v10m12-10v10m12-10v10m12-10v10" stroke="#3a4654" stroke-width="2"/><path d="M23 24h17l3 7H20Z" fill="#4b8fd8"/><path d="M27 23c1-3 3-4 5-4s4 1 5 4Z" fill="#c9d6e3"/><path d="m26 31-5 6 5 7m12-13 6 6-5 7" fill="none" stroke="#c9d6e3" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 44h8m5 0h8" stroke="#c9d6e3" stroke-width="3" stroke-linecap="round"/>',
+      "#6d8287",
+      '<defs><linearGradient id="ts-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a6b7b8"/><stop offset="1" stop-color="#64777b"/></linearGradient></defs><rect width="64" height="64" fill="url(#ts-sky)"/><path d="M0 30 10 18l8 8 10-14 12 14 8-6 16 12v8H0z" fill="#4c6064"/><path d="M10 18l3 4-3 1-3-1zM28 12l4 5-4 1.5-3-1.5z" fill="#e4ecec"/><path d="M0 54h64v10H0z" fill="#3a4045"/><path d="M0 54h64v2H0z" fill="#5d666c"/><path d="M30 30 38 38l-4 12h8" fill="none" stroke="#8b949c" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M27 30 19 39l9 11h9" fill="none" stroke="#a3acb4" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M27 30 23 34.6" stroke="#2f6fd6" stroke-width="5" stroke-linecap="round"/><circle cx="19.4" cy="39" r="2.4" fill="#ff7a2f"/><circle cx="27" cy="30" r="4" fill="#e6eaee"/><circle cx="27" cy="30" r="1.8" fill="#ff7a2f"/><path d="M8 22.5c0-2.2 1.8-4 4-4h28l13 6c1.2.6 1.2 2.2 0 2.8L46.4 30H15c-3.9 0-7-3.1-7-7z" fill="#2f6fd6"/><path d="M8.4 21.2c.6-1.6 2-2.7 3.6-2.7h28l5 2.3H12c-1.6 0-2.9.2-3.6.4z" fill="#6c9cee"/><path d="M14 25h22" stroke="#ff7a2f" stroke-width="2" stroke-linecap="round"/><circle cx="27" cy="9.6" r="4.6" fill="#f1f3f5"/><path d="M26.4 9.2h5.2c.6 0 1 .5.9 1-.2 1-.9 1.6-1.9 1.6h-4.2z" fill="#1f2a3a"/><path d="M22.6 13.4h8.4l2 5.2H20.6z" fill="#22262b"/><path d="M10 2 8 8M46 4l-2 6M56 12l-2 6M3 30l-2 6" stroke="#dfe7e8" stroke-width="1" opacity=".55" stroke-linecap="round"/>',
     ),
   },
   {
@@ -155,8 +157,8 @@ export const works = [
     ...first,
     kind: "games",
     id: "ce7ae077f8e05f7f",
-    name: "Undertow",
-    zh: "暗潮",
+    name: "Undertow · Dockyard FPS",
+    zh: "暗潮 · 雨夜码头射击",
     description:
       "A first-person shooter at night: slip from a rain-soaked container dock into a warehouse and reach the extraction point. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
     descriptionZh:
@@ -169,11 +171,11 @@ export const works = [
     genre: true,
     three: three180,
     language: "zh",
-    mark: '<path d="M3 14h12v6H3z"/><path d="M7 14v6"/><path d="M11 14v6"/><path d="M7 8h12v6"/><path d="M11 8v6"/><path d="M15 8v6"/><path d="M10 3 9 5"/><path d="M15 3l-1 2"/><path d="M20 3l-1 2"/>',
+    mark: '<g fill="currentColor" stroke="none"><path d="M14.6 5.4h6l2.4 9.8H12.2z" opacity=".22"/><rect x="16.9" y="4.6" width="1.5" height="17" rx=".4"/><rect x="14.4" y="2.8" width="6.4" height="2.4" rx=".7"/><path fill-rule="evenodd" d="M2 15.4c0-.4.3-.7.7-.7h12.6c.4 0 .7.3.7.7v5.9c0 .4-.3.7-.7.7H2.7a.7.7 0 0 1-.7-.7zm2.2 1.2v4h.9v-4zm2.6 0v4h.9v-4zm2.6 0v4h.9v-4zm2.6 0v4h.9v-4z"/><path fill-rule="evenodd" d="M3.4 9.6c0-.4.3-.7.7-.7h9.2c.4 0 .7.3.7.7v4.4H3.4zm2 1v2.4h.8v-2.4zm2.4 0v2.4h.8v-2.4zm2.4 0v2.4h.8v-2.4z" opacity=".6"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" opacity=".5" d="M4 2.6 3.2 4.8M8 2 7.2 4.2M11.4 3.4l-.8 2.2M6.2 5.8l-.6 1.6"/></g>',
     icon: tile(
       "bazhu-undertow",
-      "#142034",
-      '<path d="M42 13h8l9 37H33Z" fill="#ffc46b" fill-opacity=".3"/><path d="M46 12v38" stroke="#33435b" stroke-width="3"/><path d="M40 10h12v3H40Z" fill="#ffb347"/><path d="M10 27h22v11H10Z" fill="#3e6e8f"/><path d="M5 38h28v12H5Z" fill="#b5503a"/><path d="M14 27v11m6-11v11m6-11v11M10 38v12m6-12v12m6-12v12m6-12v12" stroke="#00000033" stroke-width="1.5"/><path d="M0 50h64v14H0Z" fill="#0c1523"/><path d="M43 54h6m-8 4h10" stroke="#ffb347" stroke-width="2" stroke-linecap="round" opacity=".75"/><path d="m8 6-3 9m17-11-3 9m40-3-3 9" stroke="#8ea6c4" stroke-width="1.5" stroke-linecap="round"/>',
+      "#132033",
+      '<defs><linearGradient id="ut-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1726"/><stop offset="1" stop-color="#223349"/></linearGradient><linearGradient id="ut-cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcf8a"/><stop offset="1" stop-color="#ffcf8a00"/></linearGradient></defs><rect width="64" height="64" fill="url(#ut-sky)"/><path d="M37 14h16l9 32H28z" fill="url(#ut-cone)" opacity=".55"/><rect x="43.5" y="13" width="3" height="46" fill="#3b4859"/><rect x="37" y="8" width="16" height="6" rx="1.5" fill="#56657a"/><rect x="38.5" y="9.5" width="13" height="3" rx="1" fill="#ffd28c"/><path d="M0 56h64v8H0z" fill="#0b121d"/><path d="M6 58h40" stroke="#ffb85c" stroke-width="1.6" opacity=".45" stroke-linecap="round"/><rect x="4" y="40" width="34" height="16" rx="1.5" fill="#a8362e"/><rect x="4" y="40" width="34" height="2.4" fill="#c84b3f"/><path d="M9 44v9M14 44v9M19 44v9M24 44v9M29 44v9M34 44v9" stroke="#7c241f" stroke-width="1.6"/><rect x="8" y="26" width="26" height="14" rx="1.5" fill="#2e5d9a"/><rect x="8" y="26" width="26" height="2.2" fill="#4679b9"/><path d="M13 30v8M18 30v8M23 30v8M28 30v8" stroke="#22477a" stroke-width="1.6"/><path d="M10 4 7 12M20 2l-3 8M29 6l-3 8M56 20l-3 8M14 16l-2 6" stroke="#a9c1df" stroke-width="1.2" stroke-linecap="round" opacity=".6"/>',
     ),
   },
   {
@@ -181,8 +183,8 @@ export const works = [
     ...first,
     kind: "games",
     id: "e6521666e79dde71",
-    name: "Operation Dryfall",
-    zh: "断流行动",
+    name: "Operation Dryfall · FPS",
+    zh: "断流行动 · 水坝突袭射击",
     description:
       "A first-person shooter at a canyon dam: upload three pieces of intel and get out within five minutes. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
     descriptionZh:
@@ -195,11 +197,11 @@ export const works = [
     genre: true,
     three: three160,
     language: "zh",
-    mark: '<path d="M4 5h16"/><path d="M6 5l1 13h10l1-13"/><path d="M10 9v4"/><path d="M14 9v4"/><path d="M3 21c1.5-1 3-1 4.5 0s3 1 4.5 0 3-1 4.5 0 3 1 4.5 0"/>',
+    mark: '<g fill="currentColor" stroke="none"><path d="M2 5.5 5 7v15H2zM22 5.5 19 7v15h3z" opacity=".3"/><path fill-rule="evenodd" d="M4.6 6.2h14.8l-1.4 5.6H6zm2.8 1.6v2.6h1.7V7.8zm3.75 0v2.6h1.7V7.8zm3.75 0v2.6h1.7V7.8z" opacity=".6"/><rect x="4.4" y="5.2" width="15.2" height="1.4" rx=".5"/><path d="M7.4 7.8h1.7v11.6H7.4zM11.15 7.8h1.7v11.6h-1.7zM14.9 7.8h1.7v11.6h-1.7z"/><path d="M4.5 20.4c1.2-.9 2.4-1.1 3.6-.6 1.3.5 2.6.5 3.9 0s2.6-.5 3.9 0 2.4.4 3.6-.4V22H4.5z" opacity=".55"/></g>',
     icon: tile(
       "bazhu-dryfall",
-      "#e0a75f",
-      '<circle cx="51" cy="12" r="5" fill="#fde7b3"/><path d="M0 18 10 12l6 8v40H0Z" fill="#b8663a"/><path d="M64 16 54 12l-6 8v40h16Z" fill="#b8663a"/><path d="M14 22h36l-5 30H19Z" fill="#9ba2a7"/><path d="M12 19h40v4H12Z" fill="#6c757c"/><path d="M21 23h5v10h-5Zm9 0h4v10h-4Zm8 0h5v10h-5Z" fill="#5a6268"/><path d="M32 33c0 7 1 11-1 19" stroke="#86c8e3" stroke-width="2" stroke-linecap="round"/><path d="M0 52h64v12H0Z" fill="#8b5b34"/><path d="m8 56 6 2 5-3m12 4 6-2 4 3m9-4 5 2 6-3" fill="none" stroke="#5f3b20" stroke-width="1.5" stroke-linecap="round"/>',
+      "#e89a5a",
+      '<defs><linearGradient id="dr-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8cf94"/><stop offset="1" stop-color="#e8925a"/></linearGradient><linearGradient id="dr-fall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#bfe3f4"/></linearGradient></defs><rect width="64" height="64" fill="url(#dr-sky)"/><path d="M0 10l12 6v48H0zM64 10l-12 6v48h12z" fill="#b5613a"/><path d="M0 10l12 6v6L0 16zM64 10l-12 6v6l12-6z" fill="#cf7a4b"/><path d="M11 18h42l-4 16H15z" fill="#aea79b"/><path d="M10 15h44v4H10z" fill="#d8d2c6"/><path d="M19 19h5v36h-5zM29.5 19h5v36h-5zM40 19h5v36h-5z" fill="url(#dr-fall)"/><path d="M8 52c4-2 8-2 12 0s8 2 12 0 8-2 12 0 8 2 12 0v12H8z" fill="#4f9ec0"/><path d="M16 52c2-1.6 5-1.6 7 0M27 52c2-1.6 5-1.6 7 0M38 52c2-1.6 5-1.6 7 0" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none"/><path d="M40 7h18" stroke="#2c3138" stroke-width="1.6" stroke-linecap="round"/><path d="M42 11.4c0-1.8 1.5-3 3.4-3h5c1.8 0 3 1.1 3 2.5v.6c0 .8-.6 1.4-1.4 1.4h-8.6c-.8 0-1.4-.6-1.4-1.4z" fill="#2c3138"/><path d="m53 10 5-1.6v1.6l-5 2z" fill="#2c3138"/>',
     ),
   },
   {
@@ -207,8 +209,8 @@ export const works = [
     ...first,
     kind: "animations",
     id: "1c5983b7c7743ddb",
-    name: "Sunchaser · Ship in a Bottle",
-    zh: "逐日号 · 瓶中远航",
+    name: "Sunchaser · Bottle Voyage",
+    zh: "逐日号 · 瓶中帆船动画",
     description:
       "A voxel ship sails a small ocean inside a glass bottle. Drag to look around, click the water to make waves and switch day and night. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
     descriptionZh:
@@ -221,11 +223,11 @@ export const works = [
     genre: false,
     three: three180,
     language: "zh",
-    mark: '<path d="M3 8h11l3 2h4v4h-4l-3 2H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><path d="M17 10v4"/><path d="M8 10v4"/><path d="M8 10l4 4H8"/>',
+    mark: '<g fill="currentColor" stroke="none"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" d="M5 5.4h9.2c1.6 0 2.5 1 3.2 2.4l.6 1.7h1v5h-1l-.6 1.7c-.7 1.4-1.6 2.4-3.2 2.4H5a3 3 0 0 1-3-3V8.4a3 3 0 0 1 3-3z"/><rect x="19.6" y="9" width="2.9" height="6" rx=".8"/><path d="M3.4 14.2c1.4-.8 2.8-.9 4.2-.2 1.4.7 2.8.7 4.2 0s2.8-.7 4.2 0v1.8c0 .9-.6 1.6-1.4 1.6H5c-.9 0-1.6-.7-1.6-1.6z" opacity=".45"/><path d="M4.8 12.6h9.4l-1.3 1.9H6.2z"/><rect x="6.6" y="8.6" width="2.6" height="3.4" rx=".3"/><rect x="9.8" y="7" width="3.1" height="5" rx=".3"/><circle cx="15" cy="8.6" r="1.2" opacity=".5"/></g>',
     icon: tile(
       "bazhu-sunchaser",
-      "#1e4d6d",
-      '<rect x="7" y="20" width="42" height="27" rx="11" fill="#bfe7f0" fill-opacity=".22"/><path d="M9 38c5-2 9 2 14 0s9-2 14 0 8 1 11 0v2c0 4-4 7-9 7H18c-5 0-9-3-9-7Z" fill="#37a5c9"/><path d="M19 36h18l-3 4H22Z" fill="#8b4b2a"/><path d="M28 22v14" stroke="#f3e7d3" stroke-width="1.5"/><path d="M29 23 37 34h-8Zm-2 2-6 9h6Z" fill="#fff"/><circle cx="41" cy="27" r="2.5" fill="#ffd36b"/><rect x="7" y="20" width="42" height="27" rx="11" fill="none" stroke="#e1f5f9" stroke-width="2.5"/><path d="M49 28h5v11h-5" fill="none" stroke="#e1f5f9" stroke-width="2.5"/><rect x="54" y="29" width="5" height="9" rx="1.5" fill="#b27a45"/>',
+      "#1f4b5a",
+      '<defs><linearGradient id="sc-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b3f4d"/><stop offset="1" stop-color="#2e6f7c"/></linearGradient><linearGradient id="sc-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3cc6e2"/><stop offset="1" stop-color="#1584ad"/></linearGradient></defs><rect width="64" height="64" fill="url(#sc-bg)"/><path d="M10 16h30c4.6 0 7 2.6 9 6.2l1.6 3.4H54v12.8h-3.4L49 41.8c-2 3.6-4.4 6.2-9 6.2H10c-4.4 0-8-3.6-8-8V24c0-4.4 3.6-8 8-8z" fill="#bfe9f2" opacity=".22"/><path d="M5 37c3-2 6-2.4 9.4-.6 3.4 1.8 6.8 1.8 10.2 0s6.8-1.8 10.2 0 6.8 1.6 10-.4V40c0 3.6-2.6 6-6 6H12c-3.8 0-7-3-7-7z" fill="url(#sc-sea)"/><circle cx="41" cy="25" r="4" fill="#ffd84a"/><path d="M11 33h26l-3.6 5H14.4z" fill="#3a2a1e"/><path d="M11 33h26l-.8 1.2H11.8z" fill="#d9a441"/><path d="M17.6 19v14M26 15v18" stroke="#5a3e28" stroke-width="1.4"/><rect x="13.4" y="21" width="8.6" height="9.6" rx="1" fill="#f6ead0"/><rect x="21.4" y="17.4" width="9.6" height="13.4" rx="1" fill="#d8392b"/><path d="M26.2 20.4v7.6M22.6 24.2h7.2" stroke="#f6ead0" stroke-width="1.6"/><path d="M17.8 23.4v5M15.4 25.9h4.8" stroke="#d8392b" stroke-width="1.4"/><path d="M26 15l5 1.6-5 1.6z" fill="#e2463a"/><path d="M10 16h30c4.6 0 7 2.6 9 6.2l1.6 3.4H54v12.8h-3.4L49 41.8c-2 3.6-4.4 6.2-9 6.2H10c-4.4 0-8-3.6-8-8V24c0-4.4 3.6-8 8-8z" fill="none" stroke="#d6f4fa" stroke-width="2"/><path d="M8 20c-1.6 1.4-2.4 3.4-2.4 6" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".8"/><rect x="53.6" y="24.6" width="8.4" height="14.8" rx="2" fill="#c98a4b"/><rect x="53.6" y="24.6" width="2.6" height="14.8" fill="#1f5f63"/><path d="M53.6 24.6h2.6v14.8h-2.6z" fill="#d9b24c" opacity=".5"/>',
     ),
   },
   {
@@ -233,8 +235,8 @@ export const works = [
     ...first,
     kind: "animations",
     id: "70a9fd33779b38da",
-    name: "Arc · MUSA",
-    zh: "弧光 · MUSA",
+    name: "Arc · Banana Epic Film",
+    zh: "弧光 · 香蕉史诗短片",
     description:
       "A wordless short film seen by a banana, from the rainforest to tables around the world, with music and sound made in code. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
     descriptionZh:
@@ -246,11 +248,11 @@ export const works = [
     genre: false,
     three: null,
     language: "zh",
-    mark: '<path d="M20 13A8 8 0 1 1 11 4a6 6 0 0 0 9 9z"/><path d="M18 3v3"/><path d="M16.5 4.5h3"/>',
+    mark: '<g fill="currentColor" stroke="none"><circle cx="16.4" cy="8" r="4.4" opacity=".35"/><path d="M2 19.6c2.4-1.4 4.8-1.6 7.2-.4s4.8 1.2 7.2 0 3.6-1.2 5.6-.4V22H2z" opacity=".45"/><rect x="9.7" y="9.4" width="1.4" height="7"/><path d="M10.2 10.8C7.6 7.4 5 6 2.4 6.2c1 2.6 3.6 4.6 7.8 4.6z"/><path d="M10.6 11.4c2.4-2.8 5.6-4 9.4-3.6-1.6 2.6-5 4-9.4 3.6z"/><path d="M10.2 10.2c-.6-3.4.4-6.2 3-8 .8 3-.2 6-3 8z"/><path d="M7.6 16.2h5.6l1 5H6.6z"/><rect x="7.2" y="15.4" width="6.4" height="1.2" rx=".5"/></g>',
     icon: tile(
       "bazhu-musa",
-      "#1d1a2f",
-      '<path d="M0 46h64v18H0Z" fill="#2e2846"/><path d="M0 46h64" stroke="#5b4d86" stroke-width="1.5"/><path d="M10 40c8 11 36 11 44-15 1 0 2 1 2 2-3 23-34 29-47 15Z" fill="#f7cf45"/><path d="M12 41c9 8 32 7 41-12" fill="none" stroke="#c99b1c" stroke-width="1.5" stroke-linecap="round"/><path d="m54 25 3-5 3 2-3 5Z" fill="#6b5a2a"/><path d="M9 41 6 43l2 2 3-2Z" fill="#3b3320"/><circle cx="19" cy="16" r="1.6" fill="#fff4c4"/><circle cx="31" cy="9" r="1.1" fill="#fff4c4"/><circle cx="44" cy="14" r="1.3" fill="#fff4c4"/>',
+      "#2b7c86",
+      '<defs><linearGradient id="mu-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#24505e"/><stop offset="1" stop-color="#ecd99a"/></linearGradient></defs><rect width="64" height="64" fill="url(#mu-sky)"/><circle cx="26" cy="33" r="9" fill="#fff3c4" opacity=".92"/><path d="M0 38c3-6 7-9 12-9 4 0 7 3 9 9z" fill="#3e6b5e" opacity=".75"/><rect y="38" width="64" height="26" fill="#2b7c86"/><path d="M4 50h10M24 44h12M20 56h8" stroke="#8fd0cf" stroke-width="1.4" stroke-linecap="round"/><path d="M3 45h20l-3.4 3.4H6.4z" fill="#5a3222"/><path d="M12 44V25" stroke="#5a3222" stroke-width="1.4"/><path d="M12.6 43.4V26.4l9 17z" fill="#f0a050"/><path d="M47 57V35" stroke="#e2d98a" stroke-width="3" stroke-linecap="round"/><path d="M47 38c-6-6-12-8-18-6 3 5 10 8 18 6z" fill="#3f9a4c"/><path d="M47 37c-5-3.4-10-4.6-15-4.6" stroke="#c7e39a" stroke-width="1" fill="none"/><path d="M47.6 36c4-7 10-10 16-9-2 6-8 9-16 9z" fill="#2f7d3e"/><path d="M48 35.4c4-4 8.6-6.6 14-7.6" stroke="#a9d98a" stroke-width="1" fill="none"/><path d="M46.6 35.6c-2-7 0-13 5-17 2 6 0 12-5 17z" fill="#55b85e"/><path d="M47 34.6c.2-5 1.6-10 4.4-15" stroke="#d4eea6" stroke-width="1" fill="none"/><path d="M40.4 50h13.2l2 9H38.4z" fill="#c9a06a"/><path d="M40 50.4h14" stroke="#8a6a3e" stroke-width="2.2" stroke-linecap="round"/><rect width="64" height="7" fill="#071018"/><rect y="57" width="64" height="7" fill="#071018"/>',
     ),
   },
   {
@@ -258,8 +260,8 @@ export const works = [
     ...first,
     kind: "animations",
     id: "8111d6ddb4ea2cb0",
-    name: "Tide Rider",
-    zh: "逐潮",
+    name: "Tide Rider · 3D Pelican",
+    zh: "逐潮 · 3D 鹈鹕动画",
     description:
       "A white pelican pedals a vintage bicycle along the coast in 3D. Orbit the camera, change the speed and switch the light. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
     descriptionZh:
@@ -272,11 +274,11 @@ export const works = [
     genre: false,
     three: three160,
     language: "zh",
-    mark: '<path d="M2 7c1.7-1.3 3.3-1.3 5 0s3.3 1.3 5 0 3.3-1.3 5 0 3.3 1.3 5 0"/><path d="M2 12c1.7-1.3 3.3-1.3 5 0s3.3 1.3 5 0 3.3-1.3 5 0 3.3 1.3 5 0"/><path d="M2 17c1.7-1.3 3.3-1.3 5 0s3.3 1.3 5 0 3.3-1.3 5 0 3.3 1.3 5 0"/>',
+    mark: '<g fill="currentColor" stroke="none"><path d="M18.6 2.6v4.8h3.2z" opacity=".45"/><path fill-rule="evenodd" d="M4.6 21.4c-.2-4 .3-7.6 1.6-10.6C7.2 8.4 8.8 6.8 11 6.6c1.9-.1 3.2 1 3.6 2.4L10 12.4c-.7 3-.7 6-.1 9zm6.2-12.6a.9.9 0 1 0 1.8 0 .9.9 0 1 0-1.8 0z"/><path d="M13.6 8.4 21.8 13.8c.3.2.2.7-.2.7l-9-2.6z"/><path d="M10 11.8c3.6.4 7.4 1.4 11.6 3-2.4 2.6-6.4 3.2-9.4 2.4-1.6-.4-2.6-1.8-2.2-5.4z" opacity=".6"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M8.2 7.6 6.6 5.2M9.4 6.9 8.6 4.4"/></g>',
     icon: tile(
       "bazhu-tide-rider",
-      "#f1b26a",
-      '<circle cx="14" cy="13" r="6" fill="#fde3ad"/><path d="M0 40h64v24H0Z" fill="#2e7e8f"/><path d="M0 42c8-3 14 3 22 0s14-3 22 0 14 3 20 0" fill="none" stroke="#e9f6f2" stroke-width="2"/><circle cx="22" cy="47" r="11" fill="none" stroke="#24282c" stroke-width="3"/><path d="M22 36v22M11 47h22m-19-8 16 16m0-16L14 55" stroke="#24282c" stroke-width="1"/><path d="M36 27c-3 6-1 11 4 13" fill="none" stroke="#fbf4e6" stroke-width="5" stroke-linecap="round"/><circle cx="40" cy="22" r="7" fill="#fbf4e6"/><path d="m45 20 16 4-15 4Z" fill="#e8913a"/><path d="M46 26c5 4 10 3 14 0l-14 1Z" fill="#cf6f34"/><circle cx="41.5" cy="20" r="1.4" fill="#222"/>',
+      "#2fb7c9",
+      '<defs><linearGradient id="tr-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9c8e6"/><stop offset="1" stop-color="#f6d3c2"/></linearGradient><linearGradient id="tr-pouch" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6b24a"/><stop offset="1" stop-color="#e07a1f"/></linearGradient></defs><rect width="64" height="64" fill="url(#tr-sky)"/><path d="M0 26h64v38H0z" fill="#2fb7c9"/><path d="M0 26h64v3H0z" fill="#7fd6e0"/><path d="M4 36h10M38 44h12M50 34h8" stroke="#bdf0f4" stroke-width="1.4" stroke-linecap="round"/><path d="M52 8v14h8z" fill="#fff"/><path d="M51 8v14h-5z" fill="#f08a4a"/><path d="M45 23h16l-2 2H47z" fill="#e8e2d6"/><path d="M10 64c-1-12 0-22 4-30 2.6-5.6 6.6-9.6 12.6-10.2 5-.4 8.4 2.4 9.6 6.4L24 38c-1.6 8-1.6 17 .4 26z" fill="#f8f5ef"/><path d="M10 64c-1-12 0-22 4-30l3 3c-2 8-2.6 17-1.6 27z" fill="#e2dccf"/><path d="M19 22 14 15M22 21l-2-7M25 21.4l1-6" stroke="#c9a47a" stroke-width="1.8" stroke-linecap="round"/><path d="M35.4 28.2 60 44c.8.6.4 1.8-.6 1.6L33 38.8z" fill="#e9b56c"/><path d="M24 36c10 1.2 21 3.6 34 8.6-6 7-17.6 8.8-26 6.4-4.6-1.2-8-5-8-15z" fill="url(#tr-pouch)"/><circle cx="58.4" cy="44.8" r="1.8" fill="#e0442f"/><circle cx="28" cy="29.6" r="3.4" fill="#f08a6a"/><circle cx="28.4" cy="29.4" r="1.6" fill="#1d1d1f"/>',
     ),
   },
   {
@@ -284,7 +286,7 @@ export const works = [
     ...first,
     kind: "animations",
     id: "a02d541adc0853ba",
-    name: "Northern Tour",
+    name: "Northern Tour · Qin & Bear",
     zh: "北巡 · 秦始皇骑北极熊",
     description:
       "A 2D SVG animation of Qin Shi Huang riding a polar bear across the snow. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
@@ -296,11 +298,11 @@ export const works = [
     genre: false,
     three: null,
     language: "zh",
-    mark: '<path d="M7 4l2 3 3-3 3 3 2-3v5H7z"/><path d="M2 20l6-8 4 5 3-3 7 6z"/>',
+    mark: '<g fill="currentColor" stroke="none"><circle cx="18" cy="6.4" r="4" opacity=".35"/><path d="M8.8 8C7 8.6 5.4 9 3.6 8.8c.8 1.3 2.6 2.1 5 2z" opacity=".55"/><path d="M2.6 15.6c0-2.6 2.2-4.5 5-4.5h7.2c1.1-1 2.4-1.6 3.8-1.6 1.6 0 2.6.9 3.2 2.2l.9.5c.4.2.4.8 0 1l-1.7.6c-.6 1.1-1.7 1.6-3 1.7V20h-2v-3.3l-.8-.5h-4V20H9.1v-3.6c-.9 0-1.7-.2-2.4-.5L5.6 20H3.5l.7-4c-.8-.3-1.6-.2-1.6-.4z"/><circle cx="17.6" cy="9.8" r=".9"/><path d="M8 11.4 8.7 7.4c.1-.6.6-1 1.2-1h1.4c.6 0 1.1.4 1.2 1l.7 4z"/><circle cx="10.6" cy="5" r="1.4"/><rect x="7.8" y="2.4" width="5.6" height="1.2" rx=".3"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width=".8" d="M8.4 3.6v1.6M12.8 3.6v1.6"/></g>',
     icon: tile(
       "bazhu-northern-tour",
-      "#24303f",
-      '<circle cx="13" cy="13" r="4.5" fill="#f1e6c3"/><path d="M0 49h64v15H0Z" fill="#e7eff5"/><path d="M15 50v-5m8 5v-5m18 5v-5m8 5v-5" stroke="#f7f9fb" stroke-width="5" stroke-linecap="round"/><path d="M10 46c0-9 7-14 18-14h13c7 0 12 4 12 9v5Z" fill="#f7f9fb"/><path d="M48 34c5 0 10 3 11 7l-3 2h-8Z" fill="#f7f9fb"/><circle cx="49" cy="33" r="2.2" fill="#f7f9fb"/><circle cx="58" cy="41" r="1.2" fill="#24303f"/><circle cx="52.5" cy="37" r="1" fill="#24303f"/><path d="m27 33 2-11h9l2 11Z" fill="#b5332b"/><path d="M27 33h13" stroke="#24303f" stroke-width="1.5"/><circle cx="33.5" cy="18" r="3.6" fill="#f0c7a2"/><path d="M27 12h13v2.2H27Z" fill="#141414"/><path d="M28.5 14.5v4m10-4v4" stroke="#141414" stroke-width="1"/>',
+      "#2f5b7e",
+      '<defs><linearGradient id="nt-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c5578"/><stop offset="1" stop-color="#94b8d1"/></linearGradient></defs><rect width="64" height="64" fill="url(#nt-sky)"/><circle cx="46" cy="18" r="11" fill="#ef4a2f"/><circle cx="46" cy="18" r="13.5" fill="none" stroke="#f6b07c" stroke-width="1" opacity=".6"/><path d="M0 40 12 26l8 8 10-12 12 14 10-8 12 10v8H0z" fill="#dfe9f2"/><path d="M12 26l3 10-7 4zM30 22l4 12-8 2zM52 28l2 8-6-2z" fill="#9cb7cc"/><path d="M0 50h64v14H0z" fill="#eef4f8"/><path d="M6 44c0-6 5-10.4 11.4-10.4H34c2.6-2.4 5.6-3.6 8.8-3.6 3.8 0 6 2 7.4 5l2.2 1.2c1 .6 1 1.8 0 2.4l-4 1.4c-1.4 2.6-4 3.8-7 4V57h-4.6v-7.6l-1.8-1.2h-9.4V57h-4.8v-8.4c-2.2 0-4-.4-5.6-1.2L13 57H8l1.6-9.4c-2-.8-3.6-1.6-3.6-3.6z" fill="#fbfcfd"/><path d="M6 44c0 2 1.6 2.8 3.6 3.6L8 57h5l2.6-9.6c1.6.8 3.4 1.2 5.6 1.2V57H26v-9c-8 0-16-1.6-20-4z" fill="#d7e1ea"/><circle cx="51.6" cy="37.4" r="1.4" fill="#1d1f24"/><circle cx="41.8" cy="33.4" r="1.2" fill="#1d1f24"/><path d="M38 30.6c.6-1.6 2-2.4 3.6-2.2" stroke="#d7e1ea" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M21 22C16.6 23.6 12 24.6 7.4 24c2 3 6.6 5 13 4.6z" fill="#c8322a"/><path d="M18.6 35.6 20.4 22c.2-1.6 1.6-2.8 3.2-2.8h3.8c1.6 0 3 1.2 3.2 2.8l1.8 13.6z" fill="#1d1f24"/><path d="M20.6 22h10.6M24 22v13.6" stroke="#d9a63a" stroke-width="1.4"/><path d="M19 33.6h13" stroke="#c8322a" stroke-width="2.4"/><circle cx="25.6" cy="14.6" r="4" fill="#e9b98f"/><path d="M22.4 16.4c1 2.6 2.2 3.8 3.2 3.8s2.2-1.2 3.2-3.8" fill="#1d1f24"/><rect x="18.4" y="8" width="14.4" height="3" rx=".8" fill="#1d1f24"/><path d="M18.4 8h14.4v1H18.4z" fill="#d9a63a"/><path d="M19.6 11v5M21.4 11v4M29.8 11v4M31.6 11v5" stroke="#d9a63a" stroke-width="1.1" stroke-linecap="round"/>',
     ),
   },
   {
@@ -308,8 +310,8 @@ export const works = [
     ...first,
     kind: "animations",
     id: "dacce0be022b2b5f",
-    name: "Pelican on a Bicycle (SVG)",
-    zh: "鹈鹕骑自行车",
+    name: "Pelican on a Bike · Cartoon",
+    zh: "鹈鹕骑自行车 · 动画",
     description:
       "A 2D SVG animation of a pelican riding a bicycle. Click or press Space to make it react. By 白龙娘 on 粑猪游戏厅, made with Gemini 4 Krypton. Runs offline.",
     descriptionZh:
@@ -320,11 +322,11 @@ export const works = [
     genre: false,
     three: null,
     language: "zh",
-    mark: '<circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
+    mark: '<g fill="currentColor" stroke="none"><circle cx="6" cy="17.4" r="3.6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/><circle cx="18" cy="17.4" r="3.6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" d="m6 17.4 4-5.6h6.2l1.8 5.6M10 11.8l2.6 5.6M16.2 11.8l.8-2.4h1.6"/><rect x="17.2" y="9.8" width="3.4" height="2.6" rx=".5" opacity=".55"/><ellipse cx="10.6" cy="9.4" rx="3.8" ry="2.6"/><path fill-rule="evenodd" d="M12.2 7.8c.6-1.8.7-3.1.4-4.4.6-1 2.2-1 2.8.1l.1.6 5.8 1c.3 0 .3.5 0 .6l-5.6 1.4c-.7.4-1.3 1-1.5 1.7zm1.4-4.2a.6.6 0 1 0 1.2 0 .6.6 0 1 0-1.2 0z"/><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.2" d="m11.2 11.8 1.4 5.6"/></g>',
     icon: tile(
       "bazhu-pelican-svg",
-      "#8fcfe8",
-      '<path d="M0 52h64v12H0Z" fill="#5eac6a"/><circle cx="17" cy="44" r="8.5" fill="none" stroke="#22344a" stroke-width="2.5"/><circle cx="47" cy="44" r="8.5" fill="none" stroke="#22344a" stroke-width="2.5"/><path d="m17 44 11-12h14l5 12M28 32l6 12H17m25-12-2-4" fill="none" stroke="#e2523a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><ellipse cx="30" cy="25" rx="9" ry="6" fill="#fff"/><path d="M35 22c2-3 3-6 3-9" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="39" cy="12" r="4.2" fill="#fff"/><path d="m42 11 13 3-12 3Z" fill="#f4a224"/><circle cx="39.5" cy="11" r="1" fill="#22344a"/><path d="M31 30v5" stroke="#f4a224" stroke-width="2" stroke-linecap="round"/>',
+      "#7cc6ef",
+      '<defs><linearGradient id="ps-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#62b4ea"/><stop offset="1" stop-color="#c4e8fb"/></linearGradient></defs><rect width="64" height="64" fill="url(#ps-sky)"/><circle cx="50" cy="13" r="6" fill="#fff3a8"/><path d="M0 34h64v8H0z" fill="#1f72b6"/><path d="M0 42h64v4H0z" fill="#e8d9b8"/><path d="M0 46h64v18H0z" fill="#56606a"/><path d="M6 56h8M22 56h8M38 56h8M54 56h8" stroke="#e9eef2" stroke-width="1.6"/><circle cx="16" cy="47" r="10" fill="none" stroke="#2b3440" stroke-width="3"/><circle cx="48" cy="47" r="10" fill="none" stroke="#2b3440" stroke-width="3"/><circle cx="16" cy="47" r="8" fill="none" stroke="#c2ccd6" stroke-width=".8"/><circle cx="48" cy="47" r="8" fill="none" stroke="#c2ccd6" stroke-width=".8"/><path d="m16 47 11-15h16.6l4.4 15M27 32l7 15M43.6 32l2.4-6.6h4.4" fill="none" stroke="#1fb59a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="46" y="26.4" width="9.4" height="7.4" rx="1.4" fill="#c98a3a"/><path d="M46 29h9.4M46 31.4h9.4" stroke="#a56c26" stroke-width=".9"/><path d="M30 33l4 13.4" stroke="#f08a2a" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="28.6" cy="25.4" rx="10.4" ry="7" fill="#ffffff"/><path d="M18.6 26.4c2 4 6 6 10.6 6 4 0 7.6-1.8 9.6-5-2.6 1.4-6 2.2-9.6 2.2-4.4 0-8.2-1.2-10.6-3.2z" fill="#dfe8f0"/><path d="M31.6 21.6c1.6-4.6 1.8-8.2 1.2-11.6 1.6-2.6 5.8-2.6 7.4.2l.4 1.6 15.6 2.6c.8.1.8 1.3 0 1.5l-15 3.8c-1.8 1-3.4 2.6-4 4.6z" fill="#ffffff"/><path d="M40.6 11.8 56.2 14.4l-15 3.8z" fill="#ff9a2e"/><path d="M40.8 16.4 55 15c-3 3.4-8.4 5-13 4.4z" fill="#f07a1a"/><circle cx="37.2" cy="11.6" r="1.4" fill="#1d1d1f"/><path d="M33 20c-4 .4-9 0-13.6-2.4l1.6 2.6-2.6 1.4c4.6 1.4 10 1.2 14.4-.4z" fill="#e2463a"/>',
     ),
   },
   {
@@ -332,8 +334,8 @@ export const works = [
     ...first,
     kind: "animations",
     id: "e684b6d1a8bd365d",
-    name: "Riding the Sea Breeze",
-    zh: "乘着海风",
+    name: "Sea Breeze · Pelican Ride",
+    zh: "乘着海风 · 鹈鹕骑行动画",
     description:
       "A short SVG animation of a pelican cycling along the sea in the breeze. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
     descriptionZh:
@@ -344,11 +346,11 @@ export const works = [
     genre: false,
     three: null,
     language: "zh",
-    mark: '<path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/>',
+    mark: '<g fill="currentColor" stroke="none"><path d="M8 14.4 2.4 12.6l1.4 1.8-1.6 1.2 6 .8z" opacity=".55"/><path d="M7.6 6.4C8 4.6 9.6 3.4 11.6 3.4s3.6 1.2 4 3z"/><circle cx="11.6" cy="2.6" r="1.1"/><path fill-rule="evenodd" d="M7.8 7.4c0-.4.3-.7.7-.7h6.2c.4 0 .7.3.7.7 0 1.2-.3 2.2-.8 3.1l7.4 1.4c.4.1.4.6 0 .7l-7.6 2.4c-.6 1.6-.8 3.6-.7 6.4H8.4c-.5-2.4-.7-5-.5-7.4-.2-1.6-.2-4.4-.1-6.6zm3.2 1.4a.85.85 0 1 0 1.7 0 .85.85 0 1 0-1.7 0z"/><path d="m14 12.6 7.4-.2c-1.4 2-4.4 3.4-7.6 3.4z" opacity=".6"/><rect x="7.6" y="6.4" width="8" height="1" opacity=".5"/></g>',
     icon: tile(
       "bazhu-sea-breeze",
-      "#2b8a8b",
-      '<path d="M5 17h16M3 25h11m-7 8h10" stroke="#bfeee5" stroke-width="2.5" stroke-linecap="round"/><path d="M0 56c10-3 20 3 32 0s22-3 32 0v8H0Z" fill="#1f6f73"/><circle cx="36" cy="45" r="12" fill="none" stroke="#143c3d" stroke-width="3"/><circle cx="36" cy="45" r="2" fill="#143c3d"/><path d="M36 45 30 33" stroke="#143c3d" stroke-width="2.5" stroke-linecap="round"/><path d="M25 30c0-6 6-9 12-8l8 2c2 4 0 9-5 10H29c-3 0-4-2-4-4Z" fill="#fffaf0"/><path d="M43 24c1-3 2-5 2-8" fill="none" stroke="#fffaf0" stroke-width="4" stroke-linecap="round"/><circle cx="46" cy="15" r="5" fill="#fffaf0"/><path d="m50 14 13 2-12 4Z" fill="#f2a541"/><circle cx="46.5" cy="14" r="1.2" fill="#143c3d"/>',
+      "#7fd3e0",
+      '<defs><linearGradient id="sb-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#62c9dc"/><stop offset="1" stop-color="#c4eef2"/></linearGradient></defs><rect width="64" height="64" fill="url(#sb-sky)"/><circle cx="51" cy="18" r="8" fill="#ffe08a"/><path d="M0 44h64v20H0z" fill="#2b8fb4"/><path d="M0 44h64v2H0z" fill="#7fd0e4"/><path d="M6 52h10M40 56h12M24 60h8" stroke="#bdeef6" stroke-width="1.4" stroke-linecap="round"/><path d="M24 40 3 34l4 5-5 3.4 22 3.6z" fill="#e2463a"/><path d="M8 37.4 22 41M6 42.6l16 1.6" stroke="#fff" stroke-width="1.2" opacity=".8"/><path d="M20 64c-1.6-8-2-16-1-23.4-.6-5-.6-12-.2-17.4 0-1 .8-1.8 1.8-1.8h17c1 0 1.8.8 1.8 1.8 0 3.6-1 6.6-2.4 9L36.4 64z" fill="#ffffff"/><path d="M20 64c-1.6-8-2-16-1-23.4l4 2c-.8 7-.4 14 1 21.4z" fill="#dfe8f0"/><path d="M35 33.4 60 37.6c1 .2 1 1.6 0 1.8L36.4 46z" fill="#ffc24a"/><path d="M36 39.6 59 38.6c-4 5.6-12.6 9-21.6 8.8z" fill="#f6a43a"/><circle cx="31.4" cy="27.4" r="2.2" fill="#1d1d1f"/><circle cx="32.2" cy="26.6" r=".7" fill="#fff"/><path d="M17.4 22c1-5.6 5.6-9.4 11.6-9.4s10.6 3.8 11.6 9.4z" fill="#ffffff"/><rect x="17.4" y="19.6" width="23.2" height="3.6" rx="1" fill="#233a5e"/><circle cx="29" cy="10.6" r="3" fill="#e2463a"/><path d="M20 40c4 2 10 2.4 15 .6" stroke="#e2463a" stroke-width="3.4" stroke-linecap="round" fill="none"/>',
     ),
   },
   {
@@ -356,8 +358,8 @@ export const works = [
     ...first,
     kind: "animations",
     id: "fdd5de2cfcca7abc",
-    name: "Petal Tide",
-    zh: "Petal Tide · 花潮",
+    name: "Petal Tide · Voxel Sakura",
+    zh: "Petal Tide · 体素樱花园",
     description:
       "A voxel pagoda garden with cherry blossoms in 3D. Drag to orbit and scroll to zoom. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",
     descriptionZh:
@@ -368,11 +370,11 @@ export const works = [
     genre: false,
     three: three160,
     language: "en",
-    mark: '<path d="M12 2v2"/><path d="M7 7l5-3 5 3z"/><path d="M9 7v3"/><path d="M15 7v3"/><path d="M5 12l3-2h8l3 2z"/><path d="M8 12v4"/><path d="M16 12v4"/><path d="M3 17l3-1h12l3 1z"/><path d="M7 17v4"/><path d="M17 17v4"/><path d="M4 21h16"/>',
+    mark: '<g fill="currentColor" stroke="none"><path d="M2 14.4a3 3 0 0 1 2.2-4.9 3.2 3.2 0 0 1 4.8.6 2.9 2.9 0 0 1-.2 5.6H3.8A1.8 1.8 0 0 1 2 14.4zM22 14.4a3 3 0 0 0-2.2-4.9 3.2 3.2 0 0 0-4.8.6 2.9 2.9 0 0 0 .2 5.6h5A1.8 1.8 0 0 0 22 14.4z" opacity=".4"/><rect x="11.4" y="1.8" width="1.2" height="3.4"/><path d="M8.4 5.2h7.2l1.6 1.5H6.8zM7.4 8.4h9.2l1.8 1.5H5.6zM6.4 11.6h11.2l1.9 1.6H4.5zM5.4 15h13.2l2 1.7H3.4z"/><path d="M9.4 6.7h5.2v1.7H9.4zM8.6 9.9h6.8v1.7H8.6zM7.8 13.2h8.4v1.8H7.8zM7.2 16.7h9.6v2.6H7.2z" opacity=".55"/><rect x="4.8" y="19.3" width="14.4" height="1.6" rx=".4"/></g>',
     icon: tile(
       "bazhu-petal-tide",
-      "#f6d4de",
-      '<path d="M0 51h64v13H0Z" fill="#7eb6c7"/><circle cx="9" cy="40" r="8" fill="#f096b1"/><circle cx="56" cy="43" r="6" fill="#f096b1"/><path d="M32 7v13" stroke="#6f2a2a" stroke-width="2" stroke-linecap="round"/><path d="M22 41h20v6H22Zm3-10h14v5H25Zm3-9h8v4h-8Z" fill="#ebcfae"/><path d="M12 47h40l-7-6H19Zm5-11h30l-6-5H23Zm5-10h20l-5-5H27Z" fill="#7a2c2c"/><path d="M9 47h46v4H9Z" fill="#5a4838"/><circle cx="17" cy="15" r="2" fill="#e8668f"/><circle cx="47" cy="22" r="1.8" fill="#e8668f"/><circle cx="51" cy="10" r="1.5" fill="#e8668f"/><circle cx="24" cy="56" r="1.6" fill="#f7c6d6"/><circle cx="40" cy="58" r="1.6" fill="#f7c6d6"/>',
+      "#f2b6cc",
+      '<defs><linearGradient id="pt-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fb6ea"/><stop offset="1" stop-color="#f7b9cf"/></linearGradient></defs><rect width="64" height="64" fill="url(#pt-sky)"/><circle cx="16" cy="14" r="6" fill="#fff1c2"/><path d="M0 52h64v12H0z" fill="#6fb8c4"/><path d="M12 54c6-6 14-6 20 0" stroke="#d2452f" stroke-width="2.6" fill="none"/><rect x="30.8" y="4" width="2.4" height="8" fill="#e3b04b"/><path d="M25 12h14l4 3.4H21zM22.6 20.4h18.8l4.6 3.6H18zM20.4 29h23.2l5 3.8H15.4zM18 38h28l5.4 4H12.6z" fill="#2f6f7a"/><path d="M21 15.4h22v1H21zM18 24h28v1H18zM15.4 32.8h33.2v1H15.4zM12.6 42h38.8v1H12.6z" fill="#4e97a0"/><path d="M26.4 16.4h11.2v4H26.4zM24.4 25h15.2v4H24.4zM22.2 33.8h19.6v4.2H22.2zM20.4 43h23.2v7H20.4z" fill="#c8402f"/><path d="M29 17.4h2v2h-2zM33 17.4h2v2h-2zM27 26h2v2h-2zM31 26h2v2h-2zM35 26h2v2h-2zM25 35h2.4v2H25zM30.8 35h2.4v2h-2.4zM36.6 35h2.4v2h-2.4zM29.4 45h5.2v5h-5.2z" fill="#ffd38a"/><rect x="17" y="50" width="30" height="2.4" fill="#9aa3a8"/><path d="M-2 22h8v-4h8v4h4v8h-2v6H6v-2H-2zM66 26h-8v-4h-8v4h-4v8h2v6h12v-2h6z" fill="#f07aa3"/><path d="M2 26h6v-4h4v4h2v4H2zM62 30h-6v-4h-4v4h-2v4h12z" fill="#f9a8c6"/><rect x="6" y="36" width="3" height="16" fill="#6b3a3a"/><rect x="55" y="40" width="3" height="12" fill="#6b3a3a"/>',
     ),
   },
 ];

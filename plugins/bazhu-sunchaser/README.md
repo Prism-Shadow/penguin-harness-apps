@@ -1,8 +1,8 @@
-# Sunchaser · Ship in a Bottle
+# Sunchaser · Bottle Voyage
 
 A voxel ship sails a small ocean inside a glass bottle. Drag to look around, click the water to make waves and switch day and night. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.
 
-Open **Sunchaser · Ship in a Bottle** in your Agent’s App Center. Drag to look around, scroll to zoom, click the water to make waves. Space plays or pauses, N switches day and night, 1–5 change the view.
+Open **Sunchaser · Bottle Voyage** in your Agent’s App Center. Drag to look around, scroll to zoom, click the water to make waves. Space plays or pauses, N switches day and night, 1–5 change the view.
 
 The workbench runs the author’s single HTML file, unchanged and offline. The work’s own interface is in Chinese; the bar above it follows the app’s language. **Prompt** shows the prompt that produced it, and **About** its credit and licence.
 

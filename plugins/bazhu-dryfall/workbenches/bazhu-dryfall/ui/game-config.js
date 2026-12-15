@@ -1,8 +1,8 @@
 export default {
   "slug": "bazhu-dryfall",
   "kind": "games",
-  "name": "Operation Dryfall",
-  "zh": "断流行动",
+  "name": "Operation Dryfall · FPS",
+  "zh": "断流行动 · 水坝突袭射击",
   "language": "zh",
   "titleOriginal": "断流行动 · OPERATION DRYFALL",
   "model": "GPT-6.3 Astra",

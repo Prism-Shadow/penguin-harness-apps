@@ -1,4 +1,4 @@
-# Pelican on a Bicycle (SVG) · 鹈鹕骑自行车: notice
+# Pelican on a Bike · Cartoon · 鹈鹕骑自行车 · 动画: notice
 
 ## Original work and licence
 

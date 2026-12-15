@@ -1,4 +1,4 @@
-# Arc · MUSA · 弧光 · MUSA: notice
+# Arc · Banana Epic Film · 弧光 · 香蕉史诗短片: notice
 
 ## Original work and licence
 

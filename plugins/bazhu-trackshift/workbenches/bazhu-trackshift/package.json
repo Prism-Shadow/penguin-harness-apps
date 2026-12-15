@@ -6,8 +6,8 @@
     "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
-      "title": "Trackshift",
-      "titleZh": "越轨",
+      "title": "Trackshift · Mech Racing",
+      "titleZh": "越轨 · 机甲列车竞速",
       "icon": "ui/mark.svg"
     },
     "modules": [
@@ -21,8 +21,8 @@
             {
               "id": "bazhu-trackshift.game",
               "key": "game",
-              "title": "Trackshift",
-              "titleZh": "越轨",
+              "title": "Trackshift · Mech Racing",
+              "titleZh": "越轨 · 机甲列车竞速",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html"

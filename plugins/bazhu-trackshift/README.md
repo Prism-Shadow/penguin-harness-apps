@@ -1,8 +1,8 @@
-# Trackshift
+# Trackshift · Mech Racing
 
 Race two-legged walkers across the roofs of moving freight trains in a rainy valley, with a replayable 18-second film. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.
 
-Open **Trackshift** in your Agent’s App Center. A/D to steer, W to sprint, S to crouch, hold Space to charge a jump, E to change trains, F to fire.
+Open **Trackshift · Mech Racing** in your Agent’s App Center. A/D to steer, W to sprint, S to crouch, hold Space to charge a jump, E to change trains, F to fire.
 
 The workbench runs the author’s single HTML file, unchanged and offline. The work’s own interface is in Chinese; the bar above it follows the app’s language. **Prompt** shows the prompt that produced it, and **About** its credit and licence. Best scores and settings are not kept between visits.
 
