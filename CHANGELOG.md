@@ -2,6 +2,36 @@
 
 Release tags group the plugin versions listed in each section. A GitHub prerelease uses `vYYYY.MM.DD-rc.N`, a stable release `vYYYY.MM.DD`. Both attach the installable tarballs and their SHA-512 catalog.
 
+## [Unreleased]
+
+### @penguinharness/penguin-snowboard 0.2.0-rc.4
+
+Frostline adds endless riding across four regions and keeps the 560 m gate challenge. Tap to jump immediately, hold for height and follow the green launch strips. Optional slow motion eases the first three approaches. Chain stars, clear rocks and deploy the sail to escape the snow.
+
+### @penguinharness/midnight-rhythm 0.2.0-rc.5
+
+Midnight Rhythm includes five offline songs, three of them recorded tracks. Pick Easy, Standard or Duet, adjust timing, and compare personal bests for each chart.
+
+### @penguinharness/worlds-anthems 0.1.0-rc.5
+
+Search the eight streaming anthems and three offline instrumentals, build a favourites queue and loop a track. The player offers an offline option when the streaming service cannot load.
+
+### @penguinharness/character-chat 0.3.0-rc.2
+
+Four illustrated prologues lead to sixteen endings. Review a scene, choose another branch or edit a message before continuing in a model conversation.
+
+### @penguinharness/study-map 1.3.0-rc.2
+
+Study Map connects a searchable chapter outline with Archify and the source text. Resize the panes and bookmark sections. The exported HTML keeps the reading layout and bookmarks.
+
+### @penguinharness/penguin-classroom 0.1.0-rc.2
+
+Build a course from a document, public link or topic. Review source quotes, answer questions, solve sentence puzzles and revisit mistakes. Try the tides lesson or practise from local documents without a model.
+
+### @penguinharness/question-desk 0.1.0-rc.1
+
+Q&A Desk adds a separately installable PenguinHarness help workbench with reference notes, searchable threads, follow-ups, pins and text export. It keeps its own history alongside built-in Support.
+
 ## [2026.11.28]
 
 ### @penguinharness/use-firecrawl 0.2.20
