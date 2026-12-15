@@ -4,33 +4,33 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 ## [Unreleased]
 
-### @penguinharness/penguin-snowboard 0.2.0-rc.4
+### @penguinharness/penguin-snowboard 0.3.0-rc.1
 
-Frostline adds endless riding across four regions and keeps the 560 m gate challenge. Tap to jump immediately, hold for height and follow the green launch strips. Optional slow motion eases the first three approaches. Chain stars, clear rocks and deploy the sail to escape the snow.
+Frostline opens at 24 m/s. Tap anywhere to jump, hold to backflip and release to line up the landing. The game stays at full speed through every approach. Race the snow, ride a fox, deploy a sail and earn twelve stamps across four regions. Left-handed controls and a 560 m gate course are available.
 
-### @penguinharness/midnight-rhythm 0.2.0-rc.5
+### @penguinharness/midnight-rhythm 0.2.0-rc.6
 
-Midnight Rhythm includes five offline songs, three of them recorded tracks. Pick Easy, Standard or Duet, adjust timing, and compare personal bests for each chart.
+Play five offline songs, including three licensed recordings. Rehearse a four-bar phrase at 70%, 85% or full speed and review the offset of recent hits. Practice scores stay separate from full-song records.
 
-### @penguinharness/worlds-anthems 0.1.0-rc.5
+### @penguinharness/worlds-anthems 0.1.0-rc.6
 
-Search the eight streaming anthems and three offline instrumentals, build a favourites queue and loop a track. The player offers an offline option when the streaming service cannot load.
+Queue and reorder songs across eight streaming entries and three offline instrumentals. Preview a seek, pick up where you left off and return to the original playlist after the queue ends.
 
-### @penguinharness/character-chat 0.3.0-rc.2
+### @penguinharness/character-chat 0.3.0-rc.3
 
-Four illustrated prologues lead to sixteen endings. Review a scene, choose another branch or edit a message before continuing in a model conversation.
+Four illustrated prologues lead to sixteen endings. Enable voice to hear greetings, story lines and completed replies through the current Project’s speech model. Replay, adjust playback and stop a line without leaving the scene.
 
-### @penguinharness/study-map 1.3.0-rc.2
+### @penguinharness/study-map 1.3.0-rc.3
 
-Study Map connects a searchable chapter outline with Archify and the source text. Resize the panes and bookmark sections. The exported HTML keeps the reading layout and bookmarks.
+Search across files from the chapter sidebar and jump to the highlighted source with Archify beside it. Pane sizes and bookmarks carry over to the offline HTML reader, which also supports full-text search.
 
-### @penguinharness/penguin-classroom 0.1.0-rc.2
+### @penguinharness/penguin-classroom 0.1.0-rc.3
 
-Build a course from a document, public link or topic. Review source quotes, answer questions, solve sentence puzzles and revisit mistakes. Try the tides lesson or practise from local documents without a model.
+Build a course from a document, public link or topic. Find the supporting evidence in context, take quizzes, solve sentence puzzles and review mistakes. Try the tides lesson or practise from local documents without a model.
 
-### @penguinharness/question-desk 0.1.0-rc.1
+### @penguinharness/question-desk 0.1.0-rc.2
 
-Q&A Desk adds a separately installable PenguinHarness help workbench with reference notes, searchable threads, follow-ups, pins and text export. It keeps its own history alongside built-in Support.
+Look up fourteen bilingual guides and follow their source links without calling a model. Ask questions in separate threads, follow up, pin and export conversations. The app keeps its own history alongside built-in Support.
 
 ## [2026.11.28]
 
