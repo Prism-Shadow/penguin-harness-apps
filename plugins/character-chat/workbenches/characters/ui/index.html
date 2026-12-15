@@ -12,6 +12,7 @@
     <script type="module" src="./app.js"></script>
     <link rel="stylesheet" href="./novel.css" />
     <link rel="stylesheet" href="./prologue.css" />
+    <link rel="stylesheet" href="./voice.css" />
   </head>
   <body>
     <main id="app" class="cc" data-view="scene">
@@ -75,6 +76,13 @@
               ><button id="open-memory" type="button" class="cc-tool"></button
               ><button id="chapter" type="button" class="cc-icon"></button>
             </div>
+            <div id="voice-bar" hidden>
+              <button type="button" id="voice-auto" aria-pressed="false"></button>
+              <button type="button" id="voice-once"></button>
+              <button type="button" id="voice-stop" hidden></button>
+              <button type="button" id="voice-options" aria-haspopup="dialog"></button>
+            </div>
+            <span id="voice-state" class="cc-sr-only" role="status"></span>
           </header>
           <div id="transcript" class="cc-transcript" tabindex="0" aria-labelledby="chat-title">
             <div id="history"></div>
@@ -149,6 +157,35 @@
             ><button id="to-chat" type="button"></button>
           </footer>
         </dialog>
+      </dialog>
+      <dialog class="cc-sheet" id="voice-panel" aria-labelledby="voice-title">
+        <header class="cc-sheet-head">
+          <h2 id="voice-title" data-copy="voiceTitle"></h2>
+          <button type="button" class="cc-icon" id="voice-close" autofocus></button>
+        </header>
+        <div class="cc-sheet-body">
+          <p id="voice-policy" class="cc-help" data-copy="voiceProjectPolicy"></p>
+          <label class="cc-field">
+            <span
+              ><span data-copy="voiceVolume"></span
+              ><output id="volume-value" for="voice-volume"></output
+            ></span>
+            <input type="range" id="voice-volume" min="0" max="100" step="5" value="90" />
+          </label>
+          <label class="cc-field">
+            <span
+              ><span data-copy="voiceRate"></span><output id="rate-value" for="voice-rate"></output
+            ></span>
+            <input type="range" id="voice-rate" min="70" max="140" step="5" value="100" />
+          </label>
+          <label class="voice-bell"
+            ><input type="checkbox" id="voice-bell" /><span data-copy="voiceBell"></span
+          ></label>
+          <div class="cc-actions">
+            <button id="voice-preview" type="button"></button>
+            <span id="voice-status" role="status"></span>
+          </div>
+        </div>
       </dialog>
       <dialog class="cc-sheet" id="sheet" aria-labelledby="sheet-title">
         <header class="cc-sheet-head">

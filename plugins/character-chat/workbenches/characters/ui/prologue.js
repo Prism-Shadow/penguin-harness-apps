@@ -14,7 +14,7 @@ const control = (label, run) => {
 
 // A local play never mutates the conversation. Only the final editable message
 // can reach the Agent, through the same explicit Send action as a normal chat.
-export function prologue({ pause, send }) {
+export function prologue({ pause, send, playback }) {
   const modal = $("playhouse"),
     book = $("journal"),
     invite = $("invitation");
@@ -96,6 +96,7 @@ export function prologue({ pause, send }) {
   }
   function close() {
     stop();
+    if (modal.open) playback.story("");
     clearTimeout(blink);
     actor.dataset.blink = "0";
     book.close();
@@ -128,6 +129,7 @@ export function prologue({ pause, send }) {
     $("earlier").disabled = step === 0;
     $("again").hidden = !atEnd();
     $("reading").textContent = line.text;
+    playback.story(line.text);
     $("line").textContent = "";
     $("line").parentElement.scrollTop = 0;
     $("branches").replaceChildren(
@@ -186,6 +188,7 @@ export function prologue({ pause, send }) {
     if (next.hidden && !book.open) $("branches").firstElementChild.focus({ preventScroll: true });
   }
   function advance() {
+    playback.stop();
     if (timer) return finish();
     if (options().length) return;
     if (!atEnd()) return jump(step + 1);
@@ -194,6 +197,7 @@ export function prologue({ pause, send }) {
     invite.showModal();
   }
   function review() {
+    playback.stop();
     finish();
     const list = $("past-lines");
     list.replaceChildren();

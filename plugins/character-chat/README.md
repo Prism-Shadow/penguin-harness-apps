@@ -17,6 +17,14 @@ Tap the line to reveal it or advance. The left and right arrows move between lin
 
 **Continue with AI** offers a draft based on your ending. Edit it or return to the story. Only **Send to AI** adds it to your character’s conversation and requests a real model reply. The play itself stays out of the chat history and memory book. Your existing unsent draft stays in place.
 
+## Hear the characters
+
+Click **Enable voice** above the dialogue or in the prologue. This plays the current character line and automatically reads each new scripted line or completed AI reply. Choose **Replay line** to hear the current clip again. Stop playback with the square button. Advancing, jumping back, switching characters or hiding the workbench stops the sound and cancels outstanding requests.
+
+**Audio** adjusts volume and playback speed and offers an optional chime for new AI replies. This browser remembers those preferences per workbench. Automatic voice playback starts off on each page load.
+
+All speech uses the TTS model selected in the current PenguinHarness Project’s model settings. If the model is missing, select a speech model there, check that the multimodal tools plugin is enabled, then click **Retry**. You can read the story without speech. The character line goes to the Project’s model only when voice is enabled or you explicitly request a saved reply. Voice requests exclude drafts, choices and partial replies. The current clip is kept in memory for replay.
+
 ## What it does
 
 Open **Characters** beside an Agent’s chat or choose **AI Character Chat** in the App Center. Choose a portrait to open a visual novel scene. The stage shows the current speaker and their latest line. Tap the greeting or **Show full line** to skip the opening animation. The scene follows the time of day and respects your device’s reduced motion setting.

@@ -1,5 +1,5 @@
 import { prologue } from "./prologue.js";
-import { replySpeech } from "./reply-speech.js";
+import { voiceControls } from "./voice.js";
 import { draftOf, MOODS } from "./directives.js";
 import { illustratedPortrait, pose } from "./illustrations.js";
 import { SCENES, phaseOf, scene } from "./scenes.js";
@@ -29,6 +29,8 @@ const ICONS = {
   send: "M12 19V6M6.500 11.500L12 6l5.500 5.500",
   pause: "M9 6v12m6-12v12",
   stop: "M7.500 7.500h9v9h-9z",
+  muted: "M4 10v4h3l4 3.5v-11L7 10zM16 10l4 4m-4 0 4-4",
+  replay: "M4 5v6h6M4 11a8 8 0 1 1 1 5",
   aloud:
     "M4.500 10v4h3l4 3.500v-11L7.500 10zM15 9.500a3.500 3.500 0 0 1 0 5M17.500 7a7 7 0 0 1 0 10",
   forget: "M5.500 7.500h13M10 7.500V5.500h4v2M7.500 7.500l.800 11h7.400l.800-11",
@@ -52,7 +54,7 @@ const NAP_AFTER_MS = 6 * 60 * 60 * 1000;
 
 let lang = deviceLanguage();
 let S = STRINGS[lang];
-const playback = replySpeech(() => S, icon);
+const playback = voiceControls(() => S, icon);
 let settings = { lang: null, userName: "" };
 let roster = [];
 let selection = 0;
@@ -356,6 +358,7 @@ function drawChatTitle() {
 }
 
 const story = prologue({
+  playback,
   pause() {
     stopTyping();
     playback.stop();
@@ -386,6 +389,9 @@ function drawStage() {
   );
 
   drawConversation();
+  const latest = current?.lines.findLast((line) => line.role !== "note");
+  const spoken = latest?.role === "character" ? latest.text : !latest && meta ? helloOf(meta) : "";
+  playback.scene(!meta ? null : busy ? "" : spoken.replace(/\*([^*\n]+)\*/g, "$1").trim());
   syncSend();
   $("open-memory").disabled = !current;
   $("open-card").disabled = !current;
@@ -717,6 +723,7 @@ async function refresh() {
   const data = await api(`/characters/${current.id}`);
   if (version !== selection) return;
   const wasRunning = busy;
+  const previous = current.lines.findLast((line) => line.role === "character");
   current = data;
   if (wasRunning && !data.running && $("app").dataset.view === "scene") followScroll = true;
   failure = current.failure;
@@ -736,6 +743,9 @@ async function refresh() {
   drawRoster();
   drawScene();
   drawStage();
+  const reply = current.lines.findLast((line) => line.role !== "note");
+  if (wasRunning && !busy && !failure && reply?.role === "character"
+      && (reply.at !== previous?.at || reply.text !== previous?.text)) playback.next(true);
   if (sheet === "memory") drawSheet();
 }
 
@@ -766,6 +776,7 @@ async function select(id, { keepSheet = false } = {}) {
   delete $("portrait").dataset.id;
   drawStage();
   drawSheet();
+  if (!busy && !keepSheet && !current.lines.length) playback.next();
   if (busy) void follow(current.sessionId);
 }
 
@@ -837,6 +848,7 @@ async function say(text, { keepDraft = false } = {}) {
   showView("scene");
   followScroll = true;
   stopTyping();
+  playback.stop();
   awake = true;
   busy = true;
   failure = null;
@@ -902,16 +914,19 @@ function showView(view) {
   const log = $("transcript");
   log.scrollTop = view === "scene" ? 0 : log.scrollHeight;
 }
-$("skip").onclick = stopTyping;
+$("skip").onclick = () => {
+  stopTyping();
+  playback.stop();
+};
 $("transcript").addEventListener("click", (event) => {
-  if (event.target.closest("#greeting")) stopTyping();
+  if (event.target.closest("#greeting")) $("skip").click();
 });
 $("view").onclick = () => {
   stopTyping();
   showView($("app").dataset.view === "scene" ? "log" : "scene");
 };
 document.addEventListener("keydown", (e) => {
-  if(e.key === "Escape" && !$("sheet").open && $("app").dataset.view === "log") showView("scene");
+  if(e.key === "Escape" && !$("voice-panel").open && !$("sheet").open && $("app").dataset.view === "log") showView("scene");
 });
 $("open-roster").onclick = toggle("roster");
 $("open-settings").onclick = toggle("settings");
@@ -940,6 +955,7 @@ $("chapter").onclick = async () => {
 };
 $("locale").onchange = async () => {
   stopTyping();
+  playback.stop();
   lang = $("locale").value;
   S = STRINGS[lang];
   settings = (await put("/settings", { lang })).settings;
@@ -957,7 +973,7 @@ $("user-name").onchange = async () => {
 window.addEventListener("pagehide", playback.stop);
 // A minimized workbench keeps its iframe alive while the host hides it.
 new IntersectionObserver(([entry]) => {
-  if (!entry.isIntersecting) playback.stop();
+  playback.setVisible(entry.isIntersecting);
 }).observe(document.documentElement);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { stopReader(); playback.stop(); }
