@@ -58,11 +58,11 @@ it("queues one tap near touchdown, discards an early tap and never double-jumps"
     return r;
   }
   expect(followup(20).mode).toBe("riding");
-  const queued = followup(90);
+  const queued = followup(120);
   expect(queued.mode).toBe("air");
   expect(queued.cue).toBe("jump");
   expect(queued.buffer).toBe(0);
-  advance(queued, 120);
+  advance(queued, 140);
   expect(queued.mode).toBe("riding");
 });
 
@@ -87,7 +87,7 @@ it("awards both flip directions and forgives a turn released on the last tick", 
     expect(released.wipeouts).toBe(0);
     expect(released.angle).toBeCloseTo(Math.atan(incline(released.x)));
   }
-  const fall = land(0.4, 1);
+  const fall = land(0.64, 1.3);
   expect(fall.mode).toBe("tumble");
   expect(fall.score).toBe(0);
   expect(fall.speed).toBeLessThan(straight.speed);
@@ -181,7 +181,7 @@ it("chains stars and clean obstacle crossings until the next miss", () => {
   expect(r.wipeouts).toBe(0);
   cross(1.5);
   expect(r.streak).toBe(3);
-  cross(7);
+  cross(12);
   expect(r.streak).toBe(0);
   expect(r.bestStreak).toBe(3);
   expect(r.stars).toBe(2);
@@ -245,21 +245,23 @@ it("loses the chase while braking, keeps distance and earns no medal for the los
 });
 
 it("teaches timing on two stars before the first rock and tightens spacing gradually", () => {
-  expect(crossing(0)).toEqual({ x: 48, rock: false });
+  expect(crossing(0)).toEqual({ x: 52, rock: false, fox: false });
   expect(crossing(1).rock).toBe(false);
   expect(crossing(2).rock).toBe(true);
   let previous = Infinity;
   for (let i = 1; i < 100; i++) {
     const gap = crossing(i).x - crossing(i - 1).x;
     expect(gap).toBeLessThanOrEqual(previous);
-    expect(gap).toBeGreaterThanOrEqual(62);
+    expect(gap).toBeGreaterThanOrEqual(80);
     previous = gap;
   }
 });
 
-it("clears stars and rocks at both ends of the marked strip across speed and slope extremes", () => {
-  for (const x of [0, 1963.8])
-    for (const speed of [8, 21, 39]) {
+it("clears stars and rocks at both ends of the hint window across speed and slope extremes", () => {
+  // Both launch points are outside a chase. Braking at 8 m/s inside one
+  // would let the snow catch the rider before the target.
+  for (const x of [0, 55])
+    for (const speed of [8, 24, 39, 46]) {
       expect(Math.abs(incline(x))).toBeGreaterThan(0.23);
       const window = jumpWindow(Object.freeze({ speed }));
       expect(window.early).toBeGreaterThan(window.late);
@@ -310,7 +312,7 @@ it("allows immediate takeoff from natural airtime and lands passive hops safely"
   expect(snow(r.x) - r.y).toBeGreaterThan(before);
 });
 
-it("keeps each strip playable for 5 km with early, central and late taps, holds and sails", () => {
+it("keeps each approach playable for 5 km with early, central and late taps, holds and sails", () => {
   for (const held of [false, true])
     for (const sail of [false, true])
       for (const position of [0, 0.5, 1]) {
@@ -327,11 +329,121 @@ it("keeps each strip playable for 5 km with early, central and late taps, holds 
           });
         }
         expect(r.x).toBeGreaterThanOrEqual(5000);
-        expect(r.index).toBeGreaterThan(70);
+        expect(r.index).toBeGreaterThan(59);
         expect(r.streak).toBe(r.index);
         expect(r.wipeouts).toBe(0);
         expect(r.wins).toBe(Math.floor(5000 / COURSE));
         expect(r.medals).toBe(0b1111);
         expect(Boolean(r.launches)).toBe(sail);
       }
+});
+
+it("keeps normal holds upright, assists only uninterrupted long holds and rights a released board", () => {
+  for (const seconds of [0.12, 0.38, 0.4, 0.57, 0.725, 0.85, 1.35]) {
+    const r = newRide(true);
+    let spun = false;
+    for (let i = 0; i < 170; i++) {
+      step(r, { press: !i, held: i * STEP < seconds });
+      spun ||= r.autoFlip;
+      if (r.mode !== "air") break;
+    }
+    expect(spun).toBe(seconds > 0.42);
+    expect(r.mode).toBe("riding");
+    expect(r.wipeouts).toBe(0);
+    expect(r.angle).toBeCloseTo(Math.atan(incline(r.x)));
+    expect(r.cue.flips).toBe(seconds > 1 ? 1 : 0);
+  }
+});
+
+it("converts a clean downhill landing into speed and lets the carve expire", () => {
+  const r = newRide();
+  r.x = 130;
+  r.y = snow(r.x);
+  r.angle = Math.atan(incline(r.x));
+  step(r, { press: true });
+  const speed = r.speed;
+  for (let i = 0; i < 180 && r.mode === "air"; i++) step(r, {});
+  expect(r.cue).toMatchObject({ type: "land", carve: true });
+  expect(r.speed).toBeGreaterThan(speed + 3);
+  expect(r.carve).toBeGreaterThan(0);
+  advance(r, 120);
+  expect(r.carve).toBe(0);
+});
+
+it("pairs a fox with every ninth target after the fourth star, saving one impact", () => {
+  const r = newRide(true);
+  for (let i = 0; i < 100; i++) {
+    const c = crossing(i);
+    expect(c.fox).toBe(i % 9 === 4);
+    if (c.fox) expect(c.rock).toBe(false);
+  }
+  for (let i = 0; i < 60 / STEP && r.index < 5; i++) {
+    const press =
+      (r.mode === "riding" || !r.jumped) && r.next.x - r.x <= 0.4 * r.speed;
+    step(r, { press });
+  }
+  expect(r.stars).toBe(4);
+  expect(r.mount).toBe(true);
+  expect(r.cue).toMatchObject({ type: "boost", rock: false, fox: true });
+  function hit() {
+    r.mode = "riding";
+    r.next = { x: r.x + 0.01, rock: true, fox: false };
+    step(r, {});
+  }
+  hit();
+  expect(r.cue).toBe("rescue");
+  expect(r.mount).toBe(false);
+  expect(r.streak).toBe(5);
+  expect(r.wipeouts).toBe(0);
+  hit();
+  expect(r.streak).toBe(0);
+  expect(r.wipeouts).toBe(1);
+  expect(r.mode).toBe("tumble");
+  advance(r, 5);
+  step(r, { press: true });
+  expect(r.mode).toBe("tumble");
+  advance(r, 6);
+  step(r, { press: true });
+  expect(r.mode).toBe("riding");
+  expect(r.cue).toBe("recover");
+});
+
+it("lets a buried rider get moving again without retroactively winning that ridge", () => {
+  const r = newRide(true);
+  for (let i = 0; i < 100 / STEP && !r.trapped; i++) step(r, { turn: -1 });
+  expect(r.news).toBe("buried");
+  expect(r.mode).toBe("tumble");
+  advance(r, 16);
+  step(r, { press: true });
+  expect(r.cue).toBe("recover");
+  expect(r.trapped).toBe(false);
+  expect(r.caught).toBe(true);
+  expect(r.speed).toBeGreaterThanOrEqual(14);
+  expect(r.boost).toBeGreaterThan(0);
+});
+
+it("leaves the start at speed and gives both jumps a distinct arc across different slopes", () => {
+  const free = newRide(true);
+  expect(free.speed).toBeGreaterThanOrEqual(24);
+  advance(free, 120);
+  expect(free.x).toBeGreaterThan(28);
+  for (const x of [0, 55, 130, 230, 290]) {
+    for (const speed of [24, 32, 40, 46]) {
+      for (const held of [false, true]) {
+        const r = newRide(true);
+        Object.assign(r, {
+          x,
+          y: snow(x),
+          angle: Math.atan(incline(x)),
+          speed,
+          next: { x: 500 },
+        });
+        step(r, { press: true, held });
+        for (let i = 0; i < 200 && r.mode === "air"; i++) step(r, { held });
+        expect(r.mode).toBe("riding");
+        expect(r.peak).toBeGreaterThan(held ? 5.4 : 3.4);
+        expect(r.airborne).toBeCloseTo(held ? 1.41 : 1.1, 2);
+      }
+    }
+  }
 });

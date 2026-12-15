@@ -1,6 +1,7 @@
 // The board touches y=0. Each binding stays on the board as the legs flex and
 // the torso and scarf follow independent pivots. Cache only constant artwork.
-import { oval, quiet } from "./landscape.js";
+import { oval } from "./landscape.js";
+import { snowFox } from "./pickups.js";
 
 const shapes = new Map();
 const ink = "#102840",
@@ -125,7 +126,7 @@ function helmet(ctx, time, air, tilt, bump) {
   ctx.restore();
 }
 
-export function drawRider(ctx, x, y, size, r) {
+export function drawRider(ctx, x, y, angle, size, r, quiet) {
   const time = quiet ? 0 : r.time;
   const air = r.mode === "air",
     glide = r.kite > 0,
@@ -148,7 +149,7 @@ export function drawRider(ctx, x, y, size, r) {
         ? 0.03 + r.edge * 0.27
         : 0.15 + 0.22 * r.edge + 0.14 * bend;
   const k = size / 104;
-  const angle = r.angle;
+
   const rotateHeight = 40 * k;
   // Rotate around the body, keeping the contact edge at its true height when aligned.
   const swing = down
@@ -167,6 +168,11 @@ export function drawRider(ctx, x, y, size, r) {
   ctx.scale(k, k);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
+  if (r.mount) {
+    const rise = snowFox(ctx, time, air || glide, r.preview);
+    ctx.translate(-5, -29 + rise);
+    ctx.scale(0.83, 0.83);
+  }
   draw(
     ctx,
     "M-52 -11Q-48 -3 -34 -3H32Q47 -3 53 -14Q51 1 35 2H-34Q-50 2 -52 -11Z",

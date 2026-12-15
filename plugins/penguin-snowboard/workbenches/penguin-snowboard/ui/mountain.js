@@ -3,7 +3,6 @@ import {
   COURSE,
   LANDING_ZONES,
   snow,
-  jumpWindow,
   incline,
   KITE,
   region,
@@ -16,6 +15,7 @@ const colors = {
   ice: "#b9e3e2",
 };
 import { jitter, quiet, polygon, oval, landscape } from "./landscape.js";
+import { drawPickup } from "./pickups.js";
 import { drawRider } from "./rider.js";
 
 function sparks(ctx, x, y, remaining) {
@@ -47,11 +47,11 @@ function sail(ctx, anchor, y, size, r) {
   ctx.lineWidth = 1.5;
   ctx.strokeStyle = "#19354a";
   ctx.beginPath();
-  ctx.moveTo(-6, -32);
+  ctx.moveTo(-9, r.mount ? -74 : -50);
   ctx.lineTo(-67, -105);
-  ctx.moveTo(5, -33);
+  ctx.moveTo(9, r.mount ? -74 : -50);
   ctx.lineTo(63, -112);
-  ctx.moveTo(5, -33);
+  ctx.moveTo(9, r.mount ? -74 : -50);
   ctx.lineTo(2, -128);
   ctx.stroke();
   // A narrow segmented airfoil. Each cell flattens into the next at the leading edge.
@@ -100,24 +100,34 @@ function powder(ctx, w, h, anchor, r) {
     }
     ctx.fill();
   }
+  for (let i = 0; i < 38; i++) {
+    const life = (t * (0.65 + jitter(i + 55)) + jitter(i)) % 1;
+    const phase = jitter(i + 4);
+    const y = h * (0.32 + 0.52 * phase) - Math.sin(life * Math.PI) * 42;
+    const x =
+      leading * (0.32 + 0.67 * Math.sin(phase * Math.PI)) + life * 43 - 18;
+    const radius = 1 + (1 - life) * 6;
+    oval(ctx, i % 4 ? "#ffffffcc" : "#acf2ffab", x, y, radius, radius * 0.84);
+  }
   ctx.restore();
 }
 // Keep the run readable while zooming out for speed. Only the camera is
 // smoothed, not the contact point, collision geometry, or simulation clock.
 const cameras = new WeakMap();
 function follow(r, w, h) {
-  const speed = Math.max(13, Math.min(40, r.viewSpeed));
-  const lead = 0.69 + 0.007 * speed;
-  const anchor = Math.max(60, w * (w < 530 ? 0.266 : 0.275));
+  // Leave over a second to read the next obstacle at top speed. Above the
+  // starting pace, each 10 m/s only widens the visible route by four metres.
+  const speed = Math.max(24, Math.min(46, r.viewSpeed));
+  const anchor = Math.max(60, w * (r.preview ? 0.3 : w < 520 ? 0.276 : 0.256));
   const scale = Math.min(
-    31,
-    h * 0.053,
-    (w - anchor) / Math.max(22, speed * lead + 4),
+    35,
+    h * 0.056,
+    (w - anchor) / (39 + (speed - 24) * 0.42),
   );
   const floor = snow(r.x);
   const rise = Math.max(0, floor - r.y);
-  const aspect = Math.max(scale, Math.min(33, h * 0.05));
-  const ahead = Math.min(16, speed * 0.51);
+  const aspect = Math.min(48, h * 0.047);
+  const ahead = Math.min(30, speed * 0.71);
   // Preview both the shoulder of the hill and the grade beyond it. A single
   // look-ahead sample can jerk the horizon as it crosses a ridge.
   const grade =
@@ -125,11 +135,12 @@ function follow(r, w, h) {
       snow(r.x + ahead) * 0.36 +
       snow(r.x + ahead * 1.5) * 0.2 -
       floor) *
-    scale;
-  const y =
-    h * 0.705 -
-    Math.min(h * 0.11, Math.max(-h * 0.06, grade * 0.44)) +
-    Math.min(h * 0.12, rise * aspect * 0.2);
+    Math.min(scale, h * 0.022);
+  const y = r.preview
+    ? h * 0.65
+    : h * 0.649 -
+      Math.min(h * 0.13, Math.max(-h * 0.037, grade * 0.71)) +
+      Math.min(h * 0.096, rise * aspect * 0.32);
   let cam = cameras.get(r);
   const dt = cam ? r.time - cam.time : 0;
   if (
@@ -157,12 +168,12 @@ function follow(r, w, h) {
     scale: cam.scale,
     aspect: cam.aspect,
     floor,
-    contact: cam.y,
+    horizon: cam.y,
     rise,
   };
 }
 
-function surface(ctx, zone, wx, wy, left, right, w, h, scale) {
+function surface(ctx, zone, wx, wy, left, right, w, h, scale, vertical, pace) {
   const edge = new Path2D();
   const stride = Math.max(0.25, 5 / scale);
   for (let x = left; x < right + stride; x += stride)
@@ -170,7 +181,10 @@ function surface(ctx, zone, wx, wy, left, right, w, h, scale) {
   const field = new Path2D(edge);
   field.lineTo(w + 80, h + 2);
   field.lineTo(-80, h + 2);
-  ctx.fillStyle = ["#b1d8e6", "#89d8e0", "#819ec8", "#e2b5b0"][zone];
+  const body = ctx.createLinearGradient(0, h * 0.5, 0, h);
+  body.addColorStop(0, ["#b1d8e6", "#89d8e0", "#819ec8", "#e2b5b0"][zone]);
+  body.addColorStop(1, ["#577fab", "#4284a3", "#354a84", "#845d85"][zone]);
+  ctx.fillStyle = body;
   ctx.fill(field);
   ctx.save();
   ctx.clip(field);
@@ -188,6 +202,24 @@ function surface(ctx, zone, wx, wy, left, right, w, h, scale) {
       [px + dx * 0.62, py + dy * 0.69],
       [px - dx * 0.5, py + dy],
     ]);
+  }
+  for (let i = Math.floor(left / 2.5); i <= right / 2.5; i++) {
+    const x = i * 2.5 + 2 * jitter(i + 18),
+      px = wx(x),
+      py = wy(snow(x));
+    const drop = h * (0.08 + 0.11 * jitter(i + 17));
+    const length = scale * (0.25 + 0.3 * jitter(i + 49));
+    polygon(ctx, "#eeffff6a", [
+      [px - length, py + 10],
+      [px + length, py + 14],
+      [px + length * 0.1, py + drop],
+    ]);
+    polygon(ctx, "#629acc52", [
+      [px, py + 12],
+      [px + length, py + 14],
+      [px + length * 0.1, py + drop],
+    ]);
+    oval(ctx, "#f2ffff87", px + 8, py + drop + 9, 1.8, 2.7);
   }
   ctx.lineCap = "round";
   for (const [depth, color] of [
@@ -207,173 +239,19 @@ function surface(ctx, zone, wx, wy, left, right, w, h, scale) {
     const x = i * 1.65 + jitter(i + 8) * 1.3;
     const y = wy(snow(x));
     const d = 10 + jitter(i + 26) * Math.min(113, h * 0.16);
-    const len = Math.max(6, scale * (0.25 + jitter(i) * 0.9));
-    const slope = incline(x);
+    const len = Math.max(7, scale * (0.26 + jitter(i) * (0.74 + pace * 0.7)));
+    const slope = (incline(x) * vertical) / scale;
     ctx.beginPath();
     ctx.moveTo(wx(x), y + d);
     ctx.lineTo(wx(x) + len, y + d + slope * len);
-    ctx.strokeStyle = i % 4 === 0 ? "#f8ffffc0" : "#2b71932b";
+    if (i % 3 === 0) {
+      ctx.moveTo(wx(x) - 4, y + d + 5);
+      ctx.lineTo(wx(x) + len * 0.6 - 4, y + d + 5 + slope * len * 0.6);
+    }
+    ctx.strokeStyle = i % 4 === 0 ? "#f8ffffc0" : "#2b71933d";
     ctx.lineWidth = i % 3 === 0 ? 2.8 : 1.5;
     ctx.stroke();
   }
-}
-
-function launchPad(ctx, r, wx, wy, scale, left, right, h) {
-  if (!r.endless || !r.next || r.kite) return;
-  const { early, late } = jumpWindow(r);
-  const start = r.next.x - early;
-  const end = r.next.x - late;
-  if (end < left || start > right || end <= start) return;
-  const height = Math.max(15, Math.min(26, h * 0.039));
-  const inside =
-    r.x >= start &&
-    r.x <= end &&
-    (r.mode === "riding" || (r.mode === "air" && !r.jumped));
-  const strip = new Path2D();
-  const steps = Math.max(5, Math.ceil(((end - start) * scale) / 5));
-  for (let i = 0; i <= steps; i++) {
-    const x = start + ((end - start) * i) / steps;
-    strip.lineTo(wx(x), wy(snow(x)));
-  }
-  for (let i = steps; i >= 0; i--) {
-    const x = start + ((end - start) * i) / steps;
-    strip.lineTo(wx(x), wy(snow(x)) + height);
-  }
-  strip.closePath();
-  ctx.fillStyle = inside ? "#119157" : "#087766";
-  ctx.fill(strip);
-  ctx.strokeStyle = "#054840";
-  ctx.lineWidth = 2.5;
-  ctx.stroke(strip);
-  const count = Math.max(
-    1,
-    Math.floor(((end - start) * scale) / (height * 1.32)),
-  );
-  ctx.lineWidth = 3.1;
-  ctx.lineCap = ctx.lineJoin = "round";
-  for (let i = 0; i < count; i++) {
-    const x = start + ((end - start) * (i + 0.5)) / count;
-    const px = wx(x),
-      py = wy(snow(x)) + height * 0.52;
-    ctx.strokeStyle = inside ? "#fff5a6" : "#e2ffe6";
-    ctx.beginPath();
-    ctx.moveTo(px - height * 0.24, py + height * 0.16);
-    ctx.lineTo(px, py - height * 0.16);
-    ctx.lineTo(px + height * 0.24, py + height * 0.16);
-    ctx.stroke();
-  }
-  // A short lip marks the last board contact that still counts as a clean jump.
-  ctx.strokeStyle = "#ffdf77";
-  ctx.lineWidth = 3.4;
-  ctx.beginPath();
-  ctx.moveTo(wx(end) - 2, wy(snow(end)) + 1);
-  ctx.lineTo(wx(end) - 2, wy(snow(end)) + height - 1);
-  ctx.stroke();
-}
-
-function rock(ctx, x, y, k, slope) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(Math.atan(slope));
-  ctx.scale(k / 28, k / 28);
-  oval(ctx, "#1b345b5c", 2, 2, 33, 4);
-  ctx.lineJoin = "round";
-  ctx.lineWidth = 2.8;
-  ctx.strokeStyle = "#301f36";
-  polygon(ctx, "#513b50", [
-    [-29, 0],
-    [-20, -17],
-    [-11, -27],
-    [9, -29],
-    [19, -21],
-    [30, 1],
-  ]);
-  ctx.stroke();
-  polygon(ctx, "#96626a", [
-    [-26, -2],
-    [-17, -18],
-    [-10, -25],
-    [5, -26],
-    [-1, -12],
-  ]);
-  polygon(ctx, "#774456", [
-    [5, -26],
-    [15, -22],
-    [21, -10],
-    [-1, -12],
-  ]);
-  polygon(ctx, "#ff713d", [
-    [-19, -10],
-    [-14, -19],
-    [15, -20],
-    [22, -10],
-  ]);
-  for (let i = -1; i <= 1; i++)
-    polygon(ctx, "#fff0cf", [
-      [i * 10 - 5, -11],
-      [i * 10, -19],
-      [i * 10 + 4, -19],
-      [i * 10 - 1, -11],
-    ]);
-  polygon(ctx, "#fffcf5", [
-    [-19, -22],
-    [-11, -29],
-    [5, -30],
-    [13, -26],
-    [15, -22],
-    [6, -24],
-    [1, -21],
-    [-7, -23],
-  ]);
-  ctx.restore();
-}
-
-function star(ctx, x, y, k, time) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(k / 22, k / 22);
-  ctx.rotate(quiet ? 0 : Math.sin(time * 4) * 0.1);
-  ctx.lineJoin = "round";
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = (i * Math.PI) / 5,
-      radius = i % 2 ? 11.5 : 22;
-    ctx.lineTo(Math.sin(a) * radius, -Math.cos(a) * radius);
-  }
-  ctx.closePath();
-  ctx.lineWidth = 8;
-  ctx.strokeStyle = "#fff8cc";
-  ctx.stroke();
-  ctx.strokeStyle = "#893d16";
-  ctx.lineWidth = 4.7;
-  ctx.stroke();
-  ctx.fillStyle = "#ffcb26";
-  ctx.fill();
-  polygon(ctx, "#ff901c", [
-    [0, 0],
-    [13, 17],
-    [0, 11],
-    [-13, 17],
-  ]);
-  polygon(ctx, "#fff494", [
-    [-18, -6],
-    [-6, -7],
-    [0, -20],
-    [0, 0],
-  ]);
-  oval(ctx, "#fffef2", -3, -7, 2, 3, 0.42);
-  for (const side of [-1, 1]) {
-    const x = side * 25,
-      y = side * 14;
-    const a = quiet ? 4 : 3.2 + Math.cos(time * 5 + side * 1.6) * 1.4;
-    polygon(ctx, "#fffadc", [
-      [x, y - a * 1.6],
-      [x + a * 0.6, y],
-      [x, y + a * 1.6],
-      [x - a * 0.6, y],
-    ]);
-  }
-  ctx.restore();
 }
 
 export function drawMountain(canvas, ride) {
@@ -395,14 +273,38 @@ export function drawMountain(canvas, ride) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   landscape(ctx, w, h, ride);
-  const { anchor, scale, aspect, floor, contact, rise } = follow(ride, w, h);
+  const { anchor, scale, aspect, floor, horizon, rise } = follow(ride, w, h);
+  const size = Math.max(
+    40,
+    Math.min(
+      ride.preview ? 188 : 135,
+      h * (ride.preview ? 0.262 : 0.17),
+      w * 0.24,
+    ),
+  );
+  const ceiling = Math.min(h * 0.228, w <= 780 ? 145 : 108);
+  const sailSize = Math.min(size, anchor * 0.98, h * 0.159);
+  const clearance =
+    ceiling +
+    Math.max(size * (ride.mount ? 1.33 : 1.1), ride.kite ? sailSize * 1.97 : 0);
+  // Move the ground down at the apex instead of shrinking the rider or clipping
+  // the canopy. Cap camera travel above the lower control strip on short screens.
+  const contact = ride.preview
+    ? horizon
+    : Math.min(h * 0.782, Math.max(horizon, clearance + rise * aspect));
+  const y = contact - Math.min(Math.max(0, contact - clearance), rise * aspect);
+  const vertical = Math.min(scale, h * 0.022);
+  const gradient = (x) => Math.atan((incline(x) * vertical) / scale);
+  const pace =
+    quiet || ride.preview
+      ? 0
+      : Math.max(0, Math.min(1, (ride.speed - 16) / 30));
   const wx = (x) => anchor + (x - ride.x) * scale;
-  const wy = (y) => contact + (y - floor) * scale;
+  const wy = (y) => contact + (y - floor) * vertical;
   const left = ride.x - anchor / scale - 1,
     right = left + w / scale + 2;
   const zone = ride.endless ? region(ride) : 0;
-  surface(ctx, zone, wx, wy, left, right, w, h, scale);
-  launchPad(ctx, ride, wx, wy, scale, left, right, h);
+  surface(ctx, zone, wx, wy, left, right, w, h, scale, vertical, pace);
   // Follow the edges carved on the snow. A gap remains where the board was airborne.
   ctx.beginPath();
   for (const mark of ride.tracks) {
@@ -414,26 +316,36 @@ export function drawMountain(canvas, ride) {
   ctx.stroke();
   if (ride.endless) {
     for (let i = Math.max(0, ride.index - 2); ; i++) {
-      const { x, rock: obstacle } = crossing(i);
-      if (x > right + 2) break;
-      if (x < left - 2) continue;
-      const px = wx(x),
-        y = wy(snow(x));
-      if (obstacle) {
-        rock(ctx, px, y, Math.max(18, aspect * 1.18), incline(x));
-      } else if (i >= ride.index) {
-        const cy =
-          y - 2.65 * aspect + (quiet ? 0 : Math.sin(ride.time * 4 + i) * 2);
-        star(ctx, px, cy, Math.min(27, Math.max(16, aspect * 0.8)), ride.time);
-        oval(ctx, "#ec9d333f", px, y + 3, 11, 2);
-      }
+      const target = crossing(i);
+      const { x } = target;
+      if (x > right + 6) break;
+      if (x < left - 6 || (!target.rock && i < ride.index)) continue;
+      // Pull a nearby pickup to the board during the last fraction of a
+      // jump. Keep the fox on the snow until the rider actually collects it.
+      const approach = 1 - (x - ride.x) / (ride.speed * 0.32);
+      const attract =
+        !target.rock && rise > 0.95 && approach > 0
+          ? approach ** 2 * (3 - 2 * approach)
+          : 0;
+      const lift = attract * (y - size * 0.28 - wy(snow(x)) + 4.3 * aspect);
+      drawPickup(
+        ctx,
+        { ...target, slope: gradient(x), lift },
+        wx(x),
+        wy(snow(x)),
+        aspect,
+        ride,
+        quiet,
+      );
     }
-    if (ride.boost > 0 && !quiet) {
-      for (let i = 0; i < 13; i++) {
-        const px = w * (1 - ((jitter(i) + ride.time * 1.7) % 1)),
+    if (pace > 0) {
+      for (let i = 0; i < (ride.boost ? 15 : 8); i++) {
+        const px =
+            w *
+            (1 - ((jitter(i) + ride.x * (0.026 + 0.01 * jitter(i + 7))) % 1)),
           py = h * (0.16 + 0.64 * jitter(i + 24));
-        ctx.fillStyle = "#ffffffa8";
-        ctx.fillRect(px, py, 15 + 42 * jitter(i), 1.6);
+        ctx.fillStyle = ride.boost ? "#ffffffad" : "#ffffff5c";
+        ctx.fillRect(px, py, pace * (16 + 62 * jitter(i)), 1 + pace * 0.8);
       }
     }
   } else {
@@ -507,9 +419,6 @@ export function drawMountain(canvas, ride) {
       );
     }
   }
-  const size = Math.max(55, Math.min(155, h * 0.238, w * 0.265));
-  const airRoom = Math.max(38, contact - size - Math.min(80, h * 0.125));
-  const y = contact - Math.min(airRoom, rise * aspect);
   const shadow = Math.max(0.24, 1 - rise * 0.16);
   oval(
     ctx,
@@ -518,16 +427,42 @@ export function drawMountain(canvas, ride) {
     contact + 2,
     size * 0.45 * shadow,
     3.4,
-    Math.atan(incline(ride.x)),
+    gradient(ride.x),
   );
   if (!quiet) {
     if (ride.mode === "riding" || ride.mode === "tumble") {
       const amount =
         ride.mode === "tumble"
           ? 1
-          : 0.26 + 0.42 * Math.max(0, -ride.edge) + 0.68 * ride.impact;
+          : 0.19 +
+            pace * 0.41 +
+            0.42 * Math.max(0, -ride.edge) +
+            0.68 * ride.impact;
       const tail = ride.x - (size * 0.33) / scale;
-      for (let i = 0; i < 25; i++) {
+      // A short powder rooster tail follows the board, curling with the grade.
+      if (pace > 0) {
+        const tx = wx(tail),
+          ty = wy(snow(tail));
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(gradient(tail));
+        ctx.lineCap = "round";
+        for (let j = 0; j < 5; j++) {
+          const reach = size * (0.43 + pace * 0.68) * (0.63 + 0.46 * jitter(j));
+          const height =
+            size *
+            amount *
+            (0.18 + 0.47 * jitter(j + 7) + 0.07 * Math.sin(ride.time * 14 + j));
+          ctx.beginPath();
+          ctx.moveTo(4, 0);
+          ctx.quadraticCurveTo(-reach * 0.31, -height * 0.84, -reach, -height);
+          ctx.strokeStyle = j % 2 ? "#efffffad" : "#b9edf5a2";
+          ctx.lineWidth = 1 + j * 0.57;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      for (let i = 0; i < 22; i++) {
         const t = (ride.time * (1.35 + jitter(i)) + jitter(i + 14)) % 1;
         const x = tail - t * (0.8 + 2.8 * amount + ride.speed * 0.06);
         const y =
@@ -561,14 +496,11 @@ export function drawMountain(canvas, ride) {
     }
   }
   if (ride.front !== null) powder(ctx, w, h, anchor, ride);
-  if (ride.kite)
-    sail(
-      ctx,
-      anchor,
-      y,
-      Math.min(size * 1.03, Math.max(26, (y - 20) * 0.49)),
-      ride,
-    );
-  drawRider(ctx, anchor, y - 1, size, ride);
+  if (ride.kite) sail(ctx, anchor, y, sailSize, ride);
+  const angle =
+    ride.angle +
+    (gradient(ride.x) - Math.atan(incline(ride.x))) *
+      Math.max(0, 1 - rise * 0.6);
+  drawRider(ctx, anchor, y - 1, angle, size, ride, quiet);
   if (ride.burst && !quiet) sparks(ctx, anchor, y - size * 0.52, ride.burst);
 }

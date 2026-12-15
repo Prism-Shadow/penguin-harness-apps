@@ -83,7 +83,10 @@ export function bindControls({
     const action = target.dataset.hold || "jump";
     target.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
-      if (screen() === "ready" && action === "jump") start();
+      if (screen() === "ready" && action === "jump") {
+        start();
+        return;
+      }
       if (screen() !== "playing") return;
       e.preventDefault();
       board.focus({ preventScroll: true });
@@ -96,6 +99,7 @@ export function bindControls({
   }
   window.addEventListener("keydown", (e) => {
     if (
+      document.querySelector("dialog[open]") ||
       e.metaKey ||
       e.ctrlKey ||
       e.altKey ||

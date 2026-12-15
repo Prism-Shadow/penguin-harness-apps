@@ -35,15 +35,17 @@ it("never turns the accelerator into an accidental flip or carries it through a 
     kite: false,
   });
 });
-it("uses the same jump interval for the guide and the snow, with optional slow motion", () => {
+it("gives only a visual cue and never alters movement", () => {
   const r = newRide(true);
+  expect(guidance(r)).toBe("");
   const { early, late } = jumpWindow(r);
   r.x = r.next.x - (early + late) / 2;
-  expect(guidance(r, true)).toEqual({ cue: "catch", rate: 0.44 });
-  expect(guidance(r, false)).toEqual({ cue: "catch", rate: 1 });
-  r.index = 3;
-  expect(guidance(r, true).rate).toBe(1);
+  expect(guidance(Object.freeze({ ...r }))).toBe("catch");
+  r.next.rock = true;
+  expect(guidance(r)).toBe("clear");
   r.mode = "air";
   r.jumped = true;
-  expect(guidance(r, true).cue).toBe("");
+  expect(guidance(r)).toBe("");
+  r.mode = "glide";
+  expect(guidance(r)).toBe("");
 });

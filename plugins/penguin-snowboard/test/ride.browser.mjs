@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium, devices } from "playwright-core";
+import { crossing } from "../workbenches/penguin-snowboard/ui/ride.js";
 const entry = new URL(
   "../workbenches/penguin-snowboard/ui/index.html",
   import.meta.url,
@@ -27,7 +28,7 @@ test("ride past the first ridge on touch, pause by keyboard and change course", 
     );
   await reach(36);
   await page.keyboard.press("Space");
-  await reach(50);
+  await reach(crossing(0).x + 2);
   assert.ok(Number(await page.locator("#score").innerText()) >= 80);
   await page.locator("#launch").tap();
   await reach(84);
@@ -95,4 +96,44 @@ test("clear the opening sequence by following the HUD without memorising distanc
   await page.reload();
   assert.equal(await page.locator("#assist").isChecked(), false);
   assert.deepEqual(errors, []);
+});
+
+test("left-handed touch controls persist and a dialog cannot start a run", async (t) => {
+  const browser = await chromium.launch({ channel: "chromium" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 568 },
+    offline: true,
+    hasTouch: true,
+    locale: "en-US",
+    reducedMotion: "reduce",
+  });
+  await page.goto(entry);
+  await page.locator("#tips").tap();
+  await page.locator("#mirror").check();
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page.locator("#slope").getAttribute("data-screen"),
+    "ready",
+  );
+  await page.reload();
+  assert.ok(await page.locator("#mirror").isChecked());
+  await page.locator("#primary").tap();
+  const jump = await page.locator("[data-hold=jump]").boundingBox();
+  const left = await page.locator("[data-hold=left]").boundingBox();
+  const right = await page.locator("[data-hold=right]").boundingBox();
+  assert.ok(jump.x < left.x && left.x < right.x);
+  await page.locator("#slope.jump-now").waitFor();
+  const a = await page.locator("#prompt").boundingBox();
+  const b = await page.locator(".objective").boundingBox();
+  assert.ok(a.y + a.height <= b.y);
+  await page.locator("[data-hold=jump]").tap();
+  await page.locator("#launch:enabled").waitFor();
+  await page.locator("#pause").tap();
+  await page.locator("#journal").tap();
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page.locator("#slope").getAttribute("data-screen"),
+    "paused",
+  );
 });

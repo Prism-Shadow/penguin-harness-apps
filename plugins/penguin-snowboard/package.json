@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/penguin-snowboard",
-  "version": "0.2.0-rc.4",
+  "version": "0.3.0-rc.1",
   "type": "module",
   "description": "Ride an endless Antarctic ridge or race through the gates. Chain tricks, collect stars and beat your distance record.",
   "license": "Apache-2.0",

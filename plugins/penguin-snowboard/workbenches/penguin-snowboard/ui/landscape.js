@@ -126,6 +126,47 @@ function ridge(ctx, w, h, travel, spacing, base, amp, face, shadow, cap, seed) {
     ctx.fill(shape.snow);
     ctx.fillStyle = shadow;
     ctx.fill(shape.rock);
+    // Snow chutes catch the sun along the western wall.
+    polygon(ctx, cap, [
+      [-0.57, 0.87],
+      [-0.29, 0.51],
+      [-0.25, 0.53],
+      [-0.127, 0.36],
+      [-0.26, 0.63],
+      [-0.27, 0.58],
+    ]);
+    polygon(ctx, cap, [
+      [0, 0.13],
+      [-0.087, 0.43],
+      [-0.088, 0.37],
+      [-0.24, 0.69],
+      [-0.13, 0.51],
+      [-0.154, 0.66],
+      [-0.046, 0.47],
+    ]);
+    polygon(ctx, face, [
+      [0.066, 0.26],
+      [0.21, 0.49],
+      [0.19, 0.45],
+      [0.38, 0.72],
+      [0.25, 0.62],
+      [0.29, 0.72],
+      [0.12, 0.49],
+    ]);
+    polygon(ctx, shadow, [
+      [-0.448, 0.74],
+      [-0.24, 0.58],
+      [-0.35, 0.75],
+      [-0.28, 0.71],
+      [-0.44, 0.9],
+    ]);
+    polygon(ctx, shadow, [
+      [-0.1, 0.28],
+      [-0.05, 0.143],
+      [-0.067, 0.23],
+      [-0.05, 0.23],
+      [-0.19, 0.42],
+    ]);
     ctx.restore();
   }
 }
@@ -176,12 +217,12 @@ function cloudBank(ctx, w, h, x, color) {
 }
 function ropeway(ctx, w, h, distance, time) {
   const span = Math.max(235, Math.min(w * 0.56, 520));
-  const travel = distance * 4;
+  const travel = distance * 5.4;
   const start = Math.floor(travel / span) - 1;
-  const high = h * 0.405;
-  const sag = h * 0.085;
+  const high = h * 0.335;
+  const sag = h * 0.064;
   const cableY = (t) => high + 4 * sag * t * (1 - t);
-  const size = Math.max(0.6, Math.min(1.55, h / 530));
+  const size = Math.max(0.6, Math.min(1.55, h / 430));
   for (let i = start; i < start + w / span + 2; i++) {
     const x = i * span - travel;
     ctx.strokeStyle = "#476e83";
@@ -196,7 +237,7 @@ function ropeway(ctx, w, h, distance, time) {
     ctx.moveTo(x, high);
     ctx.lineTo(x + 12, h * 0.7);
     ctx.stroke();
-    const t = (0.43 + time * 0.065) % 1;
+    const t = (0.72 + time * 0.065) % 1;
     const cx = x + span * t,
       cy = cableY(t);
     if (cx < -40 || cx > w + 40) continue;
@@ -229,48 +270,146 @@ export const quiet = globalThis.matchMedia?.(
   "(prefers-reduced-motion: reduce)",
 ).matches;
 // Independent layers retain the same tree positions when revisiting the route.
-function spruce(ctx, w, h, distance) {
-  const span = Math.max(38, h * 0.107);
-  const drift = distance * 5;
-  const base = (x) =>
-    h * (0.656 + 0.032 * Math.sin(((x + drift) / span) * 0.6));
-  ctx.beginPath();
-  for (let x = -8; x <= w + 8; x += 8) ctx.lineTo(x, base(x));
-  ctx.lineTo(w + 8, h);
-  ctx.lineTo(-8, h);
-  ctx.fillStyle = "#83aab6";
-  ctx.fill();
-  for (let i = Math.floor(drift / span) - 1; i < (drift + w) / span + 1; i++) {
-    if (jitter(i + 84) < 0.35) continue;
-    const x = i * span - drift;
-    const y = base(x) + h * 0.02;
-    const height = h * (0.08 + 0.13 * jitter(i + 142));
-    for (let n = 0; n < 3; n++) {
-      const top = y - height * (1 - n * 0.22),
-        width = height * (0.14 + n * 0.035);
-      polygon(ctx, n === 0 ? "#537989" : "#456e7c", [
-        [x, top],
-        [x - width, top + height * 0.5],
-        [x + width, top + height * 0.5],
-      ]);
-      polygon(ctx, "#d1e6e3", [
-        [x, top],
-        [x - width * 0.64, top + height * 0.32],
-        [x, top + height * 0.24],
-        [x + width * 0.66, top + height * 0.33],
-      ]);
+let branches;
+function fir(ctx, x, y, size) {
+  if (!branches) {
+    // A reusable layered silhouette with laden, curling branches.
+    branches = [
+      [
+        "#345776",
+        new Path2D(
+          "M-3 2L-3 -16Q-16 -10 -25 -16L-21 -17L-28 -18Q-17 -24 -13 -37Q-25 -35 -24 -39Q-13 -45 -9 -57L-18 -58Q-9 -66 -6 -75L-11 -75L0 -101L10 -77L6 -77Q9 -65 17 -60L9 -60Q12 -47 24 -40L13 -38Q15 -30 27 -18L21 -18L24 -14Q13 -12 3 -17L3 2Z",
+        ),
+      ],
+      [
+        "#527e90",
+        new Path2D(
+          "M0 -96L1 -71L-4 -69L1 -54L-6 -53L3 -36L-6 -35L1 -19L-21 -17L-11 -35L-18 -38L-7 -55L-13 -58L-3 -77L-7 -77Z",
+        ),
+      ],
+      [
+        "#b7d7e1",
+        new Path2D(
+          "M0 -104Q2 -90 11 -80Q16 -73 1 -79Q-18 -73 -11 -81Z M-5 -74Q-3 -66 14 -62Q24 -55 9 -55L3 -58Q-2 -53 -6 -57Q-24 -52 -17 -60Z M-9 -50Q-2 -41 9 -45Q24 -42 18 -37Q16 -34 8 -38Q-1 -34 -5 -36Q-22 -31 -21 -38Z M-13 -31Q-4 -20 12 -25Q24 -23 23 -19Q21 -15 11 -19Q6 -16 0 -18Q-8 -21 -20 -17Q-32 -17 -13 -31Z",
+        ),
+      ],
+      [
+        "#fff2dd",
+        new Path2D(
+          "M-2 -102L3 -91L-8 -80Q-15 -76 -10 -85Z M-5 -73L4 -64Q-9 -56 -19 -57Z M-10 -53L-4 -45L7 -44Q-6 -43 -21 -37Z M-14 -32L-5 -24L-26 -18Z",
+        ),
+      ],
+    ];
+  }
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 100, size / 100);
+  for (const [color, shape] of branches) {
+    ctx.fillStyle = color;
+    ctx.fill(shape);
+  }
+  ctx.restore();
+}
+function camp(ctx, x, y, h, time) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(h / 700, h / 700);
+  for (let j = 0; j < 5; j++) {
+    const t = (j / 5 + time * 0.26) % 1;
+    oval(
+      ctx,
+      "#fff6e16b",
+      45 - 47 * t + Math.sin(7 * t) * 6,
+      -98 - 53 * t,
+      4 + t * 12,
+      5 + t * 8,
+    );
+  }
+  ctx.fillStyle = "#785067";
+  ctx.fillRect(-57, -56, 120, 56);
+  ctx.fillRect(40, -96, 10, 49);
+  polygon(ctx, "#b96a4e", [
+    [-57, 0],
+    [-57, -58],
+    [-19, -96],
+    [20, -57],
+    [20, 0],
+  ]);
+  polygon(ctx, "#a34138", [
+    [-19, -96],
+    [31, -96],
+    [77, -53],
+    [19, -53],
+  ]);
+  polygon(ctx, "#fff3de", [
+    [-70, -51],
+    [-22, -101],
+    [34, -101],
+    [77, -57],
+    [59, -59],
+    [50, -71],
+    [37, -74],
+    [29, -85],
+    [-18, -90],
+    [-61, -47],
+  ]);
+  polygon(ctx, "#533d5b", [
+    [-60, -43],
+    [-19, -90],
+    [21, -56],
+    [77, -54],
+    [70, -48],
+    [19, -48],
+    [-19, -80],
+  ]);
+  ctx.fillStyle = "#513e5b";
+  ctx.fillRect(-34, -35, 22, 36);
+  ctx.fillStyle = "#ffd287";
+  for (const i of [-30, -23, 0, 6, 30, 37, 48, 55]) ctx.fillRect(i, -32, 5, 12);
+  oval(ctx, "#d4e5ef", -12, 0, 110, 9);
+  oval(ctx, "#fff8ed", 43, -5, 45, 6);
+  ctx.restore();
+}
+function spruce(ctx, w, h, distance, time) {
+  const unit = h * 0.092;
+  for (let layer = 0; layer < 2; layer++) {
+    // World distance, not time, drives parallax. Raising speed never changes
+    // the phase of a layer or jumps its tree line.
+    const drift = distance * (layer ? 9.1 : 4.35);
+    const ground = (x) =>
+      h *
+      ((layer ? 0.729 : 0.585) +
+        0.043 * Math.sin((x + drift) / (unit * 2.7)) +
+        0.023 * Math.sin((x + drift) / (unit * 1.2)));
+    ctx.beginPath();
+    for (let x = -12; x < w + 23; x += 11) ctx.lineTo(x, ground(x));
+    ctx.lineTo(w + 20, h);
+    ctx.lineTo(-12, h);
+    ctx.fillStyle = layer ? "#9ebacf" : "#61849c";
+    ctx.fill();
+    const spacing = unit * (layer ? 1.38 : 0.35);
+    const start = Math.floor(drift / spacing) - 2;
+    for (let i = start; i < start + w / spacing + 5; i++) {
+      const x = i * spacing - drift;
+      const y = ground(x);
+      if (layer && (i + 9) % 10 === 0) camp(ctx, x, y, h, time);
+      else if (!layer || jitter(i) > 0.45)
+        fir(
+          ctx,
+          x,
+          y + 6,
+          unit *
+            (layer ? 1.2 + 2 * jitter(i + 75) : 0.4 + jitter(i + 44) * 0.65),
+        );
     }
-    ctx.fillStyle = "#456e7c";
-    ctx.fillRect(x - 2, y - height * 0.12, 4, height * 0.15);
   }
 }
-
 // Dawn on the ropeway, a turquoise ice shelf, polar night, then sunset on the railway.
 const skies = [
-  [0x84c9e9, 0xc3e7f0, 0xffe194, 0x7595a3],
-  [0x48afd8, 0xabe3e7, 0xfffbe0, 0x2c8ca4],
+  [0x3983ae, 0xffc598, 0xfff5c0, 0x7595a3],
+  [0x0578ad, 0xbceef2, 0xfffbe0, 0x2c8ca4],
   [0x101936, 0x3b6490, 0xe0f8fe, 0x1b2c5d],
-  [0xe68977, 0xffc07c, 0xffe6ba, 0x923952],
+  [0x653f76, 0xffae70, 0xffe6ba, 0x923952],
 ];
 function mix(a, b, t) {
   const channel = (shift) => {
@@ -306,9 +445,12 @@ function aurora(ctx, w, h, time) {
 
 function lagoon(ctx, w, h, travel, time) {
   const water = h * 0.48;
-  ctx.fillStyle = "#318da7";
+  const sea = ctx.createLinearGradient(0, water, 0, water + h * 0.22);
+  sea.addColorStop(0, "#7ce1ed");
+  sea.addColorStop(1, "#17658e");
+  ctx.fillStyle = sea;
   ctx.fillRect(0, water, w, h);
-  const span = Math.max(210, h * 0.52);
+  const span = Math.max(300, h * 0.77);
   for (
     let i = Math.floor(travel / span) - 1;
     i <= (w + travel) / span + 1;
@@ -358,6 +500,12 @@ function lagoon(ctx, w, h, travel, time) {
       ctx.fillStyle = "#244c6b";
       ctx.fillRect(-12, -88, 24, 18);
       ctx.fillRect(-18, -73, 36, 4);
+      polygon(ctx, "#fffbc33f", [
+        [0, -85],
+        [155, -110],
+        [155, -68],
+        [0, -78],
+      ]);
       ctx.fillStyle = "#ffea90";
       ctx.fillRect(-7, -85, 14, 11);
       polygon(ctx, "#cc5948", [
@@ -390,6 +538,26 @@ function lagoon(ctx, w, h, travel, time) {
   ctx.quadraticCurveTo(32, -52, 53, -43);
   ctx.bezierCurveTo(30, -7, 12, -26, 9, 0);
   ctx.fill();
+  polygon(ctx, "#6e9fb4", [
+    [-47, -42],
+    [-25, -37],
+    [0, -21],
+    [24, -37],
+    [49, -41],
+    [21, -30],
+    [0, -13],
+  ]);
+  for (let i = 0; i < 14; i++) {
+    const t = (jitter(i) + time * 0.84) % 1;
+    oval(
+      ctx,
+      "#d3f3f7",
+      (i % 2 ? 1 : -1) * (9 + 24 * t),
+      -Math.sin(t * Math.PI) * (5 + jitter(i + 3) * 16),
+      1.8,
+      2.4,
+    );
+  }
   oval(ctx, "#c7f1eb", 0, 2, 33, 3);
   ctx.restore();
 }
@@ -407,7 +575,7 @@ function observatory(ctx, w, h, travel) {
     const x = i * span - travel;
     ctx.save();
     ctx.translate(x, y);
-    ctx.scale(h / 530, h / 530);
+    ctx.scale(h / 430, h / 430);
     ctx.fillStyle = "#233c62";
     ctx.fillRect(-65, -41, 133, 42);
     ctx.fillStyle = "#7eabc1";
@@ -469,6 +637,8 @@ function viaduct(ctx, w, h, travel, time) {
   ctx.beginPath();
   for (let i = Math.floor(travel / span) - 1; i <= (w + travel) / span; i++) {
     const x = i * span - travel;
+    ctx.moveTo(x, y + span * 0.91);
+    ctx.bezierCurveTo(x, y, x + span, y, x + span, y + span * 0.91);
     ctx.moveTo(x, h);
     ctx.lineTo(x, y);
     ctx.lineTo(x + span * 0.5, y + h * 0.13);
@@ -483,7 +653,37 @@ function viaduct(ctx, w, h, travel, time) {
   const front = quiet ? w * 0.8 : (time * 72 + run * 0.72) % run;
   for (let i = 0; i < 6; i++) {
     const x = front - i * wagon;
-    if (x < 0 || x > w + wagon) continue;
+    if (x < -wagon || x > w + wagon) continue;
+    if (!i) {
+      for (let n = 0; n < 13; n++) {
+        const t = (n / 13 + time * 0.42) % 1;
+        oval(
+          ctx,
+          "#fff2cb69",
+          x - wagon * (0.23 + 1.85 * t),
+          y - wagon * (0.4 + 0.6 * Math.sqrt(t) + 0.035 * Math.sin(n)),
+          wagon * (0.048 + 0.16 * t),
+          wagon * (0.06 + 0.105 * t),
+        );
+      }
+      ctx.fillStyle = "#623047";
+      ctx.fillRect(
+        x - wagon * 0.23,
+        y - wagon * 0.46,
+        wagon * 0.11,
+        wagon * 0.17,
+      );
+    }
+    ctx.fillStyle = "#3a2e4b";
+    for (let j = 1; j <= 4; j++)
+      oval(
+        ctx,
+        "#392d4b",
+        x - j * wagon * 0.2,
+        y - 3,
+        wagon * 0.044,
+        wagon * 0.044,
+      );
     ctx.fillStyle = "#87394e";
     ctx.fillRect(x - wagon, y - wagon * 0.34, wagon - 3, wagon * 0.34);
     ctx.fillStyle = "#faab74";
@@ -511,10 +711,10 @@ function viaduct(ctx, w, h, travel, time) {
 function setting(ctx, w, h, id, distance, time) {
   if (id === 0) {
     ropeway(ctx, w, h, distance, time);
-    spruce(ctx, w, h, distance);
-  } else if (id === 1) lagoon(ctx, w, h, distance * 2.5, time);
-  else if (id === 2) observatory(ctx, w, h, distance * 3.2);
-  else viaduct(ctx, w, h, distance * 3, time);
+    spruce(ctx, w, h, distance, time);
+  } else if (id === 1) lagoon(ctx, w, h, distance * 4.1, time);
+  else if (id === 2) observatory(ctx, w, h, distance * 5.3);
+  else viaduct(ctx, w, h, distance * 5, time);
 }
 
 export function landscape(ctx, w, h, r) {
@@ -524,15 +724,11 @@ export function landscape(ctx, w, h, r) {
   const next = (id + 1) % skies.length;
   const fade = r.endless ? Math.max(0, 1 - (COURSE - (r.x % COURSE)) / 66) : 0;
   const tint = (i) => mix(skies[id][i], skies[next][i], fade);
-  ctx.fillStyle = tint(0);
+  const light = ctx.createLinearGradient(0, 0, 0, h * 0.43);
+  light.addColorStop(0, tint(0));
+  light.addColorStop(1, tint(1));
+  ctx.fillStyle = light;
   ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = tint(1);
-  ctx.beginPath();
-  ctx.moveTo(0, h * 0.33);
-  ctx.bezierCurveTo(w * 0.4, h * 0.43, w * 0.7, h * 0.25, w, h * 0.29);
-  ctx.lineTo(w, h);
-  ctx.lineTo(0, h);
-  ctx.fill();
   const night = id === 2 ? 1 - fade : next === 2 ? fade : 0;
   if (night > 0) {
     ctx.globalAlpha = night;
@@ -547,9 +743,13 @@ export function landscape(ctx, w, h, r) {
     aurora(ctx, w, h, time);
     ctx.globalAlpha = 1;
   }
-  const sx = w * 0.71,
-    sy = h * 0.224,
+  const sx = w * 0.395,
+    sy = h * 0.234,
     disk = Math.min(w, h) * 0.087;
+  const halo = ctx.createRadialGradient(sx, sy, disk * 0.5, sx, sy, disk * 4);
+  halo.addColorStop(0, "#fff8cfa6");
+  halo.addColorStop(1, "#ffecca00");
+  oval(ctx, halo, sx, sy, disk * 4, disk * 4);
   oval(ctx, "#fff3d028", sx, sy, disk * 1.3, disk * 1.3);
   oval(ctx, tint(2), sx, sy, disk, disk);
   cloudBank(
@@ -561,7 +761,7 @@ export function landscape(ctx, w, h, r) {
   );
   const palette = [
     [
-      0xd9ebef, 0xafd5e0, 0xfff9ef, 0x9fc5d5, 0x6395b4, 0xe7fafc, 0x6299ad,
+      0xffddbf, 0xd5acd0, 0xfff9ef, 0xe4b4bb, 0x6978a4, 0xffefdc, 0x688ea6,
       0x48748b,
     ],
     [
@@ -586,7 +786,7 @@ export function landscape(ctx, w, h, r) {
     w,
     h,
     x * 0.58,
-    span * 1.23,
+    span * 1.65,
     0.49,
     0.25,
     tone(0),
@@ -594,7 +794,19 @@ export function landscape(ctx, w, h, r) {
     tone(2),
     8,
   );
-  ridge(ctx, w, h, x * 1.26, span, 0.59, 0.29, tone(3), tone(4), tone(5), 42);
+  ridge(
+    ctx,
+    w,
+    h,
+    x * 1.26,
+    span * 1.7,
+    0.59,
+    0.39,
+    tone(3),
+    tone(4),
+    tone(5),
+    42,
+  );
   ridge(
     ctx,
     w,
@@ -610,7 +822,7 @@ export function landscape(ctx, w, h, r) {
   );
   if (!r.endless) {
     ropeway(ctx, w, h, x, time);
-    spruce(ctx, w, h, x);
+    spruce(ctx, w, h, x, time);
     return;
   }
   ctx.globalAlpha = 1 - fade;
