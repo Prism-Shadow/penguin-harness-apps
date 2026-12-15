@@ -1,3 +1,5 @@
+import { collection, adjacent } from "./collection.js";
+import { showWaveform } from "./waveforms.js";
 import { tracks, trackUrl, playerUrl } from "./tracks.js";
 import { openLocalTrack } from "./local-track.js";
 import { openWidget } from "./widget.js";
@@ -5,7 +7,8 @@ import { openWidget } from "./widget.js";
 const $ = (id) => document.getElementById(id);
 let hostLanguage = "";
 try {
-  hostLanguage = window.parent.document.documentElement.lang;
+  hostLanguage =
+    window.parent === window ? "" : window.parent.document.documentElement.lang;
 } catch {}
 const zh = (
   new URLSearchParams(location.search).get("lang") ||
@@ -23,8 +26,11 @@ const labels = zh
       paused: "已暂停",
       ended: "播放结束",
       waiting: "正在请求播放…",
-      failed: "内嵌播放不可用。可在 SoundCloud 打开曲目。",
-      slow: "播放器尚未响应。可前往 SoundCloud 或选择下方的离线原创曲目。",
+      failed: "内嵌播放不可用。",
+      retry: "重试",
+      localFailed: "本地音频无法播放。",
+      localSlow: "本地音频加载超时。",
+      slow: "SoundCloud 尚未响应。",
       previous: "上一首",
       next: "下一首",
       play: "播放",
@@ -45,8 +51,11 @@ const labels = zh
       paused: "Paused",
       ended: "Finished",
       waiting: "Requesting playback…",
-      failed: "Embedding is unavailable. Open this track on SoundCloud.",
-      slow: "The player has not responded. Open SoundCloud or select the offline original below.",
+      failed: "Embedding is unavailable.",
+      retry: "Retry",
+      localFailed: "The local audio file could not be played.",
+      localSlow: "The local audio is taking too long to load.",
+      slow: "SoundCloud has not responded.",
       previous: "Previous track",
       next: "Next track",
       play: "Play",
@@ -76,14 +85,42 @@ const library = [
   ...tracks,
   local,
   { ...local, name: "Afterglow", shade: "#e7af8b", recording: "afterglow" },
+  {
+    name: "Virtual Rush",
+    artist: "Vitalezzz",
+    year: "2025",
+    season: "CC0",
+    shade: "#8cd5ff",
+    recording: "virtual-rush",
+  },
 ];
-let repeat = false;
-$("repeat").textContent = zh ? "循环列表" : "Repeat playlist";
-$("repeat").onclick = () => {
-  repeat = !repeat;
-  $("repeat").setAttribute("aria-pressed", String(repeat));
+let repeat = false,
+  single = false,
+  savedQueue = false;
+$("retry").querySelector("span").textContent = labels.retry;
+$("retry").onclick = () => select(choice, true);
+$("fallback").textContent = zh ? "播放离线音乐" : "Play offline";
+$("fallback").onclick = () => {
+  savedQueue = false;
+  select(library.length - 1, true);
 };
-$("offline-title").textContent = zh ? "离线原创" : "Offline original";
+$("repeat").querySelector("span").textContent = zh
+  ? "循环列表"
+  : "Repeat playlist";
+$("repeat-one").querySelector("span").textContent = zh
+  ? "单曲循环"
+  : "Repeat track";
+for (const name of ["repeat", "repeat-one"]) {
+  $(name).setAttribute("aria-label", $(name).textContent.trim());
+  $(name).onclick = () => {
+    repeat = name === "repeat" && !repeat;
+    single = name === "repeat-one" && !single;
+    $("repeat").setAttribute("aria-pressed", String(repeat));
+    $("repeat-one").setAttribute("aria-pressed", String(single));
+    updateQueue();
+  };
+}
+$("offline-title").textContent = zh ? "离线曲库" : "Offline collection";
 
 let choice = 0,
   ready = false,
@@ -100,20 +137,51 @@ const format = (ms) =>
   Math.floor(ms / 60000) +
   ":" +
   String(Math.floor(ms / 1000) % 60).padStart(2, "0");
-function state(message) {
+function state(message, canRetry = false) {
   $("status").textContent = message;
+  $("retry").hidden = !canRetry;
+  $("fallback").hidden = !canRetry || !!library[choice].recording;
 }
 function volumeTo(n) {
   volume = Math.max(0, Math.min(100, n));
   $("volume").value = String(volume);
-  $("mute").textContent = volume === 0 ? "◖×" : "◖))";
+  $("mute").classList.toggle("is-muted", volume === 0);
   $("mute").setAttribute("aria-label", volume ? labels.mute : labels.unmute);
   if (ready) widget.send("setVolume", volume);
 }
 function playButton() {
+  document.body.classList.toggle("playing", playing);
   $("play").disabled = !ready;
-  $("play").textContent = playing ? "Ⅱ" : "▶";
   $("play").setAttribute("aria-label", playing ? labels.pause : labels.play);
+}
+function queued(direction = 1, manual = false) {
+  if (single && !manual) return choice;
+  const indices = catalog.entries(savedQueue, !!library[choice].recording);
+  return adjacent(indices, choice, direction, manual || repeat);
+}
+function updateQueue() {
+  const next = library[queued()];
+  const message = [];
+  if (savedQueue) message.push(zh ? "收藏" : "Favorites");
+  if (next)
+    message.push(
+      (single
+        ? zh
+          ? "单曲循环 · "
+          : "On repeat · "
+        : zh
+          ? "接下来播放 · "
+          : "Up next · ") + next.name,
+    );
+  $("up-next").hidden = !message.length;
+  $("up-next").textContent = message.join(" / ");
+}
+function position(value) {
+  $("position").textContent = format(value);
+  $("progress").setAttribute(
+    "width",
+    duration ? 720 * Math.min(value / duration, 1) : 0,
+  );
 }
 function select(index, start = false) {
   widget?.close();
@@ -127,7 +195,8 @@ function select(index, start = false) {
   playing = false;
   duration = 0;
   widget = null;
-  $("position").textContent = "0:00";
+  showWaveform(track.recording);
+  position(0);
   $("duration").textContent = "–:––";
   $("seek").disabled = true;
   $("seek").value = "0";
@@ -140,6 +209,17 @@ function select(index, start = false) {
   );
   playButton();
   $("track-title").textContent = track.name;
+  const cover = document.querySelector(".sleeve-copy");
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+    cover.animate(
+      [
+        { opacity: 0, transform: "translateY(10px)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 330, easing: "ease-out" },
+    );
+  updateQueue();
+  $("credit").hidden = track.recording !== "virtual-rush";
   $("artist").textContent = track.artist;
   $("edition").textContent =
     track.season +
@@ -150,17 +230,15 @@ function select(index, start = false) {
   if (!track.recording) $("origin").href = trackUrl(track);
   $("embed").hidden = !!track.recording;
   document.documentElement.style.setProperty("--accent", track.shade);
-  for (const [i, button] of [...document.querySelectorAll(".track")].entries())
-    button.setAttribute("aria-current", String(i === index));
+  catalog.show(index);
   // Each load has its own frame so late callbacks from the previous track cannot change this one.
   $("embed").replaceChildren();
-  if (!track.recording)
-    timer = setTimeout(() => {
-      if (!ready) state(labels.slow);
-    }, 10000);
+  timer = setTimeout(() => {
+    if (!ready) state(track.recording ? labels.localSlow : labels.slow, true);
+  }, 10000);
   let failed = false;
   function receive(event, value) {
-    if (failed) return;
+    if (failed || index !== choice) return;
     switch (event) {
       case "READY":
         clearTimeout(timer);
@@ -189,9 +267,16 @@ function select(index, start = false) {
         playing = false;
         playButton();
         state(labels.ended);
-        if (index < (track.recording ? library.length : tracks.length) - 1)
-          select(index + 1, true);
-        else if (repeat) select(track.recording ? tracks.length : 0, true);
+        {
+          const next = queued();
+          if (next === choice) {
+            pendingSeek = null;
+            $("seek").value = "0";
+            position(0);
+            widget.send("seekTo", 0);
+            requestPlay();
+          } else if (next !== undefined) select(next, true);
+        }
         break;
       case "PLAY_REJECTED":
         clearTimeout(timer);
@@ -208,7 +293,7 @@ function select(index, start = false) {
           break;
         if (Number.isFinite(value) && value >= 0) {
           pendingSeek = null;
-          $("position").textContent = format(value);
+          position(value);
           $("seek").value = String(value);
         }
         break;
@@ -219,13 +304,8 @@ function select(index, start = false) {
         playing = false;
         playButton();
         $("seek").disabled = true;
-        state(
-          track.recording
-            ? zh
-              ? "本地音频无法播放"
-              : "The local audio file could not be played."
-            : labels.failed,
-        );
+        $("embed").hidden = true;
+        state(track.recording ? labels.localFailed : labels.failed, true);
         break;
     }
   }
@@ -243,7 +323,8 @@ function requestPlay() {
   state(labels.waiting);
   clearTimeout(timer);
   timer = setTimeout(() => {
-    if (!playing) state(library[choice].recording ? labels.ready : labels.slow);
+    if (!playing)
+      state(library[choice].recording ? labels.localSlow : labels.slow, true);
   }, 6000);
   widget.send("play");
 }
@@ -253,30 +334,28 @@ function toggle() {
   else requestPlay();
 }
 function step(delta) {
-  select((choice + delta + library.length) % library.length, playing);
+  const next = queued(delta, true);
+  if (next !== undefined) select(next, playing);
 }
-for (const [index, track] of library.entries()) {
-  const li = document.createElement("li"),
-    button = document.createElement("button");
-  button.type = "button";
-  button.className = "track";
-  for (const [cls, value] of [
-    ["season", track.season],
-    ["name", track.name],
-    ["year", track.year],
-  ]) {
-    const span = document.createElement("span");
-    span.className = cls;
-    span.textContent = value;
-    button.append(span);
-  }
-  button.onclick = () => {
-    if (index === choice && ready) toggle();
-    else select(index, true);
-  };
-  li.append(button);
-  $(track.recording ? "offline-tracks" : "tracks").append(li);
-}
+const catalog = collection(
+  library,
+  zh,
+  (index, favorites, forcePlay) => {
+    const changeContext = favorites !== savedQueue;
+    savedQueue = favorites;
+    if (index === choice && ready && !forcePlay) {
+      if (!changeContext || !playing) toggle();
+      updateQueue();
+    } else select(index, true);
+    if (matchMedia("(max-width:700px)").matches) {
+      document.querySelector("header").scrollIntoView({ block: "start" });
+    }
+  },
+  () => {
+    if (savedQueue && !catalog.entries(true).length) savedQueue = false;
+    updateQueue();
+  },
+);
 $("play").onclick = toggle;
 $("previous").onclick = () => step(-1);
 $("next").onclick = () => step(1);
@@ -295,7 +374,7 @@ seek.onpointerup = seek.onpointercancel = () => {
   dragging = false;
 };
 seek.oninput = () => {
-  $("position").textContent = format(Number(seek.value));
+  position(Number(seek.value));
 };
 seek.onchange = () => {
   if (!ready || !duration) return;

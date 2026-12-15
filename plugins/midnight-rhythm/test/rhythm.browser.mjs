@@ -1,3 +1,5 @@
+// A stalled local recording times out without leaving a second audio source on retry.
+// The normal routes cover timing, grading, holds, pause, restart and touch controls.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium, devices } from "playwright-core";
@@ -239,7 +241,10 @@ test("authored phrases, sustained notes and route grades reward two different pe
   }
   await page.locator("#results").waitFor();
   assert.match(await page.locator("#details").innerText(), /Cleared S · 100%/);
-  const personal = await page.locator("#results span").last().innerText();
+  const personal = await page
+    .locator("#results span")
+    .filter({ hasText: "Route best" })
+    .innerText();
   assert.ok(Number(personal.split(" · ")[1]) > 5000);
   await page.reload();
   await page.locator("#start").click();
@@ -256,7 +261,95 @@ test("authored phrases, sustained notes and route grades reward two different pe
   await page.locator("#results").waitFor({ timeout: 50000 });
   assert.match(await page.locator("#details").innerText(), /Practice D/);
   assert.equal(
-    await page.locator("#results span").last().innerText(),
+    await page
+      .locator("#results span")
+      .filter({ hasText: "Route best" })
+      .innerText(),
     personal,
   );
+});
+
+// Given only the installed files, both recordings advance on their own audio clock.
+// A paused recording must stay put; switching songs must stop it and reset score.
+test("two offline recordings keep time, pause and hand off without overlapping", async (t) => {
+  const browser = await chromium.launch({ channel: "chromium" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    ...devices["Pixel 7"],
+    locale: "en-US",
+    offline: true,
+  });
+  page.setDefaultTimeout(6500);
+  const requests = [];
+  page.on("request", (r) => {
+    if (!r.url().startsWith("file:")) requests.push(r.url());
+  });
+  await page.goto(entry);
+  for (const [name, pad, bpm] of [
+    ["Plains Stage", "low", 125],
+    ["Finish line", "high", 145],
+  ]) {
+    await page.getByRole("button", { name, exact: true }).tap();
+    await page.locator("#start").tap();
+    await page.waitForFunction(
+      (bpm) => music && music.duration > 55 && music.currentTime >= 240 / bpm,
+      bpm,
+    );
+    await page.locator("#" + pad).tap();
+    assert.equal(await page.locator("#score").innerText(), "120");
+    await page.locator("#pause").tap();
+    const paused = await page.evaluate(() => {
+      window.lastRecording = music;
+      return music.currentTime;
+    });
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+    assert.equal(await page.evaluate(() => music.currentTime), paused);
+    await page.locator("#start").tap();
+    await page.waitForFunction((t) => music.currentTime > t + 0.05, paused);
+    await page.locator("#pause").tap();
+    await page.getByRole("button", { name: "Songs", exact: true }).tap();
+    assert.equal(await page.evaluate(() => window.lastRecording.paused), true);
+    assert.equal(await page.locator("#score").innerText(), "0");
+  }
+  assert.deepEqual(requests, []);
+});
+
+test("a stalled recording returns to song selection and retries the same track", async (t) => {
+  const browser = await chromium.launch({ channel: "chromium" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ offline: true, locale: "en-US" });
+  await page.clock.install();
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  let release;
+  const stalled = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    "**/plains.mp3",
+    async (route) => {
+      await stalled;
+      await route.abort().catch(() => {});
+    },
+    { times: 1 },
+  );
+  await page.goto(entry);
+  await page.locator("#plains").click();
+  const start = page.locator("#start");
+  await start.click();
+  assert.equal(await start.isDisabled(), true);
+  await page.clock.fastForward(10500);
+  assert.match(await page.locator("#details").textContent(), /Try again/);
+  assert.equal(await start.isEnabled(), true);
+  release();
+  await start.click();
+  await page.waitForFunction(() => !document.querySelector("#pause").disabled);
+  assert.equal(await page.locator("#track").innerText(), "Plains Stage");
+  await page.locator("#pause").click();
+  assert.deepEqual(errors, []);
 });

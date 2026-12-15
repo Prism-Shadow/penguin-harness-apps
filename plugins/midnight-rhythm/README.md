@@ -1,9 +1,26 @@
 # Midnight Rhythm
 
-A penguin follows a night train over the city in time with an original instrumental track. Hit the mint notes on the upper lane to fly and the apricot notes on the lower lane to ride the sled. Missing a note breaks the combo and the song continues.
+[中文](README.zh.md)
 
-Open the installed workbench on an Agent, or open `workbenches/midnight-rhythm/ui/index.html` directly in a browser. Press F or ↑ for the upper lane and J or ↓ for the lower lane, or tap the two pads. Space pauses and resumes. The music starts with the Start button. No network or account is needed to play.
+Follow the night train across two lanes. Open **Midnight Rhythm** on an Agent or launch [the game](workbenches/midnight-rhythm/ui/index.html) in a browser. Choose a song and select **Play track**. All five songs work offline.
 
-Pressing the upper pad sends the penguin into the air immediately. The lower pad puts the penguin into a crouch on the sled, even between notes. The star gate flashes when a note scores. Reduced motion keeps the lane changes and turns off the scenery movement and impact trails.
+## Play a song
 
-Choose Night ride or Encore. Night ride plays Last Train After Midnight. Encore plays Echoes on the Bridge with a new melody and syncopated fills. The arrows on the notes match the pads. A ring fills while you sustain a note. Hold a ribbon to its end for 80 extra points. Off-beat presses break the combo and cost 25 points. Finish at 65% accuracy to clear the route, then try for an S at 95%. The results show the best score for each route where browser storage is available.
+- Pick Easy for single taps, Standard for the original chart or Duet for two-key chords. Hit both ends of a gold bar within 130 ms for 100 bonus points. Personal bests are separate for each song and difficulty.
+- Check your mean timing at the end of a song. If your hits are consistently late, move Timing to the right by that amount. The adjustment ranges from −180 to +180 ms and persists locally.
+- When a mint arrow reaches the star gate, press F or ↑ to fly. For an apricot arrow, press J or ↓ to ride the sled. On a touchscreen, tap the matching pad.
+- Hold a ribbon note until the ring fills for 80 extra points. Missing a note breaks the combo. An off-beat press also costs 25 points. Your combo appears at five hits and lights up at fifteen.
+- Press Space to pause or resume, or Esc to pause. From the pause screen you can restart or choose **Songs** to change tracks. Reduced motion keeps the lane changes and stills the scenery.
+- Finish with 65% accuracy to clear a route or 95% for an S. Scores are saved when browser storage is available.
+
+## Music
+
+**Night ride** and **Encore** play the original instrumentals *Last Train After Midnight* and *Echoes on the Bridge*. Both run at 112 BPM. The remaining routes use recordings by MintoDog and Vitalezzz, released on OpenGameArt under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+| Route | Recording | Chart tempo | Bundled file |
+| --- | --- | --- | --- |
+| Plains Stage | [Plains Stage](https://opengameart.org/content/plains-stage) | 125 BPM | `plains.mp3` |
+| Finish line | [Racing Game Result Best](https://opengameart.org/content/racing-game-result) | 145 BPM | `summit.mp3` |
+| Virtual Rush | [Virtual Rush](https://opengameart.org/content/virtual-rush) by Vitalezzz | 120 BPM | `virtual-rush.mp3` |
+
+Virtual Rush is a 44.1 kHz stereo MP3 at 128 kb/s. Both recordings by MintoDog were re-encoded at 44.1 kHz, stereo, 160 kb/s. The Finish line chart follows the recording's 152 beats in 62.9 seconds. The original filename lists 140 BPM.

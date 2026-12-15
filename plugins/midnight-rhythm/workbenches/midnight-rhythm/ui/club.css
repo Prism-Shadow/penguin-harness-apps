@@ -1,0 +1,306 @@
+.route-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.route-choice button {
+  border-radius: 6px;
+  min-height: 34px;
+  white-space: nowrap;
+  padding: 6px 8px;
+}
+.card {
+  width: min(450px, 100%);
+  max-width: 100%;
+  padding: clamp(14px, 2vw, 24px);
+  border: 1px solid #535679;
+  border-radius: 10px;
+  background: #12152a;
+  scrollbar-width: thin;
+}
+.card h2 {
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  font-size: clamp(22px, 3vw, 31px);
+}
+.card p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.card .buttons {
+  display: flex;
+}
+#start {
+  flex: 1;
+  min-height: 42px;
+}
+#mix {
+  display: block;
+  color: #a4fbd9;
+  font: 650 12px/1.5 system-ui;
+  margin: 6px 0;
+  font-variant-numeric: tabular-nums;
+}
+#panel {
+  padding: clamp(10px, 2.5vh, 26px);
+}
+#chain {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  translate: -50% 0;
+  pointer-events: none;
+  font: bold italic clamp(20px, 4vw, 44px)/1 system-ui;
+  color: white;
+  text-shadow:
+    2px 3px 0 #76336c,
+    -1px -1px 0 #32204b;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card {
+    animation: reveal 0.22s ease-out;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateX(18px);
+    }
+  }
+  .pad,
+  .action {
+    transition: transform 0.09s;
+  }
+  .pad.struck,
+  .action:active {
+    transform: translateY(2px);
+  }
+}
+@media (max-height: 620px) {
+  .card {
+    padding: 10px 14px;
+  }
+  .card p,
+  .route-choice {
+    margin: 5px 0;
+  }
+  .card h2 {
+    font-size: 21px;
+  }
+  #panel {
+    padding: 6px;
+  }
+  .card #start {
+    min-height: 32px;
+  }
+  .route-choice button {
+    min-height: 30px;
+    font-size: 12px;
+    padding: 3px;
+  }
+  #mix {
+    margin: 2px 0;
+  }
+}
+@media (max-width: 500px) {
+  #panel {
+    align-items: center;
+  }
+  .card {
+    width: 100%;
+  }
+  footer {
+    font-size: 12px;
+  }
+  .card p {
+    font-size: 13px;
+  }
+}
+.stage[data-track="summit"] {
+  border-color: #93558b;
+}
+.stage[data-track="plains"] {
+  border-color: #4cabc2;
+}
+.route-choice button:hover:not([aria-pressed="true"]) {
+  background: #384363;
+}
+.card .buttons {
+  flex-wrap: wrap;
+}
+.card .buttons button {
+  white-space: nowrap;
+}
+@media (max-width: 430px) {
+  #panel .card .buttons button {
+    padding: 6px 10px;
+    font-size: 14px;
+  }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .card {
+    width: min(94%, 560px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+  }
+  .card h2,
+  .card #mix,
+  .card p,
+  .card #results {
+    grid-column: 1;
+  }
+  .card h2 {
+    font-size: 18px;
+  }
+  .card #mix,
+  .card p,
+  .card #results {
+    font-size: 11px;
+  }
+  .route-choice {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+  .card .buttons {
+    grid-column: 2;
+    grid-row: 3 / 5;
+    align-self: center;
+  }
+  .card #routes[hidden] + .buttons {
+    grid-row: 1/4;
+    max-width: 112px;
+    display: grid;
+    gap: 4px;
+  }
+  .card .buttons button {
+    min-height: 28px;
+    padding: 4px;
+    font-size: 12px;
+  }
+  #start {
+    min-height: 28px;
+  }
+}
+#settings,
+.variants {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#settings {
+  justify-content: space-between;
+  margin: 12px 0;
+}
+.variants button {
+  font: inherit;
+  padding: 8px 16px;
+  font-weight: 650;
+  border: 1px solid #6f7297;
+  border-radius: 5px;
+  background: #1a2036;
+  min-height: 40px;
+}
+.variants [aria-pressed="true"] {
+  color: #191430;
+  background: #ffdb84;
+  border-color: #ffdb84;
+}
+.route-choice {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.route-choice button {
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  font-weight: bold;
+  overflow: hidden;
+}
+.route-choice button:nth-child(-n + 2) {
+  grid-column: span 3;
+}
+.route-choice small {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.88;
+}
+#sync {
+  background: #191931;
+  border: 1px solid #6f7297;
+  color: white;
+  padding: 22px;
+  max-width: min(90vw, 390px);
+  border-radius: 8px;
+}
+#sync::backdrop {
+  background: #080817b0;
+}
+#offset {
+  display: block;
+  width: 100%;
+  margin: 20px 0 28px;
+  accent-color: #a4fbd9;
+}
+#offset-value {
+  float: right;
+  font-variant-numeric: tabular-nums;
+  color: #a4fbd9;
+}
+#sync .buttons {
+  justify-content: flex-end;
+}
+@media (min-width: 761px) and (min-height: 600px) {
+  canvas {
+    height: clamp(365px, 57svh, 540px);
+  }
+}
+@media (max-width: 600px) {
+  .variants button,
+  #adjust {
+    font-size: 13px;
+    padding-inline: 9px;
+  }
+  .variants {
+    gap: 4px;
+  }
+  .route-choice button {
+    font-size: clamp(11px, 3vw, 14px);
+    padding-inline: 5px;
+  }
+  #settings {
+    gap: 4px;
+  }
+}
+@media (max-height: 590px) {
+  .route-choice button {
+    font-size: 12px;
+    min-height: 28px;
+    text-align: center;
+    align-items: center;
+  }
+  .route-choice small {
+    display: none;
+  }
+  #settings {
+    margin: 4px 0;
+  }
+  .variants button,
+  #adjust {
+    min-height: 32px;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  .card .buttons {
+    flex-wrap: wrap;
+  }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .card {
+    grid-template-columns: minmax(0, 1fr) minmax(255px, 1.1fr);
+  }
+  .route-choice button {
+    font-size: 11px;
+  }
+}
