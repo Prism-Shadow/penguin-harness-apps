@@ -22,6 +22,42 @@ Thirteen games and animations from 粑猪游戏厅 (play.gros-michel.com) by 白
 | `@penguinharness/bazhu-trackshift` | 0.1.0-rc.2 |
 | `@penguinharness/bazhu-undertow` | 0.1.0-rc.2 |
 
+### @penguinharness/penguin-snowboard 0.3.0-rc.1
+
+Frostline opens at 24 m/s. Tap anywhere to jump, hold to backflip and release to line up the landing. The game stays at full speed through every approach. Race the snow, ride a fox, deploy a sail and earn twelve stamps across four regions. Left-handed controls and a 560 m gate course are available.
+
+### @penguinharness/midnight-rhythm 0.2.0-rc.8
+
+Preview five offline recordings, including Hard Battle 2 and Pure Raceway. The charts follow measured attacks in the music. Uppercuts and slide kicks land on the stars, linked chords flash across both lanes and a streak of fifteen lights up the city. Check your timing distribution, then jump straight into the four bars with the most misses. Practice scores stay separate from full-song records.
+
+### @penguinharness/worlds-anthems 0.1.0-rc.6
+
+Queue and reorder songs across eight streaming entries and three offline instrumentals. Preview a seek, pick up where you left off and return to the original playlist after the queue ends.
+
+### @penguinharness/character-chat 0.3.0-rc.3
+
+Four illustrated prologues lead to sixteen endings. Enable voice to hear greetings, story lines and completed replies through the current Project’s speech model. Replay, adjust playback and stop a line without leaving the scene.
+
+### @penguinharness/study-map 1.3.0-rc.3
+
+Search across files from the chapter sidebar and jump to the highlighted source with Archify beside it. Pane sizes and bookmarks carry over to the offline HTML reader, which also supports full-text search.
+
+### @penguinharness/penguin-classroom 0.1.0-rc.3
+
+Build a course from a document, public link or topic. Find the supporting evidence in context, take quizzes, solve sentence puzzles and review mistakes. Try the tides lesson or practise from local documents without a model.
+
+### @penguinharness/question-desk 0.1.0-rc.2
+
+Look up fourteen bilingual guides and follow their source links without calling a model. Ask questions in separate threads, follow up, pin and export conversations. The app keeps its own history alongside built-in Support.
+
+## [2026.12.14]
+
+### @penguinharness/use-keenable 0.2.22
+
+Keenable Search moves here from the PenguinHarness repository, where it was never released. It adds a keyless `keenable` MCP server for web search and page reading, and a `keenable` Skill that falls back to curl against the Keenable REST API. An optional `KEENABLE_API_KEY` in the Agent's key vault lifts the keyless rate limits. It is not installed on new default Agents: install it on the Agents that should search the web with Keenable.
+
+This release also attaches the first tarballs of `@penguinharness/agent-teams-board` 0.2.4, `@penguinharness/christmas-tree` 1.0.0, `@penguinharness/latex-desk` 0.1.3, `@penguinharness/privacy-guard` 1.0.0, `@penguinharness/pybot-workbench` 0.1.0 and `@penguinharness/screen-studio` 1.0.0, merged since 2026.11.28. Every other package keeps the version it had in 2026.11.28.
+
 ## [2026.11.28]
 
 ### @penguinharness/use-firecrawl 0.2.20
