@@ -22,6 +22,7 @@ These optional apps appear in the PenguinHarness App Center after installation. 
 | [Stardust Christmas Tree](plugins/christmas-tree) | Seven-tiered stardust Christmas tree with a 14-second cinematic intro, snowfall, fireworks, color tuning, photo ornaments, music and hand gestures | Original workbench |
 | [Design Style Library](plugins/design-styles) | Ten UI design style Skills in a gallery, copied onto the Agent you pick, each with a reference card and an offline example page | Original workbench |
 | [Penguin Hut](plugins/penguin-hut) | An illustrated two-room home where a penguin keeps its own day, with a companion timer, notes, a journal, a memory game and keepsakes | Original workbench |
+| [InkLens · Research Data Desk](plugins/inklens) | Import tables, documents and pasted text, analyse and code them, and export publication-ready charts and reports | Original workbench |
 
 The linked source revisions retain contributor history, including Yaowei Zheng (hiyouga) and the original community submissions. Each package keeps its license, acknowledgments, package and workbench IDs. Character Chat needs the host’s [persistent app directories](https://github.com/Prism-Shadow/penguin-harness/pull/1579) and [talk-only Sessions](https://github.com/Prism-Shadow/penguin-harness/pull/1588). Its README explains how existing cards and memories move.
 
