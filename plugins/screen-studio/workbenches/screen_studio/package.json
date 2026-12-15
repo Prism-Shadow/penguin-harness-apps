@@ -7,7 +7,7 @@
     "appCenter": {
       "show": true,
       "title": "Screen Studio · Recorder",
-      "titleZh": "Screen Studio · 录屏剪辑",
+      "titleZh": "Screen Studio 录屏工坊",
       "icon": "ui/mark.svg",
       "tab": "main"
     },
@@ -29,7 +29,7 @@
               "id": "screen_studio.main",
               "key": "main",
               "title": "Screen Studio · Recorder",
-              "titleZh": "Screen Studio · 录屏剪辑",
+              "titleZh": "Screen Studio 录屏工坊",
               "renderer": {
                 "iframe": {
                   "src": "ui/index.html"
