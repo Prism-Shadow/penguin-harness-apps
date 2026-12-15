@@ -1,0 +1,98 @@
+// An offline rider collects a star, flies a sail, crosses 560 m, pauses, returns to the mode
+// selector and tries the original challenge without inheriting the previous run.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { chromium, devices } from "playwright-core";
+const entry = new URL(
+  "../workbenches/penguin-snowboard/ui/index.html",
+  import.meta.url,
+).href;
+test("ride past the first ridge on touch, pause by keyboard and change course", async (t) => {
+  const browser = await chromium.launch({ channel: "chromium" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    ...devices["Pixel 7"],
+    locale: "en-US",
+    offline: true,
+  });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(entry);
+  await page.locator("#primary").tap();
+  const reach = (meters) =>
+    page.waitForFunction(
+      (min) => parseInt(document.getElementById("distance").textContent) >= min,
+      meters,
+      { timeout: 50000 },
+    );
+  await reach(36);
+  await page.keyboard.press("Space");
+  await reach(50);
+  assert.ok(Number(await page.locator("#score").innerText()) >= 80);
+  await page.locator("#launch").tap();
+  await reach(84);
+  assert.match(await page.locator("#power").innerText(), /[0-9] s/);
+  assert.equal(await page.locator("#launch").isDisabled(), true);
+  await reach(412);
+  assert.equal(await page.locator("#chase").isVisible(), true);
+  await reach(566);
+  assert.match(await page.locator("#stamps").innerText(), /Whale Bay/);
+  assert.equal(await page.locator("#chase").isHidden(), true);
+  assert.equal(await page.locator("#panel").isHidden(), true);
+  await page.keyboard.press("p");
+  const stopped = await page.locator("#distance").innerText();
+  await page.locator("#menu").tap();
+  await page.locator("#challenge").tap();
+  await page.locator("#primary").tap();
+  assert.equal(await page.locator("#launch").isHidden(), true);
+  await page.locator("canvas").tap();
+  assert.notEqual(await page.locator("#distance").innerText(), stopped);
+  await page.waitForFunction(
+    () => Number(document.getElementById("score").textContent) > 0,
+  );
+  assert.deepEqual(errors, []);
+});
+
+// React only to the visible cue, with a delay typical of a human player. Never
+// inspect the ride object, teleport to a target or accelerate the game clock.
+test("clear the opening sequence by following the HUD without memorising distances", async (t) => {
+  const browser = await chromium.launch({ channel: "chromium" });
+  t.after(() => browser.close());
+  const page = await browser.newPage({
+    offline: true,
+    locale: "zh-CN",
+    viewport: { width: 1024, height: 620 },
+  });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.setDefaultTimeout(9000);
+  await page.goto(entry);
+  await page.keyboard.press("Space");
+  for (let i = 0; i < 3; i++) {
+    await page.locator("#slope.jump-now").waitFor();
+    await page.waitForTimeout(230);
+    if (i === 0) {
+      await page.keyboard.down("Space");
+      await page.waitForFunction(
+        () => document.getElementById("right-label").textContent === "前翻",
+        null,
+        { timeout: 600 },
+      );
+      await page.keyboard.up("Space");
+    } else if (i === 1) await page.locator("canvas").click();
+    else await page.locator('[data-hold="jump"]').click();
+    await page
+      .locator("#message")
+      .filter({ hasText: i === 2 ? "越障" : "摘星" })
+      .waitFor();
+  }
+  await page.keyboard.press("Escape");
+  assert.match(
+    await page.locator("#instructions").innerText(),
+    /摘星 2 颗 · 最长连击 3 · 摔倒 0 次/,
+  );
+  await page.locator("#assist").uncheck();
+  await page.reload();
+  assert.equal(await page.locator("#assist").isChecked(), false);
+  assert.deepEqual(errors, []);
+});

@@ -1,9 +1,9 @@
 {
   "name": "penguin-snowboard-workbench",
-  "version": "0.2.0-rc.1",
+  "version": "0.2.0-rc.4",
   "type": "module",
   "penguin": {
-    "version": "2026.11.23.3",
+    "version": "2026.12.15.2",
     "appCenter": {
       "show": true,
       "title": "Frostline",
