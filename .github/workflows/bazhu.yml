@@ -47,7 +47,9 @@ jobs:
           node-version: 24.12.0
           cache: npm
       - run: npm ci --ignore-scripts
+      # The runner image already has Chromium's libraries. `--with-deps` would only add fonts
+      # these checks do not need, and its apt-get update fails when an image package source is down.
       - name: Install Chromium for playwright-core
-        run: npx playwright-core install --with-deps --only-shell chromium
+        run: npx playwright-core install --only-shell chromium
       - name: Each work starts offline and takes the keyboard in an app's frame
         run: node --test bazhu/originals.browser.mjs
