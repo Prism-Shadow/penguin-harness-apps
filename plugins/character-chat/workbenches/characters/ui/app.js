@@ -1,6 +1,7 @@
+import { prologue } from "./prologue.js";
 import { replySpeech } from "./reply-speech.js";
 import { draftOf, MOODS } from "./directives.js";
-import { illustratedPortrait } from "./illustrations.js";
+import { illustratedPortrait, pose } from "./illustrations.js";
 import { SCENES, phaseOf, scene } from "./scenes.js";
 import { STRINGS, deviceLanguage } from "./strings.js";
 
@@ -104,7 +105,13 @@ function localNow() {
 const nameOf = (meta) => (lang === "zh" ? meta?.nameZh : meta?.name) || meta?.name || "";
 const taglineOf = (meta) => (lang === "zh" ? meta?.taglineZh : meta?.tagline) || "";
 function showPortrait(host, meta, mood, face = false) {
-  host.innerHTML = illustratedPortrait(meta.portrait ?? meta.id, mood, face);
+  const portrait = meta.portrait ?? meta.id;
+  if (face) host.innerHTML = illustratedPortrait(portrait, mood, true);
+  else {
+    const sprite = host.firstElementChild;
+    pose(host, portrait, mood);
+    if (host.firstElementChild === sprite) return;
+  }
   // The stage's name remains readable if an installation is missing its illustration.
   const sprite = host.querySelector("image");
   sprite.addEventListener("error", () => {
@@ -135,6 +142,7 @@ function copy() {
   for (const node of document.querySelectorAll("[data-copy]"))
     node.textContent = S[node.dataset.copy];
   document.title = S.brand;
+  $("view").textContent = $("app").dataset.view === "scene" ? S.history : S.stage;
   const label = (id, name, text, visible = false) => {
     const button = $(id);
     button.innerHTML = icon(name);
@@ -270,6 +278,7 @@ function renderHistory() {
     history.append(hello);
     if (!lines.length) typeHello(current.meta);
   }
+  let latest;
   for (const line of lines) {
     dateline(line.at);
     if (line.role === "note") {
@@ -284,9 +293,11 @@ function renderHistory() {
         const text = paragraphs.join("\n\n").trim();
         if (text) playback.mount(turn.querySelector(".cc-message"), JSON.stringify([current.id, line.at, line.text]), text);
       }
+      latest = turn;
       history.append(turn);
     }
   }
+  (latest ?? $("greeting")?.closest("article"))?.classList.add("current-line");
 }
 
 function buttonsFor(choices, glyph) {
@@ -303,6 +314,7 @@ function drawConversation() {
   renderHistory();
   const live = $("live-turn");
   live.hidden = !busy;
+  $("history").classList.toggle("waiting", busy);
   if (busy) {
     if (!live.firstChild) live.append(message("character", "", null, "thinking"));
     speech(live.querySelector(".cc-bubble"), draft?.text || S.thinking(nameOf(meta)));
@@ -317,8 +329,11 @@ function drawConversation() {
   topics.replaceChildren();
   if (prompts) topics.append(el("h3", { textContent: S.topics }), ...buttonsFor(prompts, "arrow"));
   $("choices").replaceChildren(...buttonsFor(busy ? [] : (current?.choices ?? []), "reply"));
-  if (followScroll)
-    $("transcript").scrollTop = current?.lines.length ? $("transcript").scrollHeight : 0;
+  if (followScroll) {
+    const log = $("transcript");
+    // The completed response opens on its first line in scene mode.
+    log.scrollTop = current?.lines.length && (busy || $("app").dataset.view === "log") ? log.scrollHeight : 0;
+  }
 }
 
 function syncSend() {
@@ -332,12 +347,31 @@ function syncSend() {
     : !current?.meta || !$("say-text").value.trim();
 }
 
+function drawChatTitle() {
+  const name = nameOf(current?.meta) || current?.id || "";
+  const latest = current?.lines.findLast((line) => line.role !== "note");
+  const userSpeaking = !busy && latest?.role === "user";
+  const speaker = userSpeaking ? settings.userName || S.you : name;
+  $("chat-title").textContent = $("app").dataset.view === "log" ? S.chatWith(name) : speaker;
+}
+
+const story = prologue({
+  pause() {
+    stopTyping();
+    playback.stop();
+  },
+  send(text) {
+    return say(text, { keepDraft: true });
+  },
+});
+
 function drawStage() {
   const meta = current?.meta;
   const name = nameOf(meta) || current?.id || "";
+  story.update(current?.starter && meta ? current.id : null, name, lang, busy);
   $("who-name").textContent = name;
   $("who-tagline").textContent = taglineOf(meta);
-  $("chat-title").textContent = S.chatWith(name);
+  drawChatTitle();
   const level = current?.bond.level ?? 1;
   const floor = LEVEL_FLOORS[level - 1];
   const next = LEVEL_FLOORS[level] ?? floor;
@@ -373,17 +407,20 @@ function typeHello(meta) {
   typedFor = key;
   const greeting = $("greeting");
   greeting.replaceChildren();
+  $("skip").hidden = false;
+  const letters = Array.from(text);
   let shown = 0;
   talking(true);
   typeTimer = setInterval(() => {
-    shown = Math.min(text.length, shown + 2);
-    speech(greeting, text.slice(0, shown));
-    if (shown >= text.length) stopTyping();
+    shown = Math.min(letters.length, shown + 2);
+    speech(greeting, letters.slice(0, shown).join(""));
+    if (shown >= letters.length) stopTyping();
   }, 45);
 }
 
 function stopTyping() {
   if (typeTimer === null) return;
+  $("skip").hidden=true;
   clearInterval(typeTimer);
   typeTimer = null;
   talking(false);
@@ -681,6 +718,7 @@ async function refresh() {
   if (version !== selection) return;
   const wasRunning = busy;
   current = data;
+  if (wasRunning && !data.running && $("app").dataset.view === "scene") followScroll = true;
   failure = current.failure;
   busy = current.running;
   if (!busy) {
@@ -704,6 +742,7 @@ async function refresh() {
 async function select(id, { keepSheet = false } = {}) {
   if (!id) return;
   playback.stop();
+  story.close();
   const version = ++selection;
   requestedId = id;
   if (current) unsent.set(current.id, $("say-text").value);
@@ -715,6 +754,7 @@ async function select(id, { keepSheet = false } = {}) {
   if (!keepSheet) closeSheet();
   current = data;
   $("announcement").textContent = "";
+  showView("scene");
   draft = null;
   awake = false;
   failure = data.failure;
@@ -794,6 +834,7 @@ async function say(text, { keepDraft = false } = {}) {
   const words = String(text ?? "").trim();
   if (!words || busy || !current?.meta || current.id !== requestedId) return;
   const version = selection;
+  showView("scene");
   followScroll = true;
   stopTyping();
   awake = true;
@@ -853,6 +894,25 @@ const toggle = (name) => () => {
   sheet = name;
   drawSheet();
 };
+function showView(view) {
+  $("app").dataset.view = view;
+  drawChatTitle();
+  $("view").textContent = view === "scene" ? S.history : S.stage;
+  followScroll = true;
+  const log = $("transcript");
+  log.scrollTop = view === "scene" ? 0 : log.scrollHeight;
+}
+$("skip").onclick = stopTyping;
+$("transcript").addEventListener("click", (event) => {
+  if (event.target.closest("#greeting")) stopTyping();
+});
+$("view").onclick = () => {
+  stopTyping();
+  showView($("app").dataset.view === "scene" ? "log" : "scene");
+};
+document.addEventListener("keydown", (e) => {
+  if(e.key === "Escape" && !$("sheet").open && $("app").dataset.view === "log") showView("scene");
+});
 $("open-roster").onclick = toggle("roster");
 $("open-settings").onclick = toggle("settings");
 $("open-memory").onclick = toggle("memory");
@@ -891,6 +951,8 @@ $("locale").onchange = async () => {
 };
 $("user-name").onchange = async () => {
   settings = (await put("/settings", { userName: $("user-name").value })).settings;
+  historyLines = undefined;
+  drawStage();
 };
 window.addEventListener("pagehide", playback.stop);
 // A minimized workbench keeps its iframe alive while the host hides it.
