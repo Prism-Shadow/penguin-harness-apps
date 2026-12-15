@@ -20,8 +20,10 @@ on:
 permissions:
   contents: read
 
+# One run per tag at a time: a retry of a tag waits for its earlier run, while plugin releases
+# tagged together run side by side (a waiting run in a shared group is cancelled by the next).
 concurrency:
-  group: release
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
