@@ -1,0 +1,37 @@
+{
+  "name": "bazhu-musa-workbench",
+  "version": "0.1.0-rc.2",
+  "type": "module",
+  "penguin": {
+    "version": "2026.12.15.1",
+    "appCenter": {
+      "show": true,
+      "title": "Arc · Banana Epic Film",
+      "titleZh": "弧光 · 香蕉史诗短片",
+      "icon": "ui/mark.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "bazhu-musa.animation",
+              "key": "animation",
+              "title": "Arc · Banana Epic Film",
+              "titleZh": "弧光 · 香蕉史诗短片",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
