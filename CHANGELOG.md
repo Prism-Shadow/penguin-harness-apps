@@ -4,6 +4,12 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 ## [Unreleased]
 
+Pocket Arcade shows its full-colour icon beside the games list title. The games list and cabinets follow the workbench theme, and controls keep their own colours on hover.
+
+| Package | Version |
+| --- | --- |
+| `@penguinharness/pocket-arcade` | 0.2.0-rc.4 |
+
 The App Center, sidebar and market now use the same square artwork for each app. The host masks the corners. The market index can publish the package's `color-icon.svg` independently, so the market can show it before installation. Apps with a rounded header icon derive it from the same drawing. Docks and toolbars retain the monochrome mark.
 
 | Package | Version |
@@ -367,6 +373,10 @@ Tabletop Desk · RPG Tracker names its full-colour icon, `color-icon.svg`, besid
 ### @penguinharness/worlds-anthems 0.1.0-rc.8
 
 LoL Worlds Anthems names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/pocket-arcade 0.2.0-rc.4
+
+Pocket Arcade shows its full-colour icon beside the games list title. The games list and cabinets follow the workbench theme, and controls keep their own colours on hover.
 
 ## [2026.12.14]
 
