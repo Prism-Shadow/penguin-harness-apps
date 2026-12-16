@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/penguin-hut",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "A little hut where a penguin keeps itself busy: an illustrated two-room home, a companion timer, notes, a journal, a card-matching game, keepsakes and a photo you can save.",
   "license": "Apache-2.0",
@@ -15,6 +15,7 @@
   },
   "files": [
     "icon.svg",
+    "color-icon.svg",
     "ifaces.json",
     "workbenches",
     "LICENSE",

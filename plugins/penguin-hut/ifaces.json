@@ -27,6 +27,7 @@
       "shortDescriptionZh": "一只小企鹅自己过日子的小屋。",
       "category": "entertainment",
       "icon": "icon.svg",
+      "colorIcon": "color-icon.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "Open Penguin Hut, play a round of the star-pair game with the penguin, and tell me which keepsakes I unlocked.",

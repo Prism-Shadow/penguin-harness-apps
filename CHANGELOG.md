@@ -4,7 +4,7 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 ## [Unreleased]
 
-Every App Center app and 粑猪游戏厅 work that has a colour drawing beside its mark (all but Penguin Hut, whose icon is a mark only), InkLens included, now also names its full-colour icon, so a PenguinHarness that draws plugin colour icons ([penguin-harness #2254](https://github.com/Prism-Shadow/penguin-harness/pull/2254)) shows the app's own colour drawing on its App Center tile, its sidebar row and its plugin-market card, rounded and shaded like the built-in apps. Docks and launchers keep the monochrome mark, and a PenguinHarness that predates the field keeps drawing the mark as before. The colour icon is `color-icon.svg`, the same drawing as `icon.svg` without its own rounded corners, since the host's tile shape rounds it; `icon.svg` keeps its corners for the app's own page. `npm test` now also checks that every named colour icon exists, is at most 256 KB and is a colour SVG the host accepts or a raster image.
+Every App Center app and 粑猪游戏厅 work now also names its full-colour icon (Penguin Hut's is new, drawn from the hut's own penguin), so a PenguinHarness that draws plugin colour icons ([penguin-harness #2254](https://github.com/Prism-Shadow/penguin-harness/pull/2254)) shows the app's own colour drawing on its App Center tile, its sidebar row and its plugin-market card, rounded and shaded like the built-in apps. Docks and launchers keep the monochrome mark, and a PenguinHarness that predates the field keeps drawing the mark as before. The colour icon is `color-icon.svg`: for an app that already had a colour `icon.svg`, the same drawing without its own rounded corners, since the host's tile shape rounds it, while `icon.svg` keeps its corners for the app's own page. `npm test` now also checks that every named colour icon exists, is at most 256 KB and is a colour SVG the host accepts or a raster image.
 
 | Package | Version |
 | --- | --- |
@@ -36,6 +36,7 @@ Every App Center app and 粑猪游戏厅 work that has a colour drawing beside i
 | `@penguinharness/midnight-rhythm` | 0.2.0-rc.10 |
 | `@penguinharness/party-charades` | 0.2.19-rc.3 |
 | `@penguinharness/pelican-post` | 1.1.2 |
+| `@penguinharness/penguin-hut` | 0.1.1 |
 | `@penguinharness/penguin-snowboard` | 0.3.0-rc.3 |
 | `@penguinharness/perler-studio` | 0.2.22 |
 | `@penguinharness/piglet-stickers` | 0.2.21 |
@@ -184,6 +185,166 @@ A new Penguin Hut app: an illustrated bedroom and living room where a small peng
 ### @penguinharness/inklens 0.1.0
 
 Import tables, reference exports, text-based PDFs and pasted text into a research project. Segment Chinese text, code records with a codebook and two-coder reliability, and run survey statistics that treat blank cells as missing values. Draw editable publication-style charts and export three-line tables, charts and text as a report. Only AI arrange calls the Project’s model, and it sends the table’s column structure rather than its records.
+
+### @penguinharness/action-minutes 0.2.19-rc.3
+
+Action Minutes names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/agent-teams-board 0.2.6
+
+Agent Teams · Code Review names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/aurora-drift 1.1.3
+
+Aurora Drift · Kart Racing names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/bazhu-banana-yard 0.1.0-rc.3
+
+Banana Yard · Rat Defense names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/bazhu-cloud-voyage 0.1.0-rc.3
+
+Cloud Voyage · Fly a Dragon names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/bazhu-dryfall 0.1.0-rc.3
+
+Operation Dryfall · FPS names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/bazhu-dustfall 0.1.0-rc.3
+
+Dustfall · Desert FPS names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/bazhu-musa 0.1.0-rc.3
+
+Arc · Banana Epic Film names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/bazhu-northern-tour 0.1.0-rc.3
+
+Northern Tour · Qin & Bear names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/bazhu-pelican-svg 0.1.0-rc.3
+
+Pelican on a Bike · Cartoon names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/bazhu-petal-tide 0.1.0-rc.3
+
+Petal Tide · Voxel Sakura names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/bazhu-sea-breeze 0.1.0-rc.3
+
+Sea Breeze · Pelican Ride names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/bazhu-sunchaser 0.1.0-rc.3
+
+Sunchaser · Bottle Voyage names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/bazhu-tide-rider 0.1.0-rc.3
+
+Tide Rider · 3D Pelican names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/bazhu-trackshift 0.1.0-rc.3
+
+Trackshift · Mech Racing names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/bazhu-undertow 0.1.0-rc.3
+
+Undertow · Dockyard FPS names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/character-chat 0.3.0-rc.5
+
+AI Character Chat names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/christmas-tree 1.0.2
+
+Stardust Christmas Tree names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/daily-draw 0.2.19-rc.3
+
+Daily Draw · Journaling names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/english-workbench 0.3.2
+
+English Learning names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/fridge-keeper 0.2.19-rc.3
+
+Fridge Keeper names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/harbor-pulse 1.4.2
+
+Transport Ship · 3D Shooter names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/inklens 0.1.1
+
+InkLens · Research Data Desk names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/kaoyan-flashcards 0.2.22
+
+Kaoyan Flashcards names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/latex-desk 0.1.5
+
+LaTeX Paper Desk names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/midnight-rhythm 0.2.0-rc.10
+
+Midnight Rhythm names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/party-charades 0.2.19-rc.3
+
+Party Charades names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/pelican-post 1.1.2
+
+Pelican Bike · 3D Cycling names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/penguin-hut 0.1.1
+
+Penguin Hut · Virtual Pet gains a full-colour icon, `color-icon.svg`: the hut's penguin in its scarf under a dusk sky, drawn from the app's own art. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the monochrome icon.
+
+### @penguinharness/penguin-snowboard 0.3.0-rc.3
+
+Frostline · Snowboarding names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/perler-studio 0.2.22
+
+Perler Studio · Bead Patterns names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/piglet-stickers 0.2.21
+
+Piggy Sticker World names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/pocket-arcade 0.2.0-rc.3
+
+Pocket Arcade names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/privacy-guard 1.0.2
+
+Telemetry Inspector names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/pybot-workbench 0.1.2
+
+PyBot · Self-Evolving Bot names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/reading-desk 0.2.20-rc.3
+
+Reading Desk names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/screen-studio 1.0.2
+
+Screen Studio · Recorder names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/study-map 1.3.0-rc.5
+
+Study Map · Code Reader names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/tabletop-desk 0.2.19-rc.3
+
+Tabletop Desk · RPG Tracker names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+
+### @penguinharness/worlds-anthems 0.1.0-rc.8
+
+LoL Worlds Anthems names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
 
 ## [2026.12.14]
 

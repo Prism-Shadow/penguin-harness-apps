@@ -1,14 +1,15 @@
 {
   "name": "penguin-hut-workbench",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "penguin": {
-    "version": "2026.11.29.1",
+    "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
       "title": "Penguin Hut · Virtual Pet",
       "titleZh": "企鹅小屋 · 陪伴宠物",
-      "icon": "ui/icon.svg"
+      "icon": "ui/icon.svg",
+      "colorIcon": "ui/color-icon.svg"
     },
     "modules": [
       {
