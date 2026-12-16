@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/screen-studio",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "type": "module",
   "description": "Screen recording and demo video studio with spring-physics auto-zoom, native macOS cursor tracking, timeline editing, webcam picture-in-picture, and MP4/WebM export.",
   "keywords": [
@@ -45,6 +45,8 @@
   },
   "files": [
     "icon.svg",
+    "color-icon.svg",
+    "mark.svg",
     "index.html",
     "vite.config.ts",
     "tailwind.config.js",

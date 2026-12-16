@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/christmas-tree",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "type": "module",
   "description": "An interactive 3D stardust Christmas tree workbench with a 14-second cinematic intro, snowfall, fireworks, unlimited color tuning, photo ornaments, built-in music, and webcam hand-gesture controls.",
   "keywords": [
@@ -22,6 +22,8 @@
   },
   "files": [
     "icon.svg",
+    "color-icon.svg",
+    "mark.svg",
     "workbenches",
     "ifaces.json",
     "LICENSE",
