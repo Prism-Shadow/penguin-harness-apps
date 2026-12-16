@@ -2,7 +2,17 @@
 
 Release tags group the plugin versions listed in each section. A GitHub prerelease uses `vYYYY.MM.DD-rc.N`, a stable release `vYYYY.MM.DD`. Both attach the installable tarballs and their SHA-512 catalog. A plugin released on its own uses `<slug>-v<version>`, takes its `### @penguinharness/<slug> <version>` section as notes and attaches only its own tarball.
 
-## [Unreleased]
+## [2026.12.16]
+
+Apps now share their artwork across the App Center, sidebar and plugin market. The market can show colour icons before installation. Older versions of PenguinHarness keep the monochrome marks.
+
+- Open the games from 粑猪游戏厅 individually or browse the cabinets in Pocket Arcade. Pocket Arcade follows the workbench theme, and Frostline keeps its controls and scores readable in light and dark modes.
+- Use Penguin Classroom and Question Desk for lessons and questions. Study Map now uses the same blue icon in the workbench and the App Center.
+- The release also includes the Design Style Library, InkLens, Penguin Hut and shorter plugin descriptions in English and Chinese.
+
+Each package keeps its own version. Versions with an `-rc` suffix remain prereleases.
+
+## Package history for 2026.12.16
 
 Frostline fills the workbench frame and keeps its controls and score readouts legible in both light and dark themes. Hovering over a button preserves its background.
 
