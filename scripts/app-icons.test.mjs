@@ -131,6 +131,30 @@ describe("a plugin's own icon on its tiles", () => {
     });
 });
 
+it.each([
+  "midnight-rhythm",
+  "penguin-snowboard",
+  "pocket-arcade",
+  "worlds-anthems",
+])(
+  "%s pairs the same monochrome mark and colour artwork on both surfaces",
+  (slug) => {
+    const { dir, marks, colours } = iconsOf(slug);
+    const ui = path.join(dir, "workbenches", slug, "ui");
+    expect(marks.map(([, file]) => file)).toEqual([
+      path.join(dir, "mark.svg"),
+      path.join(ui, "mark.svg"),
+    ]);
+    const mark = read(marks[0][1]);
+    expect(mark).not.toMatch(/style\s*=|<style/i);
+    expect(read(marks[1][1])).toBe(mark);
+    expect(colours.map(([, base, file]) => path.join(base, file))).toEqual([
+      path.join(dir, "color-icon.svg"),
+      path.join(ui, "color-icon.svg"),
+    ]);
+  },
+);
+
 describe("a plugin's full-colour icon", () => {
   for (const slug of plugins)
     it(`${slug} names a colour icon the host draws, wherever it ships one`, () => {

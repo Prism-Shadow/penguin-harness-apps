@@ -137,3 +137,51 @@ test("left-handed touch controls persist and a dialog cannot start a run", async
     "paused",
   );
 });
+
+test("workbench colours and gutters leave the course and controls intact", async (t) => {
+  const browser = await chromium.launch({ channel: "chromium" });
+  t.after(() => browser.close());
+  const viewport = { width: 1100, height: 720 };
+  const page = await browser.newPage({ viewport, offline: true });
+  await page.goto(entry);
+  const colours = () =>
+    page.evaluate(() =>
+      [
+        "#sound",
+        "#distance",
+        "#speed",
+        ".controls button",
+        ".modes button[aria-pressed=true]",
+      ].map((selector) => {
+        const style = getComputedStyle(document.querySelector(selector));
+        return [style.color, style.backgroundColor];
+      }),
+    );
+  const standalone = await colours();
+  await page.evaluate(() => {
+    const frame = document.createElement("style");
+    frame.textContent = `
+      body { color: var(--wb-fg); padding: 16px; }
+      small { color: var(--wb-muted); }
+      button:hover:not(:disabled) { background: var(--wb-hover); }
+    `;
+    document.head.prepend(frame);
+  });
+  for (const dark of [false, true]) {
+    await page.evaluate((dark) => {
+      const style = document.documentElement.style;
+      style.setProperty("--wb-fg", dark ? "#f5f5f5" : "#111827");
+      style.setProperty("--wb-muted", dark ? "#a1a1a1" : "#6b7280");
+      style.setProperty("--wb-hover", dark ? "#262626" : "#f3f4f6");
+    }, dark);
+    assert.deepEqual(await page.locator("#slope").boundingBox(), {
+      x: 0,
+      y: 0,
+      ...viewport,
+    });
+    await page.locator("#sound").hover();
+    assert.deepEqual(await colours(), standalone);
+    await page.locator(".modes button[aria-pressed=true]").hover();
+    assert.deepEqual(await colours(), standalone);
+  }
+});

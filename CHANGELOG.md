@@ -4,6 +4,12 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 ## [Unreleased]
 
+Frostline fills the workbench frame and keeps its controls and score readouts legible in both light and dark themes. Hovering over a button preserves its background.
+
+| Package | Version |
+| --- | --- |
+| `@penguinharness/penguin-snowboard` | 0.3.0-rc.4 |
+
 Pocket Arcade shows its full-colour icon beside the games list title. The games list and cabinets follow the workbench theme, and controls keep their own colours on hover.
 
 | Package | Version |
@@ -377,6 +383,10 @@ LoL Worlds Anthems names its full-colour icon, `color-icon.svg`, beside its mono
 ### @penguinharness/pocket-arcade 0.2.0-rc.4
 
 Pocket Arcade shows its full-colour icon beside the games list title. The games list and cabinets follow the workbench theme, and controls keep their own colours on hover.
+
+### @penguinharness/penguin-snowboard 0.3.0-rc.4
+
+Frostline fills the workbench frame and keeps its controls and score readouts legible in both light and dark themes. Hovering over a button preserves its background.
 
 ## [2026.12.14]
 

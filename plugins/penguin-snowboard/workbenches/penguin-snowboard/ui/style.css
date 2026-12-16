@@ -32,6 +32,12 @@ html,
   margin: 0;
   overflow: hidden;
 }
+/* The workbench gives ordinary pages a gutter and a theme foreground.
+   The course fills the frame and draws its readouts on navy. */
+body {
+  padding: 0;
+  color: inherit;
+}
 .library {
   position: absolute;
   width: 0;
@@ -49,6 +55,8 @@ svg {
   flex: none;
 }
 #slope {
+  /* Keep the button faces under the frame's hover rule. */
+  --wb-hover: transparent;
   position: relative;
   isolation: isolate;
   touch-action: none;
@@ -111,6 +119,7 @@ button.held {
 #close,
 .controls button,
 #launch {
+  --wb-hover: var(--navy);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -223,7 +232,7 @@ button.held {
   font-size: 16px;
   line-height: 1.2;
 }
-.modes [aria-pressed="true"] {
+.modes button[aria-pressed="true"] {
   background: var(--foam);
   border-radius: 9px;
   color: var(--navy);
