@@ -227,10 +227,11 @@ export const works = [
   },
   {
     slug: "bazhu-northern-tour",
-    ...first,
+    version: "0.1.0-rc.4",
+    workbenchVersion: "2026.12.15.3",
     kind: "animations",
     id: "a02d541adc0853ba",
-    name: "Northern Tour · Qin & Bear",
+    name: "Northern Tour · Royal Ride",
     zh: "北巡 · 秦始皇骑北极熊",
     description:
       "A 2D SVG animation of Qin Shi Huang riding a polar bear across the snow. By 白龙娘 on 粑猪游戏厅, made with GPT-6.3 Astra. Runs offline.",

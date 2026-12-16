@@ -16,7 +16,7 @@ The App Center, sidebar and market now use the same square artwork for each app.
 | `@penguinharness/bazhu-dryfall` | 0.1.0-rc.3 |
 | `@penguinharness/bazhu-dustfall` | 0.1.0-rc.3 |
 | `@penguinharness/bazhu-musa` | 0.1.0-rc.3 |
-| `@penguinharness/bazhu-northern-tour` | 0.1.0-rc.3 |
+| `@penguinharness/bazhu-northern-tour` | 0.1.0-rc.4 |
 | `@penguinharness/bazhu-pelican-svg` | 0.1.0-rc.3 |
 | `@penguinharness/bazhu-petal-tide` | 0.1.0-rc.3 |
 | `@penguinharness/bazhu-sea-breeze` | 0.1.0-rc.3 |
@@ -48,9 +48,16 @@ The App Center, sidebar and market now use the same square artwork for each app.
 | `@penguinharness/question-desk` | 0.1.0-rc.3 |
 | `@penguinharness/reading-desk` | 0.2.20-rc.3 |
 | `@penguinharness/screen-studio` | 1.0.2 |
-| `@penguinharness/study-map` | 1.3.0-rc.5 |
+| `@penguinharness/study-map` | 1.3.0-rc.6 |
 | `@penguinharness/tabletop-desk` | 0.2.19-rc.3 |
 | `@penguinharness/worlds-anthems` | 0.1.0-rc.8 |
+
+Study Map's colour icon, in the app's header, is drawn in the app's own blue instead of teal, so it matches the app. 北巡 · 秦始皇骑北极熊 is now “Northern Tour · Royal Ride” in English. The 粑猪游戏厅 workflow now opens every work in headless Chromium on each change and checks that it starts offline and that the keyboard reaches it in a frame like the app's.
+
+| Package | Version |
+| --- | --- |
+| `@penguinharness/bazhu-northern-tour` | 0.1.0-rc.3 |
+| `@penguinharness/study-map` | 1.3.0-rc.5 |
 
 Every App Center app in this repository shows its own mark on its App Center tile, its sidebar row and its plugin-market card. Until now 23 of the 25 showed the default app icon there, because PenguinHarness draws a plugin's own icon on those tiles only when it is a monochrome SVG, and theirs were in colour. Each mark is drawn from the running app: a game's own character, vehicle or scene (Frostline's penguin on its board, the red kart of Aurora Drift, the piglet of Piggy Sticker World), and for a tool the job it does. The same drawing in colour is each app's icon on its own page.
 
@@ -221,9 +228,9 @@ Dustfall · Desert FPS names its full-colour icon, `color-icon.svg`, beside its 
 
 Arc · Banana Epic Film names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
 
-### @penguinharness/bazhu-northern-tour 0.1.0-rc.3
+### @penguinharness/bazhu-northern-tour 0.1.0-rc.4
 
-Northern Tour · Qin & Bear names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
+Northern Tour · Royal Ride names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
 
 ### @penguinharness/bazhu-pelican-svg 0.1.0-rc.3
 
@@ -349,7 +356,7 @@ Reading Desk names its full-colour icon, `color-icon.svg`, beside its monochrome
 
 Screen Studio · Recorder names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
 
-### @penguinharness/study-map 1.3.0-rc.5
+### @penguinharness/study-map 1.3.0-rc.6
 
 Study Map · Code Reader names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
 
