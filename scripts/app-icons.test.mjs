@@ -5,6 +5,9 @@
 // launchers. Its full-colour icon (`colorIcon`), which a host that knows the field draws filling
 // the tile before the mark, must be an SVG that paints in colours of its own or a raster image, at
 // most 256 KB, an SVG passing the same deny-list. A host that predates `colorIcon` ignores it.
+// Given a package in the catalogue, the independent preview, its card, and its
+// installed workbench must all present the same unmasked image.
+import { appIcon } from "./app-art.mjs";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -132,6 +135,13 @@ describe("a plugin's full-colour icon", () => {
   for (const slug of plugins)
     it(`${slug} names a colour icon the host draws, wherever it ships one`, () => {
       const { dir, colours } = iconsOf(slug);
+      if (colours.length) {
+        const published = read(path.join(dir, "color-icon.svg"));
+        expect(published).toBe(appIcon(slug));
+        expect(published).not.toContain("<clipPath");
+        for (const [where, base, file] of colours)
+          expect(read(path.join(base, file)), where).toBe(published);
+      }
       // A package that ships a mark beside a colour drawing names the colour one too.
       if (existsSync(path.join(dir, "mark.svg")))
         expect(

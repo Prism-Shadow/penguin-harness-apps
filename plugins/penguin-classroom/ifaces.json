@@ -26,6 +26,7 @@
             "shortDescription": "Turn a paper, link or topic into lessons and quizzes.",
             "shortDescriptionZh": "读论文、上短课、做练习，答错后再试一次。",
             "category": "utilities",
+            "colorIcon": "color-icon.svg",
             "icon": "icon.svg",
             "preinstall": false
           }

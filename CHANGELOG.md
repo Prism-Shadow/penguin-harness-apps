@@ -4,7 +4,7 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 ## [Unreleased]
 
-Every App Center app and 粑猪游戏厅 work now also names its full-colour icon (Penguin Hut's is new, drawn from the hut's own penguin), so a PenguinHarness that draws plugin colour icons ([penguin-harness #2254](https://github.com/Prism-Shadow/penguin-harness/pull/2254)) shows the app's own colour drawing on its App Center tile, its sidebar row and its plugin-market card, rounded and shaded like the built-in apps. Docks and launchers keep the monochrome mark, and a PenguinHarness that predates the field keeps drawing the mark as before. The colour icon is `color-icon.svg`: for an app that already had a colour `icon.svg`, the same drawing without its own rounded corners, since the host's tile shape rounds it, while `icon.svg` keeps its corners for the app's own page. `npm test` now also checks that every named colour icon exists, is at most 256 KB and is a colour SVG the host accepts or a raster image.
+The App Center, sidebar and market now use the same square artwork for each app. The host masks the corners. The market index can publish the package's `color-icon.svg` independently, so the market can show it before installation. Apps with a rounded header icon derive it from the same drawing. Docks and toolbars retain the monochrome mark.
 
 | Package | Version |
 | --- | --- |
@@ -27,6 +27,7 @@ Every App Center app and 粑猪游戏厅 work now also names its full-colour ico
 | `@penguinharness/character-chat` | 0.3.0-rc.5 |
 | `@penguinharness/christmas-tree` | 1.0.2 |
 | `@penguinharness/daily-draw` | 0.2.19-rc.3 |
+| `@penguinharness/design-styles` | 0.1.1 |
 | `@penguinharness/english-workbench` | 0.3.2 |
 | `@penguinharness/fridge-keeper` | 0.2.19-rc.3 |
 | `@penguinharness/harbor-pulse` | 1.4.2 |
@@ -36,6 +37,7 @@ Every App Center app and 粑猪游戏厅 work now also names its full-colour ico
 | `@penguinharness/midnight-rhythm` | 0.2.0-rc.10 |
 | `@penguinharness/party-charades` | 0.2.19-rc.3 |
 | `@penguinharness/pelican-post` | 1.1.2 |
+| `@penguinharness/penguin-classroom` | 0.1.0-rc.4 |
 | `@penguinharness/penguin-hut` | 0.1.1 |
 | `@penguinharness/penguin-snowboard` | 0.3.0-rc.3 |
 | `@penguinharness/perler-studio` | 0.2.22 |
@@ -43,6 +45,7 @@ Every App Center app and 粑猪游戏厅 work now also names its full-colour ico
 | `@penguinharness/pocket-arcade` | 0.2.0-rc.3 |
 | `@penguinharness/privacy-guard` | 1.0.2 |
 | `@penguinharness/pybot-workbench` | 0.1.2 |
+| `@penguinharness/question-desk` | 0.1.0-rc.3 |
 | `@penguinharness/reading-desk` | 0.2.20-rc.3 |
 | `@penguinharness/screen-studio` | 1.0.2 |
 | `@penguinharness/study-map` | 1.3.0-rc.5 |
@@ -298,9 +301,21 @@ Party Charades names its full-colour icon, `color-icon.svg`, beside its monochro
 
 Pelican Bike · 3D Cycling names its full-colour icon, `color-icon.svg`, beside its monochrome mark. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the mark.
 
+### @penguinharness/design-styles 0.1.1
+
+The gallery now uses a fan of swatches in the market and App Center.
+
+### @penguinharness/penguin-classroom 0.1.0-rc.4
+
+The classroom penguin wears a graduation cap on the new app icon.
+
+### @penguinharness/question-desk 0.1.0-rc.3
+
+Q&A Desk now shows a white speech bubble on a violet tile.
+
 ### @penguinharness/penguin-hut 0.1.1
 
-Penguin Hut · Virtual Pet gains a full-colour icon, `color-icon.svg`: the hut's penguin in its scarf under a dusk sky, drawn from the app's own art. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the monochrome icon.
+Penguin Hut · Virtual Pet gains a full-colour icon, `color-icon.svg`: the hut's penguin in a red scarf under a star. A PenguinHarness that draws plugin colour icons shows it on the App Center tile, the sidebar row and the plugin-market card; an older one keeps drawing the monochrome icon.
 
 ### @penguinharness/penguin-snowboard 0.3.0-rc.3
 

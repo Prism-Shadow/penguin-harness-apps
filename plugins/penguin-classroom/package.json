@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/penguin-classroom",
-  "version": "0.1.0-rc.3",
+  "version": "0.1.0-rc.4",
   "description": "Learn from a paper, a link or a topic with short lessons, practice questions and feedback.",
   "keywords": [
     "penguin-plugin",
@@ -20,6 +20,7 @@
   },
   "files": [
     "icon.svg",
+    "color-icon.svg",
     "workbenches",
     "ifaces.json",
     "LICENSE",

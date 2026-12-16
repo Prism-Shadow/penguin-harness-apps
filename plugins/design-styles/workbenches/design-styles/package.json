@@ -1,14 +1,15 @@
 {
   "name": "design-styles-workbench",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "penguin": {
-    "version": "2026.12.10.1",
+    "version": "2026.12.15.1",
     "appCenter": {
       "show": true,
       "title": "Design Style Library",
       "titleZh": "设计风格库",
-      "icon": "ui/icon.svg"
+      "icon": "ui/icon.svg",
+      "colorIcon": "ui/color-icon.svg"
     },
     "modules": [
       {

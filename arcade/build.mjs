@@ -2,6 +2,7 @@
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { readFile, writeFile, mkdir, copyFile } from "node:fs/promises";
+import { appIcon } from "../scripts/app-art.mjs";
 import { createHash } from "node:crypto";
 import { buildOriginal } from "./original.mjs";
 import { execFileSync } from "node:child_process";
@@ -179,18 +180,10 @@ for (const game of games) {
       adaptAudio(original, game.source),
     );
   } else await buildOriginal(game, ui);
-  const icon =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
-    game.icon +
-    "</svg>\n";
+  const icon = appIcon(id, true);
   await writeFile(path.join(pkg, "icon.svg"), icon);
   await writeFile(path.join(ui, "icon.svg"), icon);
-  // The same drawing without its own rounded corners, the plugin's `colorIcon`: a host that knows
-  // the field draws it filling the app's tile, whose shape rounds it.
-  const colorIcon = icon.replace(
-    '<rect width="64" height="64" rx="14" ',
-    '<rect width="64" height="64" ',
-  );
+  const colorIcon = appIcon(id);
   await writeFile(path.join(pkg, "color-icon.svg"), colorIcon);
   await writeFile(path.join(ui, "color-icon.svg"), colorIcon);
   // The monochrome mark (`icon`): what a host without colour icons draws on the app's tile, and
