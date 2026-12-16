@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/design-styles",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Install ten UI design style Skills onto any Agent of the Project from one gallery: tokens, typography, components, a reference card and an offline example page per style.",
   "keywords": [
     "penguin-plugin",
@@ -28,6 +28,7 @@
   },
   "files": [
     "icon.svg",
+    "color-icon.svg",
     "src",
     "workbenches",
     "ifaces.json",

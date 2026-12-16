@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/question-desk",
-  "version": "0.1.0-rc.2",
+  "version": "0.1.0-rc.3",
   "description": "Ask questions about PenguinHarness, check references and keep a searchable record of answers.",
   "keywords": [
     "penguin-plugin",
@@ -19,6 +19,7 @@
   },
   "files": [
     "icon.svg",
+    "color-icon.svg",
     "workbenches",
     "ifaces.json",
     "LICENSE",

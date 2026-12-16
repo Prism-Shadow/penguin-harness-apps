@@ -20,6 +20,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
           "纯 Python 规则本地对话、白盒链路透视与 Agent 自动进化闭环。",
         category: "software-development",
         icon: "mark.svg",
+        colorIcon: "color-icon.svg",
         preinstall: false,
         quickStart: {
           prompt:

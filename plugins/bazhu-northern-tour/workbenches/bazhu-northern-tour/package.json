@@ -1,14 +1,15 @@
 {
   "name": "bazhu-northern-tour-workbench",
-  "version": "0.1.0-rc.3",
+  "version": "0.1.0-rc.4",
   "type": "module",
   "penguin": {
-    "version": "2026.12.15.2",
+    "version": "2026.12.15.3",
     "appCenter": {
       "show": true,
       "title": "Northern Tour · Royal Ride",
       "titleZh": "北巡 · 秦始皇骑北极熊",
-      "icon": "ui/mark.svg"
+      "icon": "ui/mark.svg",
+      "colorIcon": "ui/color-icon.svg"
     },
     "modules": [
       {

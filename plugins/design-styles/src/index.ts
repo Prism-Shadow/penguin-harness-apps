@@ -24,6 +24,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         shortDescriptionZh: "从图鉴中挑选界面设计风格 Skill，装到任一 Agent。",
         category: "software-development",
         icon: "icon.svg",
+        colorIcon: "color-icon.svg",
         preinstall: false,
         quickStart: {
           prompt:

@@ -1,14 +1,15 @@
 {
   "name": "question-desk-workbench",
-  "version": "0.1.0-rc.2",
+  "version": "0.1.0-rc.3",
   "type": "module",
   "penguin": {
-    "version": "2026.12.15.3",
+    "version": "2026.12.15.4",
     "appCenter": {
       "show": true,
       "icon": "ui/icon.svg",
       "title": "Q&A Desk",
-      "titleZh": "问答助手"
+      "titleZh": "问答助手",
+      "colorIcon": "ui/color-icon.svg"
     },
     "modules": [
       {

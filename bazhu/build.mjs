@@ -5,6 +5,7 @@
 // only checks that file against the digest and length meta.json recorded at download. Everything
 // else under plugins/<slug>/ is its output and is committed; edit the catalog or shared/ and run
 // `node bazhu/build.mjs` again rather than editing a plugin by hand.
+import { appIcon } from "../scripts/app-art.mjs";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -182,6 +183,7 @@ export function render(work, meta, shared) {
       },
       files: [
         "icon.svg",
+        "color-icon.svg",
         "mark.svg",
         "ifaces.json",
         "workbenches",
@@ -221,6 +223,7 @@ export function render(work, meta, shared) {
                 descriptionZh,
                 category: "entertainment",
                 icon: "mark.svg",
+                colorIcon: "color-icon.svg",
                 preinstall: false,
               },
             ],
@@ -253,6 +256,7 @@ export function render(work, meta, shared) {
           title: name,
           titleZh: zh,
           icon: "ui/mark.svg",
+          colorIcon: "ui/color-icon.svg",
         },
         modules: [
           {
@@ -320,12 +324,12 @@ export function render(work, meta, shared) {
       ) +
       ";\n",
   );
-  const icon =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
-    work.icon +
-    "</svg>\n";
+  const icon = appIcon(slug, true);
   files.set("icon.svg", icon);
   files.set(`${wb}/ui/icon.svg`, icon);
+  const colorIcon = appIcon(slug);
+  files.set("color-icon.svg", colorIcon);
+  files.set(`${wb}/ui/color-icon.svg`, colorIcon);
   const mark =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
     work.mark +

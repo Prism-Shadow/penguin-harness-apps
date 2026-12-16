@@ -1,14 +1,15 @@
 {
   "name": "aurora-drift-workbench",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "type": "module",
   "penguin": {
-    "version": "2026.12.15.1",
+    "version": "2026.12.15.2",
     "appCenter": {
       "show": true,
       "title": "Aurora Drift · Kart Racing",
       "titleZh": "极光漂移 · 3D 卡丁车竞速",
-      "icon": "ui/mark.svg"
+      "icon": "ui/mark.svg",
+      "colorIcon": "ui/color-icon.svg"
     },
     "modules": [
       {

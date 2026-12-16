@@ -5,9 +5,7 @@ const plugin = new URL("../", import.meta.url);
 const workbench = new URL("workbenches/pocket-arcade/", plugin);
 const read = (url) => readFileSync(url, "utf8");
 
-it("shows its own mark, not the default icon, on App Center and market tiles", () => {
-  // The host draws a plugin's own icon on those tiles only when every paint in it is
-  // currentColor or none; any other icon gets the default app icon.
+it("keeps a monochrome mark alongside the full-colour Pocket Arcade tile", () => {
   const penguin = JSON.parse(read(new URL("package.json", workbench))).penguin;
   const ifaces = JSON.parse(read(new URL("ifaces.json", plugin)));
   const [card] = Object.values(ifaces.modules).flatMap(

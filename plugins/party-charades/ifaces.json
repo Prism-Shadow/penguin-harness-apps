@@ -27,6 +27,7 @@
       "shortDescriptionZh": "两队轮流看词比划，限时猜词计分。",
       "category": "entertainment",
       "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "Show me how to get started with Party Charades in the App Center.",

@@ -3,12 +3,13 @@
   "version": "1.0.0",
   "type": "module",
   "penguin": {
-    "version": "2026.12.15.1",
+    "version": "2026.12.15.2",
     "appCenter": {
       "show": true,
       "title": "Daily Draw · Journaling",
       "titleZh": "每日一签 · 抽签写感想",
-      "icon": "ui/mark.svg"
+      "icon": "ui/mark.svg",
+      "colorIcon": "ui/color-icon.svg"
     },
     "modules": [
       {

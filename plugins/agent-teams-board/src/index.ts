@@ -20,6 +20,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         shortDescriptionZh: "查看四路并行评审与汇总任务依赖。",
         category: "software-development",
         icon: "mark.svg",
+        colorIcon: "color-icon.svg",
         preinstall: false,
         quickStart: {
           prompt:

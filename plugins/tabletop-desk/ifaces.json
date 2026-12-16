@@ -27,6 +27,7 @@
       "shortDescriptionZh": "记录队员、轮次、骰点与场景笔记。",
       "category": "entertainment",
       "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "Show me how to get started with Tabletop Desk in the App Center.",

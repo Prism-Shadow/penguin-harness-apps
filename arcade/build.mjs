@@ -2,6 +2,7 @@
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { readFile, writeFile, mkdir, copyFile } from "node:fs/promises";
+import { appIcon } from "../scripts/app-art.mjs";
 import { createHash } from "node:crypto";
 import { buildOriginal } from "./original.mjs";
 import { execFileSync } from "node:child_process";
@@ -44,6 +45,7 @@ for (const game of games) {
     },
     files: [
       "icon.svg",
+      "color-icon.svg",
       "mark.svg",
       "ifaces.json",
       "workbenches",
@@ -81,6 +83,7 @@ for (const game of games) {
               descriptionZh,
               category: "entertainment",
               icon: "mark.svg",
+              colorIcon: "color-icon.svg",
               preinstall: false,
             },
           ],
@@ -107,7 +110,13 @@ for (const game of games) {
     type: "module",
     penguin: {
       version: game.workbenchVersion ?? "2026.11.19.2",
-      appCenter: { show: true, title, titleZh, icon: "ui/mark.svg" },
+      appCenter: {
+        show: true,
+        title,
+        titleZh,
+        icon: "ui/mark.svg",
+        colorIcon: "ui/color-icon.svg",
+      },
       modules: [
         {
           name: "Workbench",
@@ -171,13 +180,14 @@ for (const game of games) {
       adaptAudio(original, game.source),
     );
   } else await buildOriginal(game, ui);
-  const icon =
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
-    game.icon +
-    "</svg>\n";
+  const icon = appIcon(id, true);
   await writeFile(path.join(pkg, "icon.svg"), icon);
   await writeFile(path.join(ui, "icon.svg"), icon);
-  // The monochrome mark the App Center and the plugin market draw on the app's tile.
+  const colorIcon = appIcon(id);
+  await writeFile(path.join(pkg, "color-icon.svg"), colorIcon);
+  await writeFile(path.join(ui, "color-icon.svg"), colorIcon);
+  // The monochrome mark (`icon`): what a host without colour icons draws on the app's tile, and
+  // the bare glyph in docks and launchers.
   const mark =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">' +
     game.mark +

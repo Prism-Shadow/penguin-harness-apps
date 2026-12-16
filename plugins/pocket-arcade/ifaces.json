@@ -27,6 +27,7 @@
             "descriptionZh": "十款原创像素小游戏，支持键盘、触屏和离线游玩。",
             "category": "entertainment",
             "icon": "mark.svg",
+            "colorIcon": "color-icon.svg",
             "preinstall": false
           }
         ],

@@ -3,12 +3,13 @@
   "version": "0.1.0-rc.6",
   "type": "module",
   "penguin": {
-    "version": "2026.12.15.4",
+    "version": "2026.12.15.5",
     "appCenter": {
       "show": true,
       "title": "LoL Worlds Anthems",
       "titleZh": "英雄联盟全球总决赛主题曲",
-      "icon": "ui/mark.svg"
+      "icon": "ui/mark.svg",
+      "colorIcon": "ui/color-icon.svg"
     },
     "modules": [
       {

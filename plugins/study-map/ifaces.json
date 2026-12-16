@@ -27,6 +27,7 @@
             "shortDescriptionZh": "沿 Archify 架构图和章节树核对源码与文档。",
             "category": "utilities",
             "icon": "mark.svg",
+            "colorIcon": "color-icon.svg",
             "preinstall": false,
             "quickStart": {
               "prompt": "Help me identify an entry point in this project to explore with Study Map.",

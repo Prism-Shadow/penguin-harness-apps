@@ -27,6 +27,7 @@
       "shortDescriptionZh": "点读、跟读、词句库与每日练习。",
       "category": "utilities",
       "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
       "preinstall": false,
       "quickStart": {
        "prompt": "Add a fourth book to the English workbench's classics: two passages from the public-domain text of Jane Eyre, with annotated words and a Chinese translation, in the same format as the other books.",

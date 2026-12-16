@@ -28,6 +28,7 @@
       "category": "utilities",
       "preinstall": false,
       "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
       "quickStart": {
        "prompt": "Help me turn my Reading Desk notebook into a chapter-by-chapter study guide.",
        "promptZh": "帮我把阅读工作台导出的笔记整理成按章节复习的提纲。",

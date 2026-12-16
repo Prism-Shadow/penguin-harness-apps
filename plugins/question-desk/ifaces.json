@@ -27,6 +27,7 @@
       "shortDescriptionZh": "随时追问，保存带有来源的回答。",
       "category": "office-productivity",
       "preinstall": false,
+      "colorIcon": "color-icon.svg",
       "icon": "icon.svg"
      }
     ],

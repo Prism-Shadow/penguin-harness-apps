@@ -86,8 +86,9 @@ describe("粑猪游戏厅 works as plugins", () => {
       });
 
       it("shows its own mark, not the default icon, on App Center and market tiles", () => {
-        // The host draws a plugin's own icon on those tiles only when every paint in it is
-        // currentColor or none; any other icon gets the default app icon.
+        // Where the host draws no colour icon (an older host, or one that fails to load), it draws
+        // the plugin's own icon on those tiles only when every paint in it is currentColor or
+        // none; any other icon gets the default app icon.
         const penguin = JSON.parse(read(path.join(wb, "package.json"))).penguin;
         const ifaces = JSON.parse(read(path.join(dir, "ifaces.json")));
         const [card] = Object.values(ifaces.modules).flatMap(
