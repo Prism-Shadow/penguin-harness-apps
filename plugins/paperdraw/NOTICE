@@ -1,0 +1,18 @@
+PaperDraw for PenguinHarness
+
+Original project
+PaperDraw by Zixiang Xu (@xzx34)
+https://github.com/xzx34/PaperDraw
+https://github.com/xzx34/PaperDraw/tree/5de7daa9ecdf3330607050f0fb92587243514d58
+Apache License, Version 2.0 (see LICENSE)
+
+PenguinHarness adaptation by Prism-Shadow contributors
+The Skill and workbench adapt PaperDraw's planning, independent drafts,
+author selection, refinement, proofreading and print workflow. They use
+PenguinHarness tools and project models in place of the upstream harness
+and model adapters. The Skill includes new guidance on exchanging editable
+SVG drawings and checking them at publication size.
+
+The upstream reference image from TrustGen (Yue Huang et al., Figure 5,
+https://arxiv.org/abs/2502.14296), example images, fonts and Python
+dependencies are not distributed with this plugin.
