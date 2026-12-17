@@ -6,6 +6,14 @@ try {
 } catch {}
 export const lang = /^zh/i.test(locale) ? "zh" : "en";
 const labels = {
+  editLabels: ["Edit labels", "编辑标注"],
+  createVersion: ["Save as a new version", "存为新版本"],
+  noLabels: [
+    "This SVG has no editable text labels.",
+    "这张 SVG 没有可编辑的文字标注。",
+  ],
+  label: ["Label", "标注"],
+
   credit: [
     "Based on Zixiang Xu’s PaperDraw ↗",
     "原作 Zixiang Xu · PaperDraw ↗",

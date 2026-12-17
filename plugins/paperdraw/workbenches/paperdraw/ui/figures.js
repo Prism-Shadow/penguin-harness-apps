@@ -86,7 +86,7 @@ export function sampleFigure(kind, lang = "en") {
   if (kind !== "line") throw Error(languages[zh ? "zh" : "en"].invalid);
   const names = zh
     ? "数据占比,联合训练,微调,冻结编码器"
-    : "Data,Joint training,Fine-tuning,Frozen encoder";
+    : "Data,Joint,Fine-tuned,Frozen";
   return {
     ...base,
     xLabel: zh ? "训练数据占比 (%)" : "Training data (%)",
@@ -430,7 +430,7 @@ function chart(ctx, input, xLabel, yLabel) {
     bar,
     t,
   );
-  xLabel ??= data.xName;
+  xLabel ||= data.xName;
   if (!xLabel || !yLabel) warnings.add(t.missing);
   if (bar && ctx.variant === 2)
     return horizontalBars(ctx, data, scales, xLabel, yLabel);

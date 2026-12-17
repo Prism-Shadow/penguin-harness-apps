@@ -38,6 +38,10 @@ function sourceFile(text) {
   }
   if (
     !["line", "bar", "flow"].includes(kind) ||
+    ![0, 1, 2].includes(variant) ||
+    !["ocean", "earth", "mono"].includes(palette) ||
+    !["sans", "serif"].includes(font) ||
+    !Number.isInteger(fontSize) ||
     ![xLabel, yLabel].every((v) => typeof v === "string" && v.length <= 100)
   )
     throw Error(t.invalid);

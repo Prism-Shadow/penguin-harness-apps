@@ -53,6 +53,12 @@
         <section>
           <div class="row">
             <label for="source" id="sourceLabel"></label
+            ><button
+              id="editLabels"
+              class="plain"
+              data-i="editLabels"
+              hidden
+            ></button
             ><button id="reset" class="plain" data-i="sample"></button>
           </div>
           <textarea
@@ -137,6 +143,18 @@
         </div>
       </article>
     </main>
+    <dialog id="labels" aria-labelledby="labelTitle">
+      <form id="labelForm">
+        <div class="row">
+          <h2 id="labelTitle" data-i="editLabels"></h2>
+          <button type="button" class="close" data-icon="close"></button>
+        </div>
+        <div id="fields"></div>
+        <div class="end">
+          <button class="primary" data-i="createVersion"></button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="action" aria-labelledby="aTitle">
       <form id="request">
         <div class="row">

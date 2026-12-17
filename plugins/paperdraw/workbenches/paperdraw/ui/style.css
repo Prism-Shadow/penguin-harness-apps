@@ -213,13 +213,16 @@ textarea {
   white-space: pre;
   overflow: auto;
 }
-#source:invalid {
+#source[aria-invalid="true"] {
   border-color: var(--danger);
 }
+#source[data-flow],
 #source[data-svg] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  min-height: 280px;
+}
+#source[data-svg] {
+  min-height: 260px;
 }
 #hint {
   margin-top: -5px;
@@ -250,12 +253,32 @@ textarea {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
+#axes {
+  grid-template-columns: 1fr;
+  gap: 7px;
+}
+#axes label {
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: center;
+}
+#fields {
+  display: grid;
+  gap: 9px;
+  max-height: 56dvh;
+  overflow: auto;
+  padding: 5px;
+}
+#fields label {
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: center;
+}
 .swatch {
   display: flex;
   gap: 3px;
 }
 .swatch i {
   width: 14px;
+  outline: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
   height: 12px;
   border-radius: 2px;
 }
@@ -319,7 +342,8 @@ article {
   text-align: center;
 }
 .strip {
-  padding: 12px var(--gap) 20px;
+  /* Reserve the host’s floating shortcut in the bottom corner. */
+  padding: 12px max(72px, var(--gap)) 20px var(--gap);
 }
 #drafts {
   display: flex;
@@ -333,7 +357,7 @@ article {
   flex-direction: column;
   gap: 6px;
   flex: 1;
-  max-width: 340px;
+  max-width: 380px;
   min-width: 115px;
   font-size: 0.79rem;
 }
@@ -403,7 +427,7 @@ form .row {
 #grid img {
   display: block;
   width: 100%;
-  height: min(34vh, 390px);
+  height: clamp(140px, calc(44dvh - 118px), 360px);
   object-fit: contain;
   background: white;
 }
@@ -504,7 +528,7 @@ form .row {
     min-height: 120px;
   }
   .strip {
-    padding-block: 8px 12px;
+    padding: 8px var(--gap) 12px;
   }
   .toolbar {
     padding-block: 9px;

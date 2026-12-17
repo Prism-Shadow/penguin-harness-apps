@@ -92,6 +92,8 @@ function openVersion(spec) {
   $("evidence").hidden = !svg;
   $("context").value = spec.brief ?? "";
   $("reset").hidden = svg;
+  $("editLabels").hidden = !svg;
+  $("source").toggleAttribute("data-flow", flow);
   $("source").toggleAttribute("data-svg", svg);
   for (const id of ["source", "xLabel", "yLabel", "fontSize", "font"])
     $(id).value = spec[id] ?? "";
@@ -105,7 +107,16 @@ for (const b of elements("[data-kind]")) {
     const kind = b.dataset.kind;
     if (kind === current.kind) return;
     if (kind === "svg") {
-      if (figure) openVersion(vector(figure, context()));
+      if (figure) {
+        const spec = vector(figure, context());
+        try {
+          if (spec.brief.length > 30000) throw Error(t.fileSize);
+          preview(spec);
+          openVersion(spec);
+        } catch (e) {
+          showError(e.message);
+        }
+      }
       return;
     }
     const chart = (k) => k === "line" || k === "bar";
@@ -132,6 +143,17 @@ function context() {
 $("reset").onclick = () => openVersion(sampleFigure(current.kind, lang));
 for (const id of ["source", "xLabel", "yLabel", "font", "fontSize"])
   $(id).oninput = () => {
+    // A replacement CSV must never inherit the sample's measurements or units.
+    if (
+      id === "source" &&
+      example() &&
+      current.kind !== "flow" &&
+      current.source.split("\n")[0] !== $("source").value.split("\n")[0]
+    ) {
+      const initial = sampleFigure(current.kind, lang);
+      for (const key of ["xLabel", "yLabel"])
+        if (current[key] === initial[key]) current[key] = $(key).value = "";
+    }
     current[id] = id === "fontSize" ? Number($(id).value) : $(id).value;
     render();
   };
@@ -227,7 +249,8 @@ function render() {
   $("source").setAttribute("aria-invalid", !figure);
   $("preview").hidden = !figure;
   document.querySelector(".strip").hidden = choices.length < 2;
-  for (const id of ["review", "export", "refine"]) $(id).disabled = !figure;
+  for (const id of ["review", "export", "refine", "editLabels"])
+    $(id).disabled = !figure;
   document.querySelector("[data-kind=svg]").disabled = !figure && !svg;
   scale();
 }
@@ -252,7 +275,7 @@ function scale() {
 $("zoom").onchange = scale;
 $("compare").onclick = () => {
   $("galleryTitle").textContent = t.compare;
-  $("notice").textContent = t.pick;
+  $("notice").textContent = "";
   $("grid").replaceChildren(
     ...choices.map((item) =>
       card(
@@ -268,6 +291,46 @@ $("compare").onclick = () => {
   $("gallery").showModal();
 };
 
+// Change text nodes only. Preserve the placement and styling of nested tspans.
+$("editLabels").onclick = () => {
+  const xml = new DOMParser().parseFromString(figure.svg, "application/xml");
+  const targets = Array.from(xml.querySelectorAll("text,tspan")).flatMap(
+    (node) =>
+      Array.from(node.childNodes).filter(
+        (child) => child.nodeType === Node.TEXT_NODE && child.data.trim(),
+      ),
+  );
+  if (!targets.length) {
+    showError(t.noLabels);
+    return;
+  }
+  $("fields").replaceChildren();
+  const inputs = targets.map((node, index) => {
+    const label = el("label", t.label + " " + (index + 1));
+    const input = el("input");
+    input.value = node.data;
+    label.append(input);
+    $("fields").append(label);
+    return input;
+  });
+  $("labelForm").onsubmit = (e) => {
+    e.preventDefault();
+    for (const [index, input] of inputs.entries())
+      targets[index].data = input.value;
+    const revised = {
+      ...current,
+      source: new XMLSerializer().serializeToString(xml),
+    };
+    $("labels").close();
+    try {
+      preview(revised);
+      openVersion(revised);
+    } catch (error) {
+      showError(error.message);
+    }
+  };
+  $("labels").showModal();
+};
 $("import").onclick = () => $("file").click();
 $("file").onchange = async () => {
   const file = $("file").files[0];
