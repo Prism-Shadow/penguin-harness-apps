@@ -17,6 +17,7 @@
 | [企鹅小课堂](plugins/penguin-classroom/README.zh.md) | 用论文、链接或主题开课，逐节提问、答题和复习 | 原创工作台 |
 | [全球总决赛主题曲](plugins/worlds-anthems/README.zh.md) | 在线播放八首总决赛曲目，也可离线收听三首器乐曲 | PenguinHarness 示例任务 |
 | [LaTeX 论文写作台](plugins/latex-desk/README.zh.md) | 像 Overleaf 一样管理论文工程，源码旁看 PDF，编译消息归位到行，Agent 改写与审稿意见先看 Diff | 原创工作台 |
+| [PaperDraw 论文绘图](plugins/paperdraw/README.zh.md) | 从数据、SVG 或论文片段生成插图，比较构图、润色和校审 | [Zixiang Xu（@xzx34）的 PaperDraw](https://github.com/xzx34/PaperDraw) |
 | [Screen Studio 录屏工坊](plugins/screen-studio/README.zh.md) | 带弹簧物理自动缩放与原生鼠标追踪的录屏与演示视频工坊 | 原创工作台 |
 | [遥测与外传检测](plugins/privacy-guard/README.zh.md) | 本地拆解 macOS 应用包并监测实时网络流量，排查统计遥测、会话历史与本地代码库外传风险 | 原创工作台 |
 | [电子圣诞树](plugins/christmas-tree/README.zh.md) | 七层枝冠的星尘圣诞树，支持 14 秒开场长镜头、落雪、烟花、无极调色、挂照片、背景音乐与摄像头手势指挥 | 原创工作台 |

@@ -1,0 +1,65 @@
+{
+ "hash": "274cca6490276e928614280b118c9808c4c48e4f739c9467f8e8101d2fd4019a",
+ "ifaces": {
+  "@penguinharness/paperdraw#PaperDrawPlugin": {
+   "name": "PaperDrawPlugin",
+   "methods": {},
+   "slots": {}
+  }
+ },
+ "types": {},
+ "modules": {
+  "PaperDrawPlugin": {
+   "name": "PaperDrawPlugin",
+   "kind": "component",
+   "requires": {},
+   "provides": {
+    "PaperDrawPlugin": "@penguinharness/paperdraw#PaperDrawPlugin"
+   },
+   "contributes": {
+    "PluginLibraryModule.cards": [
+     {
+      "id": "paperdraw.card",
+      "title": "PaperDraw",
+      "titleZh": "PaperDraw 论文绘图",
+      "descriptionZh": "从实验数据或论文片段绘制插图，并排选稿、润色和校审。基于 Zixiang Xu（@xzx34）的 PaperDraw 方法改编。",
+      "shortDescription": "Draw, compare and refine research figures for publication.",
+      "shortDescriptionZh": "用论文和实验数据绘图，比较多版构图并润色。",
+      "category": "office-productivity",
+      "preinstall": false,
+      "icon": "mark.svg",
+      "colorIcon": "color-icon.svg",
+      "quickStart": {
+       "prompt": "Use PaperDraw to design a figure from my manuscript. Show independent drafts for me to choose from before refining one.",
+       "promptZh": "用 PaperDraw 为我的论文设计插图，先让我比较几版独立构图，选稿后再润色。",
+       "skills": [
+        "paperdraw"
+       ]
+      }
+     }
+    ],
+    "PluginLibraryModule.skills": [
+     {
+      "id": "paperdraw.skill.paperdraw",
+      "name": "paperdraw",
+      "path": "skills/paperdraw"
+     }
+    ],
+    "PluginLibraryModule.workbenches": [
+     {
+      "id": "paperdraw.workbench.paperdraw",
+      "name": "paperdraw",
+      "path": "workbenches/paperdraw"
+     }
+    ]
+   },
+   "children": []
+  }
+ },
+ "plugin": {
+  "modules": [
+   "PaperDrawPlugin"
+  ],
+  "replaces": []
+ }
+}

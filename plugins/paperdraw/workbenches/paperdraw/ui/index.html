@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>PaperDraw</title>
+    <link rel="icon" href="color-icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img src="color-icon.svg" width="36" height="36" alt="" />
+        <div>
+          <h1>PaperDraw</h1>
+          <a
+            data-i="credit"
+            href="https://github.com/xzx34/PaperDraw"
+            rel="noopener noreferrer"
+            target="_blank"
+          ></a>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="import" data-icon="upload" data-i="import"></button>
+        <input
+          hidden
+          type="file"
+          id="file"
+          accept=".csv,.svg,.txt,.tex,.md,.json"
+        />
+        <button id="draw" data-icon="pen" data-i="draw"></button>
+        <button
+          id="export"
+          class="primary"
+          data-icon="download"
+          data-i="export"
+        ></button>
+      </div>
+    </header>
+    <main>
+      <aside id="settings">
+        <section>
+          <h2 data-i="kind"></h2>
+          <div id="kinds">
+            <button data-kind="line" data-icon="line" data-i="line"></button>
+            <button data-kind="bar" data-icon="bar" data-i="bar"></button>
+            <button data-kind="flow" data-icon="flow" data-i="flow"></button>
+            <button data-kind="svg" data-icon="code">SVG</button>
+          </div>
+        </section>
+        <section>
+          <div class="row">
+            <label for="source" id="sourceLabel"></label
+            ><button id="reset" class="plain" data-i="sample"></button>
+          </div>
+          <textarea
+            id="source"
+            spellcheck="false"
+            rows="8"
+            maxlength="120000"
+            aria-describedby="hint"
+          ></textarea>
+          <small id="hint"></small>
+          <div id="axes" class="pair">
+            <label
+              ><span data-i="xLabel"></span><input id="xLabel" maxlength="100"
+            /></label>
+            <label
+              ><span data-i="yLabel"></span><input id="yLabel" maxlength="100"
+            /></label>
+          </div>
+        </section>
+        <section id="appearance">
+          <h2 data-i="appearance"></h2>
+          <div id="palettes">
+            <button data-palette="ocean"><span data-i="ocean"></span></button>
+            <button data-palette="earth"><span data-i="earth"></span></button>
+            <button data-palette="mono"><span data-i="mono"></span></button>
+          </div>
+          <div class="pair">
+            <label
+              ><span data-i="font"></span
+              ><select id="font">
+                <option value="sans" data-i="sans"></option>
+                <option value="serif" data-i="serif"></option></select
+            ></label>
+            <label
+              ><span data-i="fontSize"></span
+              ><select id="fontSize"></select
+            ></label>
+          </div>
+        </section>
+        <section id="evidence" hidden>
+          <label
+            ><span data-i="evidence"></span
+            ><textarea id="context" rows="4" maxlength="30000"></textarea>
+          </label>
+        </section>
+      </aside>
+      <article>
+        <div class="toolbar">
+          <div class="actions">
+            <select id="history" hidden></select>
+            <strong id="previewLabel" data-i="preview"></strong>
+            <span id="demo" data-i="demo"></span>
+          </div>
+          <div class="actions">
+            <select id="zoom">
+              <option value="0" data-i="fit"></option>
+              <option value="85" data-i="single"></option>
+              <option value="178" data-i="double"></option>
+            </select>
+            <button id="refine" data-icon="adjust" data-i="refine"></button>
+            <button id="review" data-icon="check" data-i="review"></button>
+          </div>
+        </div>
+        <div id="stage">
+          <div class="canvas">
+            <img id="preview" hidden />
+            <p id="problem" role="alert" hidden></p>
+          </div>
+          <div id="warning" role="status" hidden></div>
+        </div>
+        <div class="strip">
+          <div class="row">
+            <h2 id="stripLabel"></h2>
+            <button
+              class="plain"
+              id="compare"
+              data-icon="compare"
+              data-i="compare"
+            ></button>
+          </div>
+          <div id="drafts"></div>
+        </div>
+      </article>
+    </main>
+    <dialog id="action" aria-labelledby="aTitle">
+      <form id="request">
+        <div class="row">
+          <h2 id="aTitle"></h2>
+          <button type="button" class="close" data-icon="close"></button>
+        </div>
+        <label id="instructions"
+          ><span id="requestLabel"></span
+          ><textarea id="brief" rows="8" required></textarea>
+        </label>
+        <label id="quality"
+          ><span data-i="count"></span
+          ><select id="count">
+            <option>1</option>
+            <option>2</option>
+            <option selected>4</option>
+          </select></label
+        >
+        <p id="privacy"></p>
+        <div class="end"><button class="primary" id="start"></button></div>
+      </form>
+    </dialog>
+    <dialog id="gallery" class="wide" aria-labelledby="galleryTitle">
+      <div class="row">
+        <h2 id="galleryTitle"></h2>
+        <button class="close" data-icon="close"></button>
+      </div>
+      <div id="grid"></div>
+      <p id="notice" role="status"></p>
+    </dialog>
+    <dialog id="save" aria-labelledby="saveTitle">
+      <form id="saveForm">
+        <div class="row">
+          <h2 id="saveTitle" data-i="export"></h2>
+          <button type="button" class="close" data-icon="close"></button>
+        </div>
+        <label
+          ><span data-i="filename"></span
+          ><input id="filename" value="figure-1" maxlength="90" required
+        /></label>
+        <label
+          ><span data-i="format"></span
+          ><select id="format">
+            <option value="svg" data-i="vector"></option>
+            <option value="png" data-i="raster"></option>
+            <option value="json" data-i="editable"></option></select
+        ></label>
+        <label id="widthLabel" hidden
+          ><span data-i="printWidth"></span
+          ><select id="width">
+            <option value="85" data-i="single"></option>
+            <option value="178" data-i="double" selected></option></select
+        ></label>
+        <p id="details"></p>
+        <div class="end">
+          <button
+            class="primary"
+            data-icon="download"
+            data-i="download"
+          ></button>
+        </div>
+      </form>
+    </dialog>
+    <div id="status" role="status" hidden></div>
+  </body>
+</html>

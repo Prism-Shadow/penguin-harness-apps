@@ -100,6 +100,16 @@ function canvas() {
       ),
     ) + dot(50, 50, 7, gold);
   return {
+    paperdraw: () =>
+      scene(
+        "#16598b",
+        rect(17, 14, 66, 72, 7, snow) +
+          line("M29 27V72H72", navy, 4) +
+          line("M31 57L44 44L56 51L72 30", "#126e9d", 4) +
+          dot(44, 44, 5, "#126e9d") +
+          dot(56, 51, 5, "#126e9d") +
+          dot(72, 30, 6, "#e57639"),
+      ),
     "study-map": () =>
       scene(
         blue,

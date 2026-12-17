@@ -1,0 +1,44 @@
+{
+  "name": "paperdraw-workbench",
+  "version": "0.1.0",
+  "type": "module",
+  "penguin": {
+    "version": "2026.12.17.1",
+    "appCenter": {
+      "show": true,
+      "icon": "ui/mark.svg",
+      "colorIcon": "ui/color-icon.svg",
+      "title": "PaperDraw",
+      "titleZh": "PaperDraw 论文绘图"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "requires": {
+          "host": {
+            "iface": "@prismshadow/penguin-server#WorkbenchHost",
+            "from": "Host"
+          }
+        },
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "paperdraw.main",
+              "key": "main",
+              "title": "PaperDraw",
+              "titleZh": "PaperDraw 论文绘图",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
