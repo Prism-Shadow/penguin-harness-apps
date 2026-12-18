@@ -4,7 +4,9 @@ PaperDraw lets an author discuss a paper, request a draft, choose a version and 
 
 ## Work on several figures in parallel
 
-While a method diagram is rendering, choose **New chat** in the same tab and send the data for an experiment plot. Use **History** to switch between chats and check progress. Switching leaves both requests running. Each reply, including any error, belongs to the chat that sent the request.
+While a method diagram is rendering, choose **New chat** in the **Chats** sidebar and send the data for an experiment plot. On desktop, the list stays visible to the left of the conversation. On narrow screens, use the button at the top left to open it.
+
+Check each chat’s status in the list. When a reply arrives in the other chat, look for the unread indicator and select that chat to review the result. Switching leaves pending requests running. Each reply, including any error, belongs to the chat that sent the request.
 
 Keep revisions in the original chat so they use its evidence and selected figure. For a separate design, attach the relevant material in the new chat. If the tab can save its history, refreshing reconnects to accepted requests in all chats without resubmitting them.
 

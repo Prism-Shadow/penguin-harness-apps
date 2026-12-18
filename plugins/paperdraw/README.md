@@ -12,7 +12,9 @@ Install the plugin on an Agent, configure a default model for the project and op
 
 Each request names the PaperDraw Skill and includes its full instructions. Expand the Skill label above a reply to see which version was sent. The workbench streams the assistant’s explanation and shows progress as the drawing takes shape. It displays each figure after validation.
 
-To draw several figures in parallel, choose **New chat** while a figure is rendering. Use **History** to switch between chats and check progress. Each chat handles one request at a time and keeps its own materials and drafts. If the tab can save its history, refreshing reconnects to all accepted requests.
+To draw another figure in parallel, choose **New chat** in the **Chats** sidebar on the left. The list shows each chat’s status and flags unread replies. Select a chat to switch to it. On narrow screens, open the list with the button at the top left.
+
+Each chat handles one request at a time and keeps its own materials and drafts. If the tab can save its history, refreshing reconnects to all accepted requests.
 
 Paste a passage or attach a PDF with selectable text, TXT, Markdown, TeX, CSV, TSV or a [static SVG](skills/paperdraw/references/workbench.md). You can also import a JSON file exported by PaperDraw. For a plot, include the original measurements. The workbench extracts PDF text locally. For a scan, run OCR first or paste the relevant passage.
 
