@@ -80,23 +80,24 @@ async function raster(figure, mm) {
   ctx.fillStyle = "white";
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(img, 0, 0, width, height);
-  const blob = await new Promise((resolve) =>
-    canvas.toBlob(resolve, "image/png"),
-  );
-  if (!blob) throw Error(t.pngError);
-  return blob;
+  // Avoid relying on an idle callback to finish a download after the author
+  // has switched tabs. The pixel cap bounds the size of this one-off export.
+  const url = canvas.toDataURL("image/png");
+  if (!url.startsWith("data:image/png;")) throw Error(t.pngError);
+  return url;
 }
 export async function download(figure, format, name, mm) {
-  const blob =
+  const a = document.createElement("a");
+  a.href =
     format === "png"
       ? await raster(figure, mm)
-      : new Blob([figure.svg], { type: "image/svg+xml;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
+      : URL.createObjectURL(
+          new Blob([figure.svg], { type: "image/svg+xml;charset=utf-8" }),
+        );
   a.download =
     (name.trim().replace(/[^\p{L}\p{N}_-]+/gu, "-") || "figure") + "." + format;
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  if (format === "svg") setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }

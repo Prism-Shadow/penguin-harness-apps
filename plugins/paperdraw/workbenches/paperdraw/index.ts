@@ -143,7 +143,7 @@ function conversation(input: Input) {
     "Converse in the author's language (default " +
       (input.lang === "zh" ? "Simplified Chinese" : "English") +
       "). Use the manuscript language for labels and captions unless requested otherwise.",
-    'For quantitative lines or grouped bars, prefer a fenced paperdraw block containing one JSON object. Transcribe the original CSV exactly into source. Use one x column and 1–6 named numeric series with a header, no missing values. Lines take 2–200 distinct numeric x values. Bars take 1–24 distinct categories. Never drop rows to fit. For a simple linear method, flow uses 2–8 lines of "Stage | description".',
+    'For quantitative lines or grouped bars, prefer a fenced paperdraw block containing one JSON object. When plotting a whole attached CSV, set source to @ followed by its exact filename, for example @results.csv. The renderer reads the matching data directly. Otherwise put the exact requested data in source as CSV. Use one x column and 1–6 named numeric series with a header, no missing values. Lines take 2–200 distinct numeric x values. Bars take 1–24 distinct categories. Never drop rows to fit. For a simple linear method, flow uses 2–8 lines of "Stage | description".',
     'Use keys kind ("line", "bar" or "flow"), source (a string with escaped newlines), xLabel and yLabel (including units when known), palette ("ocean", "earth" or "mono"), font ("sans" or "serif"), fontSize (integer 14–22), variant (0, 1 or 2).',
     "For richer illustrations and branching methods use a fenced svg block. Do not force a chart where a worked example or diagram would be clearer.",
     ...svgInstructions,

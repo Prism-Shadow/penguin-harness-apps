@@ -31,7 +31,7 @@ const labels = {
     "可选取文字的 PDF、Markdown、TeX、TXT、CSV、TSV、SVG 或 PaperDraw JSON",
   ],
   privacy: [
-    "Sending shares your message and attached material with the project model.",
+    "The project model receives your message and files.",
     "发送后，项目模型会收到消息和所附材料。",
   ],
   examples: ["Try an example", "从示例开始"],
@@ -60,7 +60,7 @@ const labels = {
     ["输入", "编码器", "预测结果"],
   ],
   hints: [
-    ["Try another layout", "Check the evidence", "Draft a caption"],
+    ["New layout", "Check sources", "Write a caption"],
     ["换一种构图", "核对图文", "拟一条图注"],
   ],
   hintPrompts: [
@@ -81,7 +81,6 @@ const labels = {
     "The tab is out of storage. Download drafts before reloading.",
     "当前标签页无法保存记录，请在刷新前下载图稿。",
   ],
-  retry: ["Try again", "重试"],
   resume: ["Check again", "重新查询"],
   draft: ["Draft", "图稿"],
   attached: ["Reference", "原图"],

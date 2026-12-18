@@ -75,7 +75,7 @@ test("clarifies the data, remembers the evidence and revises only the chosen ver
         {
           spec: {
             kind: "line",
-            source: csv,
+            source: "@observations.csv",
             xLabel: "Minutes",
             yLabel: "Distance (km)",
           },

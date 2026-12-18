@@ -90,12 +90,24 @@ export function restore(chat) {
   delete chat.pending;
 }
 
+// For whole CSV plots the model chooses the presentation. The uploaded file
+// supplies every observation and header, even when several designs are requested.
+function plot(chat, spec) {
+  if (spec.kind === "flow" || !/^@[^\r\n]+\.csv$/i.test(spec.source))
+    return renderFigure(spec, lang);
+  const matches = chat.turns
+    .flatMap((turn) => turn.items)
+    .filter((item) => item.name === spec.source.slice(1) && item.text);
+  if (matches.length !== 1) throw Error(t.invalid);
+  return renderFigure({ ...spec, source: matches[0].text }, lang);
+}
+
 export function finish(chat, reply) {
   const items = [];
   for (const candidate of reply.figures) {
     try {
       const figure = candidate.spec
-        ? renderFigure(candidate.spec, lang)
+        ? plot(chat, candidate.spec)
         : readFigure(candidate.svg, lang);
       if (figure.svg.length <= 120000) items.push({ figure });
     } catch {

@@ -295,7 +295,10 @@ main {
   height: 116px;
   padding: 9px 12px;
   object-fit: contain;
-  background: light-dark(#f6f8fc, #e2e9f3);
+  background: light-dark(#f6f8fc, #212936);
+}
+:root.dark #starters img {
+  filter: brightness(1.22);
 }
 #starters span {
   padding: 14px 0 14px 15px;
@@ -462,6 +465,16 @@ article > div {
 #archive p {
   font-size: 13px;
   color: var(--muted);
+}
+#thread button[data-index] {
+  flex-direction: row;
+  padding: 5px 9px;
+  gap: 6px;
+}
+#thread button[data-index] img {
+  width: 43px;
+  height: 26px;
+  border-radius: 3px;
 }
 #versions {
   position: relative;
@@ -646,9 +659,13 @@ dialog > .row {
   #desk h2 {
     font-size: 14px;
   }
-  #versions,
-  #warnings {
+  #versions {
     display: none;
+  }
+  #warnings {
+    max-height: 38px;
+    overflow: auto;
+    font-size: 12px;
   }
   #thread {
     padding: 14px 12px;
@@ -660,8 +677,18 @@ dialog > .row {
   .active #notice:not(.problem) {
     display: none;
   }
-  .active #send {
-    margin-right: 52px;
+  .active #compose,
+  .active:not(.split) #compose {
+    padding-right: 68px;
+  }
+  .active #attach {
+    padding-inline: 9px;
+  }
+  .active #composer {
+    padding: 9px;
+  }
+  .active #target {
+    font-size: 11px;
   }
   .active #message {
     min-height: 34px;
