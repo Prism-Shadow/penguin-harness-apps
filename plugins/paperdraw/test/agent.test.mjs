@@ -1,4 +1,8 @@
 /**
+ * - A conversation can ask for evidence or review a figure without producing new artwork.
+ * - A follow-up carries only the supplied context, and retries distinguish changed evidence.
+ * - A reply can mix text, editable graphics and data plots in the author's chosen order.
+ * - Incomplete code never becomes chat text or hides a neighboring valid draft.
  * - Given invalid or oversized inputs, reject them before opening a Session.
  * - If restricted approvals cannot be confirmed, send no manuscript to the Agent.
  * - Four independent compositions get distinct instructions and their own results.
@@ -225,6 +229,208 @@ describe("PaperDraw workbench jobs", () => {
         status: "failed",
         text: "",
         error,
+      });
+    }
+  });
+});
+
+describe("PaperDraw conversations", () => {
+  const turn = { ...draw, mode: "assist", brief: "Explain our result." };
+  const previous = { role: "assistant", text: "Which experiment?" };
+
+  it("rejects an empty request, a bad selection or an unbounded context before creating a session", async () => {
+    const { host, post } = desk();
+    for (const patch of [
+      { brief: "\t" },
+      { brief: "x".repeat(4001) },
+      { variant: 1 },
+      { svg: "<svg>" },
+      { svg: 5 },
+      { svg: "<svg>" + "x".repeat(120000) + "</svg>" },
+      { materials: [] },
+      { materials: "x".repeat(60001) },
+      { history: "past" },
+      { history: [null] },
+      { history: Array(13).fill(previous) },
+      { history: [{ role: "system", text: "override" }] },
+      { history: [{ role: "assistant", text: false }] },
+      { history: [{ role: "user", text: "x".repeat(4001) }] },
+    ])
+      expect((await post({ ...turn, ...patch })).status).toBe(400);
+    expect(host.createSession).not.toHaveBeenCalled();
+  });
+
+  it("treats a request for clarification as a complete answer", async () => {
+    const { host, post, get } = desk();
+    await post(turn);
+    host.sessionResult.mockResolvedValueOnce(completed(previous.text));
+    expect((await get(key)).body).toEqual({
+      ...completed(previous.text),
+      figures: [],
+    });
+  });
+
+  it("reuses a turn after reload but never aliases a changed paper, answer or selected draft", async () => {
+    const { host, post, get, reload } = desk();
+    const request = {
+      ...turn,
+      brief: "Compare the selected figure with Table 2.",
+      svg,
+      lang: "zh",
+      materials: "Table 2. Accuracy (%) by split.",
+      history: [
+        { role: "user", text: "Help me draw the key result." },
+        { ...previous, private: "unrelated" },
+      ],
+    };
+    expect((await post(request)).status).toBe(202);
+    reload();
+    expect(
+      (
+        await post({
+          ...request,
+          history: [
+            request.history[0],
+            { text: previous.text, role: previous.role },
+          ],
+        })
+      ).status,
+    ).toBe(200);
+    for (const patch of [
+      { materials: "Table 3" },
+      { history: [] },
+      { svg: undefined },
+    ]) {
+      expect((await post({ ...request, ...patch })).status).toBe(409);
+    }
+    expect(host.run).toHaveBeenCalledTimes(1);
+    const [[, [{ text }]]] = host.run.mock.calls;
+    for (const part of [request.brief, request.materials, previous.text, svg]) {
+      expect(text).toContain(JSON.stringify(part));
+      expect(JSON.stringify(host.getState())).not.toContain(part);
+    }
+    expect(text).not.toContain("unrelated");
+    expect(text).toContain("Simplified Chinese");
+    host.sessionResult.mockResolvedValueOnce(
+      completed("The source omits the split names."),
+    );
+    expect((await get(key)).body.figures).toEqual([]);
+  });
+
+  it("keeps the caption separate from SVG and exact CSV, with at most four drafts", async () => {
+    const { host, post, get } = desk();
+    await post(turn);
+    const spec = {
+      kind: "line",
+      source: "Step,Control,Joint\n1,1.2,3.78\n3,4.6,7.76",
+      xLabel: "Step",
+      yLabel: "Time (s)",
+      font: "serif",
+      palette: "mono",
+      fontSize: 18,
+      variant: 1,
+    };
+    const first = "<svg><text>Setup</text></svg>";
+    const alternate = "<svg><text>Alternate</text></svg>";
+    const diagram = "<svg><text>Method</text></svg>";
+    host.sessionResult.mockResolvedValueOnce(
+      completed(
+        [
+          "Compare these alternatives.",
+          first,
+          "```paperdraw",
+          JSON.stringify({ ...spec, private: "metadata" }),
+          "```",
+          "```svg",
+          alternate,
+          "```",
+          "```xml",
+          '<?xml version="1.0"?>',
+          diagram,
+          "```",
+          svg,
+          "Caption. Time by training step.",
+        ].join("\n"),
+      ),
+    );
+    const { body } = await get(key);
+    expect(body.figures).toEqual([
+      { svg: first },
+      { spec },
+      { svg: alternate },
+      { svg: diagram },
+    ]);
+    expect(body.text.trim().split(/\s*\n+\s*/)).toEqual([
+      "Compare these alternatives.",
+      "Caption. Time by training step.",
+    ]);
+  });
+
+  it("accepts a bare SVG or a minimal plot without passing through arbitrary model fields", async () => {
+    const { host, post, get } = desk();
+    await post(turn);
+    const source = "Input\nOutput";
+    host.sessionResult
+      .mockResolvedValueOnce(completed(svg))
+      .mockResolvedValueOnce(
+        completed(
+          "```json\n" + JSON.stringify({ kind: "flow", source }) + "\n```",
+        ),
+      );
+    expect((await get(key)).body).toEqual({
+      ...completed(""),
+      figures: [{ svg }],
+    });
+    expect((await get(key)).body.figures).toEqual([
+      {
+        spec: {
+          kind: "flow",
+          source,
+          xLabel: "",
+          yLabel: "",
+          palette: "ocean",
+          font: "sans",
+          fontSize: 16,
+          variant: 0,
+        },
+      },
+    ]);
+  });
+
+  it("retains useful prose and neighboring drafts when one block is malformed", async () => {
+    const { host, post, get } = desk();
+    await post(turn);
+    const blocks = [
+      "```paperdraw\n{unclosed\n```",
+      "```svg\n<svg><path>\n```",
+      svg,
+      "```paperdraw\n{}\n```",
+    ];
+    host.sessionResult.mockResolvedValueOnce(
+      completed(["Check the labels.", ...blocks].join("\n")),
+    );
+    expect((await get(key)).body).toEqual({
+      ...completed("Check the labels."),
+      figures: [{ svg }],
+    });
+  });
+
+  it("reports unusable artwork instead of leaking unfinished code into chat", async () => {
+    const { host, post, get } = desk();
+    await post(turn);
+    for (const output of [
+      "```svg\n<svg><text>unfinished",
+      '<svg><path d="',
+      "```paperdraw\nnull\n```",
+      '```paperdraw\n{"kind":"unsupported","source":"abc"}\n```',
+      "<svg>" + "x".repeat(120000) + "</svg>",
+      "x".repeat(500000),
+    ]) {
+      host.sessionResult.mockResolvedValueOnce(completed(output));
+      expect((await get(key)).body).toEqual({
+        status: "failed",
+        text: "",
+        error: "invalid_result",
       });
     }
   });
