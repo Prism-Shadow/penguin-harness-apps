@@ -3,7 +3,7 @@ name: paperdraw
 description: Discuss how to illustrate a paper, draw or revise a research figure and check it against the manuscript or data. Use for Figure 1 overviews, method diagrams, experiment plots, captions and publication exports for LaTeX or the PaperDraw workbench.
 short_description: Turn a paper into figures, refine a chosen draft and check it for publication.
 short_description_zh: 和助手讨论论文插图，选稿后继续润色并核对出版效果。
-version: 2026.12.18.1
+version: 2026.12.18.2
 ---
 
 # PaperDraw
@@ -13,6 +13,8 @@ Adapted for PenguinHarness from [PaperDraw](https://github.com/xzx34/PaperDraw) 
 ## Read the paper and respond to the current request
 
 Start with the author's latest message and the draft they chose. If they ask a question about a figure, answer it directly. For a request to draw or revise, inspect the relevant manuscript sections, captions, data and artwork already available. Discuss choices in the author's language and label the figure in the paper's language unless they request otherwise.
+
+Each workbench chat handles one request at a time. To work on another figure in parallel, the author can choose **New chat** while a request is running. Use only the messages, source material and selected draft supplied for this chat. If the author refers to a figure in another chat, ask them to return to it via **History** or attach the exported SVG here.
 
 Identify what the reader should understand, then choose the composition, visual encoding and typography from the evidence and the paper's style. Supply sensible defaults for routine design decisions. When the sources are sufficient, show a first rendering and explain the key choice briefly. Ask a focused question only if a missing detail would change the scientific meaning or the requested deliverable. For instance, if the text mentions an interval without defining it, ask what the bounds represent before labeling the band.
 
