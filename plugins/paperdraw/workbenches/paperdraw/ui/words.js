@@ -9,6 +9,27 @@ const labels = {
   assistant: ["Research figure assistant", "论文绘图助手"],
   credit: ["Based on PaperDraw by Zixiang Xu", "原作 Zixiang Xu · PaperDraw"],
   past: ["History", "对话记录"],
+  running: [(n) => n + " running", (n) => n + " 个进行中"],
+  newReply: ["New reply", "新回复"],
+  unread: [(n) => n + " new", (n) => n + " 条更新"],
+  status: [
+    {
+      reading: "Reading files",
+      running: "In progress",
+      pending: "Check again",
+      failed: "Failed",
+      draft: "Draft",
+      done: "Completed",
+    },
+    {
+      reading: "读取中",
+      running: "进行中",
+      pending: "待查询",
+      failed: "失败",
+      draft: "草稿",
+      done: "已完成",
+    },
+  ],
   new: ["New chat", "新对话"],
   hello: ["What should your figure explain?", "这张图要讲清什么？"],
   subtitle: [

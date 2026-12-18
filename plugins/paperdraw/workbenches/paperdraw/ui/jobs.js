@@ -91,16 +91,23 @@ async function follow(key, signal, update) {
 }
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Keep HTTP/1.1 connections available for submissions and result checks even
+// when several chats and the host page share an origin.
+const maxLiveStreams = 3;
+let liveStreams = 0;
+
 export async function answer(job, update) {
   const deadline = Date.now() + 20 * 60 * 1000;
   const controller = new AbortController();
   // A stream carries previews only. Polling the same key also covers an
   // interrupted stream, a buffering proxy and reloading the workbench.
-  let live = job.live;
+  let live = job.live && liveStreams < maxLiveStreams;
+  if (live) liveStreams++;
   const ended = live
     ? follow(job.key, controller.signal, update)
         .catch(() => {})
         .finally(() => {
+          liveStreams--;
           live = false;
         })
     : null;

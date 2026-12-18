@@ -441,3 +441,35 @@ test("reloading resumes all accepted chats without revisiting them or resubmitti
   await entry(second, "done").waitFor();
   assert.equal(requests.length, 2);
 });
+
+test("a slow attachment stays in the original chat when a new draft is started", async (t) => {
+  const page = await assistant(t);
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function () {
+      return new Promise((resolve) => {
+        window.finishRead = () => resolve(read.call(this));
+      });
+    };
+  });
+  await page.setInputFiles("#file", {
+    name: "methods.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Split the sample into three groups."),
+  });
+  await page.waitForFunction(() => !!window.finishRead);
+  await page.click("#new");
+  await page.fill("#message", "Independent draft");
+  await page.click("#past");
+  const item = page.locator("#sessions button", { hasText: "methods.txt" });
+  await item.waitFor();
+  await page.evaluate(() => window.finishRead());
+  await page
+    .locator('#sessions button[data-state="reading"]')
+    .waitFor({ state: "detached" });
+  assert.equal(await page.inputValue("#message"), "Independent draft");
+  assert.equal(await page.isVisible("#attachments"), false);
+  await item.click();
+  assert.match(await page.innerText("#attachments"), /methods.txt/);
+  assert.equal(await page.inputValue("#message"), "");
+});

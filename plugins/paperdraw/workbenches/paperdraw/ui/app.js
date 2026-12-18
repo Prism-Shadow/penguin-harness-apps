@@ -66,9 +66,13 @@ for (const id of ["send", "enlarge"]) {
 const message = $("message");
 const chats = loadChats();
 let chat = chats[0];
-let working = false;
-let reading = false;
-let problem = "";
+// Only durable conversation data belongs in sessionStorage. A live reply
+// keeps its own DOM and stream while another chat occupies the thread.
+const activity = new WeakMap();
+function state(c) {
+  if (!activity.has(c)) activity.set(c, {});
+  return activity.get(c);
+}
 let stored = true;
 const names = () =>
   figures(chat).map(
@@ -85,9 +89,8 @@ function remember() {
   stored = saveChats(chats);
 }
 function controls() {
-  const locked = working || reading;
-  $("new").disabled = $("past").disabled = locked;
-  message.disabled = $("attach").disabled = locked || !!chat.pending;
+  const { reading, problem } = state(chat);
+  message.disabled = $("attach").disabled = !!(reading || chat.pending);
   $("send").disabled =
     message.disabled || !(message.value.trim() || chat.files.length);
   const notice = $("notice");
@@ -103,9 +106,12 @@ function controls() {
   }
   $("examples").hidden = !!chat.turns.length;
   $("examples").inert = !!(message.value || chat.files.length || reading);
-  $("new").hidden = !chat.turns.length && !chat.draft && !chat.files.length;
+  $("new").hidden = !titleOf(chat);
+  $("past").hidden = chats.length === 1 && !chat.turns.length;
+  $("credit").hidden = !$("past").hidden;
   $("suggestions").hidden =
-    !!(message.value || chat.files.length || chat.pending) || chat.selected < 0;
+    !!(message.value || chat.files.length || chat.pending || reading) ||
+    chat.selected < 0;
   const target = $("target");
   target.hidden = chat.selected < 0 || chat.files.some((item) => item.figure);
   target.textContent = t.target + " · " + (names()[chat.selected] || "");
@@ -116,7 +122,7 @@ function resize() {
 }
 message.oninput = () => {
   chat.draft = message.value;
-  problem = "";
+  state(chat).problem = "";
   remember();
   controls();
   resize();
@@ -135,7 +141,7 @@ message.onkeydown = (event) => {
 function fill(text, files = []) {
   chat.draft = text;
   chat.files = files;
-  problem = "";
+  state(chat).problem = "";
   compose();
   remember();
   message.focus();
@@ -159,7 +165,7 @@ function compose() {
   for (const file of chat.files) {
     const chip = button("", () => {
       chat.files = chat.files.filter((item) => item !== file);
-      problem = "";
+      state(chat).problem = "";
       remember();
       compose();
     });
@@ -182,8 +188,10 @@ $("file").onchange = async () => {
   const files = Array.from($("file").files);
   $("file").value = "";
   if (!files.length) return;
-  reading = true;
-  problem = "";
+  const owner = chat;
+  const task = state(owner);
+  task.reading = files[0].name;
+  task.problem = "";
   controls();
   try {
     const staged = [];
@@ -193,19 +201,23 @@ $("file").onchange = async () => {
           ? await readSource(file)
           : await readMaterial(file, lang),
       );
-      const combined = chat.files.concat(staged);
+      const combined = owner.files.concat(staged);
       if (combined.filter((item) => item.figure).length > 1)
         throw Error(t.oneFigure);
-      if (materials(chat, combined).length > 60000) throw Error(t.tooLong);
+      if (materials(owner, combined).length > 60000) throw Error(t.tooLong);
     }
-    chat.files.push(...staged);
+    owner.files.push(...staged);
     remember();
   } catch (error) {
-    problem = error.message;
+    task.problem = error.message;
+    task.failedFile = files[0].name;
   } finally {
-    reading = false;
-    compose();
-    message.focus();
+    task.reading = "";
+    if (owner === chat) {
+      compose();
+      message.focus();
+    }
+    updateHistory();
   }
 };
 
@@ -351,8 +363,6 @@ function startReply(job) {
   count.setAttribute("aria-hidden", "true");
   status.append(phase, count, time);
   block.append(byline, body, status);
-  log.append(block);
-  log.scrollTop = log.scrollHeight;
   const start = job.started || Date.now();
   function tick() {
     const seconds = Math.max(0, Math.floor((Date.now() - start) / 1000));
@@ -363,13 +373,13 @@ function startReply(job) {
   const timer = setInterval(tick, 1000);
   let previous = "";
   return {
+    block,
     accepted() {
       if (job.skill) byline.replaceWith(attribution(job.skill));
       phase.textContent = t.waiting;
     },
     update(frame) {
-      if (!block.isConnected) return;
-      const follow = nearBottom(log);
+      const follow = block.isConnected && nearBottom(log);
       if (typeof frame.text === "string" && previous !== frame.text) {
         const next = prose(frame.text);
         next.hidden = !frame.text;
@@ -403,8 +413,7 @@ function render(preserveScroll = false) {
   const started = !!chat.turns.length;
   $("intro").hidden = started;
 
-  $("past").hidden = !chats.some((c) => c.turns.length);
-  $("credit").hidden = started;
+  updateHistory();
   log.hidden = !started;
   document.body.classList.toggle("active", started);
   log.replaceChildren();
@@ -429,44 +438,52 @@ function render(preserveScroll = false) {
     if (turn.rejected) block.append(el("p", t.badResult));
     log.append(block);
   }
-  if (chat.pending && !working) {
-    const state = el("div");
-    state.className = "pending";
-    state.append(button(t.resume, run));
-    log.append(state);
+  const { reply } = state(chat);
+  if (reply) log.append(reply.block);
+  else if (chat.pending) {
+    const retry = el("div");
+    retry.className = "pending";
+    retry.append(button(t.resume, () => run(chat)));
+    log.append(retry);
   }
   showFigure();
   compose();
   log.scrollTop = scroll ?? log.scrollHeight;
 }
 
-async function run() {
-  if (working || !chat.pending) return;
-  working = true;
-  problem = "";
-  render();
-  const job = chat.pending;
-  const reply = startReply(job);
+async function run(owner) {
+  const task = state(owner);
+  const job = owner.pending;
+  if (task.reply || !job) return;
+  task.problem = "";
+  task.reply = startReply(job);
+  if (owner === chat) render();
+  else updateHistory();
   try {
     if (!job.accepted) {
-      const receipt = await ask(job.key, payload(chat));
+      const receipt = await ask(job.key, payload(owner));
       job.accepted = true;
       job.live = receipt.live === true;
       job.skill = receipt.skill;
-      reply.accepted();
+      task.reply.accepted();
       remember();
     }
-    finish(chat, await answer(job, reply.update));
+    finish(owner, await answer(job, task.reply.update));
   } catch (error) {
-    problem = error.message;
-    if (problem !== t.timeout) restore(chat);
+    task.problem = error.message;
+    if (task.problem !== t.timeout) restore(owner);
   } finally {
-    reply.stop();
-    working = false;
+    task.reply.stop();
+    delete task.reply;
     remember();
-    render(true);
-    if (!chat.pending && matchMedia("(min-width: 761px)").matches)
-      message.focus({ preventScroll: true });
+    if (owner === chat) {
+      render(true);
+      if (!owner.pending && matchMedia("(min-width: 761px)").matches)
+        message.focus({ preventScroll: true });
+    } else {
+      task.unread = true;
+      updateHistory();
+    }
   }
 }
 $("composer").onsubmit = (event) => {
@@ -474,21 +491,58 @@ $("composer").onsubmit = (event) => {
   if ($("send").disabled) return;
   begin(chat);
   remember();
-  run();
+  run(chat);
 };
+
+function titleOf(c) {
+  const task = state(c);
+  const first = c.turns[0];
+  if (first?.text === t.fromFile && first.items.length)
+    return first.items[0].name;
+  return (
+    first?.text ||
+    c.draft ||
+    c.files[0]?.name ||
+    task.reading ||
+    (task.problem && task.failedFile)
+  );
+}
+function statusOf(c) {
+  const task = state(c);
+  if (task.reading) return "reading";
+  if (task.reply) return "running";
+  if (c.pending) return "pending";
+  if (task.problem) return "failed";
+  if (c.draft || c.files.length) return "draft";
+  return "done";
+}
+function updateHistory() {
+  const running = chats.filter((c) => state(c).reply).length;
+  const unread = chats.filter((c) => state(c).unread).length;
+  $("activity").textContent = unread
+    ? t.unread(unread)
+    : running
+      ? t.running(running)
+      : "";
+  // Update existing rows in place so a background result keeps keyboard focus.
+  if (!$("archive").open) return;
+  for (const c of chats) {
+    const row = state(c).row;
+    if (!row) continue;
+    const status = statusOf(c);
+    row.dataset.state = status;
+    row.firstElementChild.textContent = titleOf(c);
+    row.lastChild.textContent =
+      status === "done" && state(c).unread ? t.newReply : t.status[status];
+  }
+}
 function switchTo(next) {
   const i = chats.indexOf(next);
   if (i >= 0) chats.splice(i, 1);
-  if (
-    !chat.turns.length &&
-    !chat.files.length &&
-    !chat.draft &&
-    chats[0] === chat
-  )
-    chats.shift();
+  if (!titleOf(chat) && chats[0] === chat) chats.shift();
   chats.unshift(next);
   chat = next;
-  problem = "";
+  state(chat).unread = false;
   remember();
   render();
   message.focus();
@@ -498,16 +552,20 @@ $("past").onclick = () => {
   const list = $("sessions");
   list.replaceChildren();
   for (const c of chats) {
-    const title = c.turns[0]?.text || c.draft || c.files[0]?.name;
-    if (!title) continue;
-    const item = button(title, () => {
+    if (!titleOf(c)) continue;
+    const item = button("", () => {
       $("archive").close();
       switchTo(c);
     });
+    item.append(el("span"), el("small"));
     item.setAttribute("aria-pressed", String(c === chat));
     list.append(item);
+    state(c).row = item;
   }
   $("archive").showModal();
+  updateHistory();
 };
-if (chat.pending?.accepted) run();
-else render();
+for (const c of chats) {
+  if (c.pending?.accepted) run(c);
+}
+if (!state(chat).reply) render();
