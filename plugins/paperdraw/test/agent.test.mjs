@@ -83,6 +83,12 @@ describe("PaperDraw workbench jobs", () => {
         skill: { name: "other", version: "0" },
       });
       expect(result.status).toBe(202);
+      if (mode === "assist")
+        expect(result.body).toEqual({
+          key,
+          live: false,
+          skill: paperdrawSkill,
+        });
       expect(host.createSession).toHaveBeenCalledWith({
         approvalMode: "deny-all",
       });
@@ -456,6 +462,24 @@ describe("PaperDraw conversations", () => {
       ...completed("Check the labels."),
       figures: [{ svg }],
     });
+  });
+
+  it("keeps unfenced and tilde-fenced plot data out of the final caption", async () => {
+    const { host, post, get } = desk();
+    await post(turn);
+    const spec = JSON.stringify({ kind: "line", source: "@measurements.csv" });
+    for (const value of [spec, "~~~paperdraw\n" + spec + "\n~~~"]) {
+      host.sessionResult.mockResolvedValueOnce(
+        completed("Two curves.\n" + value),
+      );
+      const { body } = await get(key);
+      expect(body.text).toBe("Two curves.");
+      expect(body.figures[0].spec.source).toBe("@measurements.csv");
+    }
+    host.sessionResult.mockResolvedValueOnce(
+      completed('Caption.\n{"kind":"line","source":"raw'),
+    );
+    expect((await get(key)).body.text).toBe("Caption.");
   });
 
   it("reports unusable artwork instead of leaking unfinished code into chat", async () => {

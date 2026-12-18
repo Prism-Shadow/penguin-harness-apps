@@ -265,19 +265,31 @@ function answer(output: string): WorkbenchResponse {
   // Consume even truncated SVG to the end of its block so unfinished source
   // never appears in chat. Keep neighboring text and other valid candidates.
   const roots = /(?:<\?xml\s[^?]*\?>\s*)?<svg(?=[\s>])[\s\S]*?(?:<\/svg>|$)/g;
-  for (const [index, part] of output.split("```").entries()) {
+  for (const [index, part] of output.split(/```|~~~/).entries()) {
     const fenced = index % 2 === 1;
     if (fenced && /^\s*(?:paperdraw\b|json\b|\{)/i.test(part)) {
       const spec = plotSpec(part.trim().replace(/^(?:paperdraw|json)\b/i, ""));
       if (spec && figures.length < maxFigures) figures.push({ spec });
       continue;
     }
-    const plain = part.replace(roots, (fragment) => {
+    // Some models omit the fence around a plot. Keep the prose prefix
+    // and consume even an incomplete plot instead of printing it as a caption.
+    const start = fenced
+      ? -1
+      : part.search(
+          /^[ \t]*\{\s*"(?:kind|source|xLabel|yLabel|palette|font|fontSize|variant)"\s*:/m,
+        );
+    const body = start < 0 ? part : part.slice(0, start);
+    const plain = body.replace(roots, (fragment) => {
       const svg = svgRoot(fragment);
       if (svg && svg.length <= maxSvg && figures.length < maxFigures)
         figures.push({ svg });
       return "\n";
     });
+    if (start >= 0) {
+      const spec = plotSpec(part.slice(start));
+      if (spec && figures.length < maxFigures) figures.push({ spec });
+    }
     if (!fenced && plain.trim()) prose.push(plain.trim());
   }
   const text = prose.join("\n\n").replace(/\n{3,}/g, "\n\n");
@@ -317,6 +329,14 @@ export default {
           const state = host.getState() as { jobs?: Job[] } | null;
           return state?.jobs ?? [];
         };
+        // A running retry has the same stream and Skill. A historical job may
+        // predate Skill selection, so never guess its version from today's build.
+        function receipt(key: string, mode: Input["mode"], fresh: boolean) {
+          const live = streams.has(key);
+          return mode === "assist" && (fresh || live)
+            ? { key, live, skill: paperdrawSkill }
+            : { key };
+        }
         async function start(input: Input): Promise<WorkbenchResponse> {
           const { key, mode, lang, brief, svg, feedback, variant } = input;
           const digest = createHash("sha256")
@@ -337,7 +357,7 @@ export default {
           const existing = known.find((job) => job.key === key);
           if (existing) {
             return existing.digest === digest
-              ? { status: 200, body: { key } }
+              ? { status: 200, body: receipt(key, mode, false) }
               : requestError(409, "conflict");
           }
 
@@ -361,7 +381,7 @@ export default {
             streams.finish(key);
             return requestError(502, "dispatch");
           }
-          return { status: 202, body: { key } };
+          return { status: 202, body: receipt(key, mode, true) };
         }
 
         return {

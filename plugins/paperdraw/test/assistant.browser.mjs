@@ -202,3 +202,118 @@ test("a reload resumes an accepted turn without paying for a second request", as
   assert.equal(posted, 1);
   assert.equal(polled, 2);
 });
+
+test("shows live prose before completion, keeps the skill receipt and replaces the preview once", async (t) => {
+  let posted = 0;
+  const page = await assistant(t, (route) => {
+    if (route.request().method() === "POST") {
+      posted++;
+      return route.fulfill({
+        json: {
+          key: route.request().postDataJSON().key,
+          live: true,
+          skill: { name: "paperdraw", version: "2026.12.18.1" },
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        status: "completed",
+        text: "Final caption",
+        figures: [{ svg: svg("Result") }],
+      },
+    });
+  });
+  // Drive an actual ReadableStream. Split a UTF-8 character and a JSON line
+  // across reads, then deliver two snapshots in a single chunk.
+  await page.evaluate(() => {
+    const fetch = window.fetch;
+    window.fetch = (url, options) => {
+      if (!url.endsWith("/stream")) return fetch(url, options);
+      const body = new ReadableStream({
+        start(controller) {
+          const encoder = new TextEncoder();
+          window.sendFrame = (frames) => {
+            const bytes = encoder.encode(
+              frames.map((frame) => JSON.stringify(frame) + "\n").join(""),
+            );
+            const split = bytes.findIndex((b) => b > 127) + 1;
+            controller.enqueue(bytes.slice(0, split));
+            controller.enqueue(bytes.slice(split));
+          };
+        },
+      });
+      return Promise.resolve(
+        new Response(body, {
+          headers: { "content-type": "application/x-ndjson; charset=utf-8" },
+        }),
+      );
+    };
+  });
+  await page.fill("#message", "Draw both groups.");
+  await page.click("#send");
+  await page.waitForFunction(() => typeof window.sendFrame === "function");
+  await page.click(".pending .skill summary");
+  assert.match(
+    await page.innerText(".pending .skill"),
+    /paperdraw\/SKILL.md.*2026\.12\.18\.1/,
+  );
+  const push = (frames) =>
+    page.evaluate((frames) => window.sendFrame(frames), frames);
+  await push([{ type: "progress", text: "**Plan** Δ", drawing: false }]);
+  await page.locator(".pending > p").waitFor();
+  assert.equal(await page.innerText(".pending > p"), "Plan Δ");
+  assert.ok(await page.isDisabled("#send"));
+  await push([
+    { type: "progress", text: "Plan Δ groups", drawing: false },
+    {
+      type: "progress",
+      text: "Plan Δ groups",
+      drawing: true,
+      drawingChars: 96,
+    },
+  ]);
+  await page.getByText("96 characters of artwork").waitFor();
+  assert.equal(await page.innerText(".pending > p"), "Plan Δ groups");
+  assert.ok(await page.isVisible(".pending .skill p"));
+  assert.equal(await page.locator("#versions button").count(), 0);
+  await push([{ type: "done" }]);
+  await page.locator(".assistant").waitFor();
+  assert.equal(await page.locator(".pending").count(), 0);
+  assert.equal(await page.locator("#versions button").count(), 1);
+  assert.match(await page.innerText(".assistant"), /Final caption/);
+  assert.doesNotMatch(await page.innerText("#thread"), /Plan Δ/);
+  await page.reload();
+  await page.locator(".assistant .skill").waitFor();
+  assert.equal(posted, 1);
+});
+
+test("losing a stream checks the same job without attributing an unconfirmed Skill", async (t) => {
+  const requests = [];
+  const page = await assistant(t, (route) => {
+    const req = route.request();
+    requests.push(req);
+    if (req.method() === "POST")
+      return route.fulfill({
+        json: { key: req.postDataJSON().key, live: true },
+      });
+    if (req.url().endsWith("/stream"))
+      return route.fulfill({ status: 404, json: { error: "missing" } });
+    return route.fulfill({
+      json: {
+        status: "completed",
+        text: "No more information needed.",
+        figures: [],
+      },
+    });
+  });
+  await page.fill("#message", "Review these labels.");
+  await page.click("#send");
+  await page.locator(".assistant").waitFor();
+  const key = requests[0].postDataJSON().key;
+  assert.deepEqual(
+    requests.map((r) => r.method() + " " + r.url().split("/jobs").pop()),
+    ["POST ", "GET /" + key + "/stream", "GET /" + key],
+  );
+  assert.equal(await page.locator(".skill").count(), 0);
+});

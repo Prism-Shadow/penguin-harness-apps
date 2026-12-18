@@ -32,6 +32,8 @@ const icons = {
   download: "M12 3v13m-5-5 5 5 5-5M4 15v5h16v-5",
   compare: "M3 4h7v16H3zM14 4h7v16h-7z",
   close: "M6 6l12 12M18 6 6 18",
+  applied: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12l3 3 5-6",
+  more: "m6 9 6 6 6-6",
 };
 function icon(key) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -315,8 +317,89 @@ function prose(text) {
   }
   return body;
 }
-function render() {
+function attribution(skill) {
+  if (skill?.name !== "paperdraw" || typeof skill.version !== "string")
+    return el("strong", "PaperDraw");
+  const details = el("details");
+  details.className = "skill";
+  const summary = el("summary");
+  summary.append(icon("applied"), t.skillLoaded, icon("more"));
+  details.append(summary, el("p", t.skillInfo(skill.version)));
+  return details;
+}
+
+function nearBottom(log) {
+  return log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+}
+
+// Keep a single live reply in the thread. Rebuilding the entire conversation
+// on a token would reset focus, open disclosures and the selected preview.
+function startReply(job) {
   const log = $("thread");
+  const block = el("article");
+  block.className = "pending";
+  const byline = attribution(job.skill);
+  let body = el("p");
+  body.hidden = true;
+  body.setAttribute("aria-live", "off");
+  const status = el("div");
+  status.className = "progress";
+  const phase = el("span", job.accepted ? t.waiting : t.starting);
+  const count = el("span");
+  const time = el("time");
+  time.setAttribute("aria-hidden", "true");
+  count.setAttribute("aria-hidden", "true");
+  status.append(phase, count, time);
+  block.append(byline, body, status);
+  log.append(block);
+  log.scrollTop = log.scrollHeight;
+  const start = job.started || Date.now();
+  function tick() {
+    const seconds = Math.max(0, Math.floor((Date.now() - start) / 1000));
+    time.textContent =
+      Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  }
+  tick();
+  const timer = setInterval(tick, 1000);
+  let previous = "";
+  return {
+    accepted() {
+      if (job.skill) byline.replaceWith(attribution(job.skill));
+      phase.textContent = t.waiting;
+    },
+    update(frame) {
+      if (!block.isConnected) return;
+      const follow = nearBottom(log);
+      if (typeof frame.text === "string" && previous !== frame.text) {
+        const next = prose(frame.text);
+        next.hidden = !frame.text;
+        next.setAttribute("aria-live", "off");
+        body.replaceWith(next);
+        body = next;
+        previous = frame.text;
+      }
+      const label = frame.done
+        ? t.fetching
+        : frame.drawing
+          ? t.drawing
+          : previous
+            ? t.writing
+            : t.waiting;
+      if (phase.textContent !== label) phase.textContent = label;
+      count.textContent =
+        frame.drawing && frame.drawingChars > 0
+          ? t.drawingChars(frame.drawingChars.toLocaleString(lang))
+          : "";
+      if (follow) log.scrollTop = log.scrollHeight;
+    },
+    stop() {
+      clearInterval(timer);
+    },
+  };
+}
+function render(preserveScroll = false) {
+  const log = $("thread");
+  const scroll = preserveScroll && !nearBottom(log) ? log.scrollTop : null;
   const started = !!chat.turns.length;
   $("intro").hidden = started;
 
@@ -331,7 +414,7 @@ function render() {
     const block = el("article");
     block.className = turn.role;
     if (turn.role === "assistant") {
-      block.append(el("strong", "PaperDraw"), prose(turn.text));
+      block.append(attribution(turn.skill), prose(turn.text));
     } else {
       for (const file of turn.items) block.append(el("small", file.name));
       block.append(el("p", turn.text));
@@ -346,16 +429,15 @@ function render() {
     if (turn.rejected) block.append(el("p", t.badResult));
     log.append(block);
   }
-  if (chat.pending) {
+  if (chat.pending && !working) {
     const state = el("div");
     state.className = "pending";
-    if (working) state.append(t.waiting);
-    else state.append(button(t.resume, run));
+    state.append(button(t.resume, run));
     log.append(state);
   }
   showFigure();
   compose();
-  log.scrollTop = log.scrollHeight;
+  log.scrollTop = scroll ?? log.scrollHeight;
 }
 
 async function run() {
@@ -363,21 +445,26 @@ async function run() {
   working = true;
   problem = "";
   render();
+  const job = chat.pending;
+  const reply = startReply(job);
   try {
-    const job = chat.pending;
     if (!job.accepted) {
-      await ask(job.key, payload(chat));
+      const receipt = await ask(job.key, payload(chat));
       job.accepted = true;
+      job.live = receipt.live === true;
+      job.skill = receipt.skill;
+      reply.accepted();
       remember();
     }
-    finish(chat, await answer(job.key));
+    finish(chat, await answer(job, reply.update));
   } catch (error) {
     problem = error.message;
     if (problem !== t.timeout) restore(chat);
   } finally {
+    reply.stop();
     working = false;
     remember();
-    render();
+    render(true);
     if (!chat.pending && matchMedia("(min-width: 761px)").matches)
       message.focus({ preventScroll: true });
   }

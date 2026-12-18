@@ -6,7 +6,7 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 ### @penguinharness/paperdraw 0.1.0
 
-PaperDraw adds a conversational figure assistant and a Skill adapted from [Zixiang Xu’s PaperDraw](https://github.com/xzx34/PaperDraw). Share a manuscript excerpt, data or an SVG, ask for a draft and tell the assistant what to change. Revisit earlier drafts and export the selected figure as SVG or PNG.
+PaperDraw adds a conversational figure assistant and a Skill adapted from [Zixiang Xu’s PaperDraw](https://github.com/xzx34/PaperDraw). Share a manuscript excerpt, data or an SVG, ask for a draft and tell the assistant what to change. The workbench includes the Skill instructions in each turn, streams the explanation and shows drawing progress. Revisit earlier drafts and export the selected figure as SVG or PNG.
 
 ## [2026.12.16]
 

@@ -44,20 +44,81 @@ export async function ask(key, input) {
     variant: 0,
   });
   if (job.key !== key) throw Error(t.noModel);
+  return job;
 }
 
-export async function answer(key) {
-  const deadline = Date.now() + 20 * 60 * 1000;
-  while (Date.now() < deadline) {
-    const result = await request("/" + key);
-    if (
-      result.status === "completed" &&
-      typeof result.text === "string" &&
-      Array.isArray(result.figures)
-    )
-      return result;
-    if (result.status !== "running") throw Error(t.badResult);
-    await new Promise((resolve) => setTimeout(resolve, 1800));
+// Each line is a public snapshot. UTF-8 characters and line endings can both
+// span network chunks. Never surface an incomplete frame or a server error.
+async function follow(key, signal, update) {
+  const response = await fetch("../api/jobs/" + key + "/stream", {
+    cache: "no-store",
+    signal,
+  });
+  if (
+    !response.ok ||
+    !response.body ||
+    !response.headers.get("content-type")?.startsWith("application/x-ndjson")
+  )
+    return;
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    while (!signal.aborted) {
+      const { value, done } = await reader.read();
+      if (done) return;
+      const lines = (buffer + value).split("\n");
+      buffer = lines.pop();
+      if (buffer.length > 100000) return;
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const frame = JSON.parse(line);
+        if (frame?.type === "done") {
+          update({ done: true });
+          return;
+        }
+        if (
+          frame?.type === "progress" &&
+          typeof frame.text === "string" &&
+          typeof frame.drawing === "boolean"
+        ) {
+          update(frame);
+        }
+      }
+    }
+  } finally {
+    await reader.cancel();
   }
-  throw Error(t.timeout);
+}
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export async function answer(job, update) {
+  const deadline = Date.now() + 20 * 60 * 1000;
+  const controller = new AbortController();
+  // A stream carries previews only. Polling the same key also covers an
+  // interrupted stream, a buffering proxy and reloading the workbench.
+  let live = job.live;
+  const ended = live
+    ? follow(job.key, controller.signal, update)
+        .catch(() => {})
+        .finally(() => {
+          live = false;
+        })
+    : null;
+  try {
+    while (Date.now() < deadline) {
+      if (live) await Promise.race([ended, delay(5000)]);
+      const result = await request("/" + job.key);
+      if (
+        result.status === "completed" &&
+        typeof result.text === "string" &&
+        Array.isArray(result.figures)
+      )
+        return result;
+      if (result.status !== "running") throw Error(t.badResult);
+      if (!live) await delay(1200);
+    }
+    throw Error(t.timeout);
+  } finally {
+    controller.abort();
+  }
 }

@@ -75,7 +75,26 @@ const labels = {
       "请为当前选稿拟一条简洁、能独立读懂的图注，保持图稿不变。",
     ],
   ],
-  waiting: ["Working on your request…", "正在处理你的请求…"],
+  starting: ["Sending your request", "正在发送请求"],
+  waiting: ["Waiting for the model", "等待模型回复"],
+  writing: ["Writing a reply", "正在回复"],
+  drawing: ["Drawing the figure", "正在绘制图稿"],
+  drawingChars: [
+    (n) => n + " characters of artwork",
+    (n) => "图稿已生成 " + n + " 个字符",
+  ],
+  fetching: ["Retrieving the result", "正在获取结果"],
+  skillLoaded: ["PaperDraw Skill loaded", "已加载 PaperDraw Skill"],
+  skillInfo: [
+    (version) =>
+      "This turn includes the complete instructions from paperdraw/SKILL.md (v" +
+      version +
+      ").",
+    (version) =>
+      "本轮已将 paperdraw/SKILL.md（版本 " +
+      version +
+      "）的完整指令发送给模型。",
+  ],
   reading: ["Reading the files…", "正在读取材料…"],
   volatile: [
     "The tab is out of storage. Download drafts before reloading.",

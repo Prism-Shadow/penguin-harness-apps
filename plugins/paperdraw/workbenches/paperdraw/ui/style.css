@@ -382,7 +382,9 @@ article.user {
   margin-left: auto;
   width: fit-content;
 }
-.assistant > strong {
+.assistant > strong,
+.pending > strong,
+.skill {
   font-size: 13px;
   color: var(--muted);
   display: block;
@@ -394,9 +396,77 @@ article > div {
   gap: 8px;
   margin-top: 12px;
 }
-.pending {
+.skill summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  width: fit-content;
+  list-style: none;
+  padding: 2px 0;
+}
+.skill summary::-webkit-details-marker {
+  display: none;
+}
+.skill summary:hover {
+  color: var(--ink);
+}
+.skill svg {
+  width: 15px;
+  height: 15px;
+}
+.skill svg:first-child {
+  color: light-dark(#16766a, #77c9b9);
+}
+.skill[open] svg:last-child {
+  transform: rotate(180deg);
+}
+.skill p {
+  font-size: 12px;
+  font-weight: 400;
+  margin: 4px 0 9px;
+}
+.progress {
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  align-items: center;
+  margin-top: 8px;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.progress time::before,
+.progress span:not(:first-child):not(:empty)::before {
+  content: "·";
+  padding-right: 6px;
+}
+.progress span:empty {
+  display: none;
+}
+.progress span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.progress span:first-child::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--rule);
+  border-top-color: var(--ink);
+  border-right-color: var(--ink);
+  border-radius: 50%;
+  animation: rotate 1s linear infinite;
+}
+@keyframes rotate {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress span:first-child::before {
+    animation: none;
+  }
 }
 .pending button {
   border: 1px solid var(--rule);

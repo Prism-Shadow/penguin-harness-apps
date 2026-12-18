@@ -66,7 +66,12 @@ export function begin(chat) {
   chat.turns.push(turn);
   if (chat.files.some((file) => file.figure))
     chat.selected = figures(chat).length - 1;
-  chat.pending = { key: jobKey(), previous, selected: chat.selected };
+  chat.pending = {
+    key: jobKey(),
+    previous,
+    selected: chat.selected,
+    started: Date.now(),
+  };
   chat.files = [];
   chat.draft = "";
 }
@@ -120,6 +125,7 @@ export function finish(chat, reply) {
     chat.selected = figures(chat).length;
   chat.turns.push({
     role: "assistant",
+    skill: chat.pending.skill,
     text: reply.text.trim() || (items.length > 1 ? t.choose : t.ready),
     items,
     rejected,

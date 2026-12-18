@@ -10,6 +10,8 @@ This plugin adapts [PaperDraw](https://github.com/xzx34/PaperDraw) by [Zixiang X
 
 Install the plugin on an Agent, configure a default model for the project and open **PaperDraw** in the App Center. Describe the figure or choose one of the three examples to fill in the message box. Edit the prompt as needed. The assistant calls the model only when you send a message.
 
+Each request names the PaperDraw Skill and includes its full instructions. Expand the Skill label above a reply to see which version was sent. The workbench streams the assistant’s explanation and shows progress as the drawing takes shape. It displays each figure after validation.
+
 Paste a passage or attach a PDF with selectable text, TXT, Markdown, TeX, CSV, TSV or a [static SVG](skills/paperdraw/references/workbench.md). You can also import a JSON file exported by PaperDraw. For a plot, include the original measurements. The workbench extracts PDF text locally. For a scan, run OCR first or paste the relevant passage.
 
 A conversation might start with your methods section and continue like this.
