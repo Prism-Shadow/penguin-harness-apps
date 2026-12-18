@@ -23,7 +23,10 @@ function el(tag, text) {
   return node;
 }
 const icons = {
-  history: "M3 12a9 9 0 1 1 3 6.7M3 4v8h7m2-5v5l4 2",
+  sidebar: "M3 4h18v16H3zM9 4v16",
+  draft: "m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4",
+  alert: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v6m0 3v.2",
+  unread: "M21 14a3 3 0 0 1-3 3H9l-6 4V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3z",
   plus: "M12 4v16M4 12h16",
   clip: "M20 12 11 21a6 6 0 0 1-8-9L13 2a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9",
   up: "M12 20V4m-7 7 7-7 7 7",
@@ -59,9 +62,10 @@ for (const close of elements(".close")) {
   close.setAttribute("aria-label", t.close);
   close.onclick = () => close.closest("dialog").close();
 }
-for (const id of ["send", "enlarge"]) {
-  $(id).setAttribute("aria-label", t[id]);
-  $(id).title = t[id];
+for (const id of ["send", "enlarge", "past", "quickNew"]) {
+  const label = id === "quickNew" ? t.new : t[id];
+  $(id).setAttribute("aria-label", label);
+  $(id).title = label;
 }
 const message = $("message");
 const chats = loadChats();
@@ -106,9 +110,7 @@ function controls() {
   }
   $("examples").hidden = !!chat.turns.length;
   $("examples").inert = !!(message.value || chat.files.length || reading);
-  $("new").hidden = !titleOf(chat);
-  $("past").hidden = chats.length === 1 && !chat.turns.length;
-  $("credit").hidden = !$("past").hidden;
+  updateRow(chat);
   $("suggestions").hidden =
     !!(message.value || chat.files.length || chat.pending || reading) ||
     chat.selected < 0;
@@ -413,7 +415,6 @@ function render(preserveScroll = false) {
   const started = !!chat.turns.length;
   $("intro").hidden = started;
 
-  updateHistory();
   log.hidden = !started;
   document.body.classList.toggle("active", started);
   log.replaceChildren();
@@ -457,8 +458,8 @@ async function run(owner) {
   if (task.reply || !job) return;
   task.problem = "";
   task.reply = startReply(job);
+  updateHistory();
   if (owner === chat) render();
-  else updateHistory();
   try {
     if (!job.accepted) {
       const receipt = await ask(job.key, payload(owner));
@@ -476,13 +477,16 @@ async function run(owner) {
     task.reply.stop();
     delete task.reply;
     remember();
+    task.unread = owner !== chat;
+    updateHistory();
     if (owner === chat) {
       render(true);
-      if (!owner.pending && matchMedia("(min-width: 761px)").matches)
+      if (
+        !owner.pending &&
+        !mobile.matches &&
+        document.activeElement === document.body
+      )
         message.focus({ preventScroll: true });
-    } else {
-      task.unread = true;
-      updateHistory();
     }
   }
 }
@@ -516,55 +520,101 @@ function statusOf(c) {
   if (c.draft || c.files.length) return "draft";
   return "done";
 }
-function updateHistory() {
-  const running = chats.filter((c) => state(c).reply).length;
-  const unread = chats.filter((c) => state(c).unread).length;
-  $("activity").textContent = unread
-    ? t.unread(unread)
-    : running
-      ? t.running(running)
-      : "";
-  // Update existing rows in place so a background result keeps keyboard focus.
-  if (!$("archive").open) return;
-  for (const c of chats) {
-    const row = state(c).row;
-    if (!row) continue;
-    const status = statusOf(c);
-    row.dataset.state = status;
-    row.firstElementChild.textContent = row.title = titleOf(c);
-    row.lastChild.textContent =
-      status === "done" && state(c).unread ? t.newReply : t.status[status];
+const sidebar = $("sidebar");
+const drawer = $("drawer");
+const mobile = matchMedia("(max-width: 760px)");
+
+// A single list lives in a modal drawer only on narrow screens. Moving it
+// preserves the same buttons, live status and scroll position across resizes.
+function positionSidebar() {
+  if (mobile.matches) drawer.append(sidebar);
+  else {
+    drawer.close();
+    drawer.before(sidebar);
   }
+}
+mobile.onchange = positionSidebar;
+positionSidebar();
+$("past").onclick = () => {
+  drawer.showModal();
+  $("past").setAttribute("aria-expanded", "true");
+};
+drawer.onclose = () => $("past").setAttribute("aria-expanded", "false");
+drawer.onclick = (event) => {
+  if (event.target === drawer) drawer.close();
+};
+
+const statusIcons = {
+  draft: "draft",
+  failed: "alert",
+  pending: "alert",
+  done: "applied",
+  unread: "unread",
+};
+function updateRow(c) {
+  const task = state(c);
+  const title = titleOf(c);
+  const list = $("sessions");
+  if (!title) {
+    task.row?.remove();
+    $("emptyList").hidden = !!list.childElementCount;
+    return;
+  }
+  if (!task.row) {
+    task.row = button("", () => switchTo(c));
+    task.row.append(el("span"), el("small"));
+  }
+  const row = task.row;
+  if (c === chat && list.firstElementChild !== row) list.prepend(row);
+  else if (!row.isConnected) list.append(row);
+  $("emptyList").hidden = true;
+  if (row.title !== title)
+    row.firstElementChild.textContent = row.title = title;
+  row.setAttribute("aria-pressed", String(c === chat));
+  const status = statusOf(c);
+  const unread = status === "done" && task.unread;
+  const label = unread ? t.newReply : t.status[status];
+  const detail = row.lastElementChild;
+  if (detail.textContent !== label) {
+    row.dataset.state = status;
+    row.toggleAttribute("data-unread", !!unread);
+    detail.textContent = label;
+    const glyph = statusIcons[unread ? "unread" : status];
+    if (glyph) detail.prepend(icon(glyph));
+  }
+}
+function updateHistory() {
+  let running = 0;
+  let unread = 0;
+  for (const c of chats) {
+    if (state(c).reply) running++;
+    if (state(c).unread) unread++;
+    updateRow(c);
+  }
+  const summary = unread ? t.unread(unread) : running ? t.running(running) : "";
+  $("activity").textContent = $("mobileActivity").textContent = summary;
 }
 function switchTo(next) {
-  const i = chats.indexOf(next);
-  if (i >= 0) chats.splice(i, 1);
-  if (!titleOf(chat) && chats[0] === chat) chats.shift();
-  chats.unshift(next);
-  chat = next;
-  state(chat).unread = false;
-  remember();
-  render();
-  message.focus();
-}
-$("new").onclick = () => switchTo(emptyChat());
-$("past").onclick = () => {
-  const list = $("sessions");
-  list.replaceChildren();
-  for (const c of chats) {
-    if (!titleOf(c)) continue;
-    const item = button("", () => {
-      $("archive").close();
-      switchTo(c);
-    });
-    item.append(el("span"), el("small"));
-    item.setAttribute("aria-pressed", String(c === chat));
-    list.append(item);
-    state(c).row = item;
+  drawer.close();
+  if (next !== chat) {
+    const i = chats.indexOf(next);
+    if (i >= 0) chats.splice(i, 1);
+    if (!titleOf(chat)) chats.shift();
+    chats.unshift(next);
+    chat = next;
+    state(chat).unread = false;
+    remember();
+    updateHistory();
+    $("sessions").scrollTop = 0;
+    render();
   }
-  $("archive").showModal();
-  updateHistory();
-};
+  if (message.disabled) $("thread").focus({ preventScroll: true });
+  else message.focus();
+}
+$("new").onclick = $("quickNew").onclick = () =>
+  switchTo(titleOf(chat) ? emptyChat() : chat);
+
+updateHistory();
 for (const c of chats) {
   if (c.pending?.accepted) run(c);
 }

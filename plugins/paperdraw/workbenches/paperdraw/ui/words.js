@@ -6,9 +6,9 @@ try {
 } catch {}
 export const lang = /^zh/i.test(locale) ? "zh" : "en";
 const labels = {
-  assistant: ["Research figure assistant", "论文绘图助手"],
   credit: ["Based on PaperDraw by Zixiang Xu", "原作 Zixiang Xu · PaperDraw"],
-  past: ["History", "对话记录"],
+  past: ["Chats", "对话"],
+  emptyList: ["Your chats will appear here.", "开始对话后会显示在这里。"],
   running: [(n) => n + " running", (n) => n + " 个进行中"],
   newReply: ["New reply", "新回复"],
   unread: [(n) => n + " new", (n) => n + " 条更新"],

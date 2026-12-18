@@ -10,12 +10,31 @@
   </head>
   <body>
     <header>
+      <button
+        id="past"
+        data-icon="sidebar"
+        aria-expanded="false"
+        aria-controls="drawer"
+      ></button>
+      <strong>PaperDraw</strong>
+      <span id="mobileActivity" aria-live="polite"></span>
+      <button id="quickNew" data-icon="plus"></button>
+    </header>
+    <nav id="sidebar" aria-labelledby="chatsTitle">
       <div class="brand">
-        <img src="color-icon.svg" width="32" height="32" alt="" /><strong
-          >PaperDraw</strong
-        ><span data-i="assistant"></span>
+        <img src="color-icon.svg" width="32" height="32" alt="" />
+        <strong>PaperDraw</strong>
+        <button id="closeDrawer" class="close" data-icon="close"></button>
       </div>
-      <div class="tools">
+      <button id="new" data-icon="plus" data-i="new"></button>
+      <div class="row">
+        <h2 id="chatsTitle" data-i="past"></h2>
+        <span id="activity" aria-live="polite"></span>
+      </div>
+      <div id="sessions"></div>
+      <p id="emptyList" data-i="emptyList"></p>
+      <footer>
+        <p data-i="retention"></p>
         <a
           id="credit"
           data-i="credit"
@@ -23,13 +42,9 @@
           rel="noopener noreferrer"
           target="_blank"
         ></a>
-        <button id="past" hidden data-icon="history">
-          <span data-i="past"></span
-          ><span id="activity" aria-live="polite"></span>
-        </button>
-        <button id="new" hidden data-icon="plus" data-i="new"></button>
-      </div>
-    </header>
+      </footer>
+    </nav>
+    <dialog id="drawer" aria-labelledby="chatsTitle"></dialog>
     <main>
       <section id="chat">
         <div id="intro">
@@ -112,14 +127,6 @@
         </button>
       </div>
       <p id="saveError" role="alert"></p>
-    </dialog>
-    <dialog id="archive">
-      <div class="row">
-        <h2 data-i="past"></h2>
-        <button class="close" data-icon="close"></button>
-      </div>
-      <div id="sessions"></div>
-      <p data-i="retention"></p>
     </dialog>
   </body>
 </html>
