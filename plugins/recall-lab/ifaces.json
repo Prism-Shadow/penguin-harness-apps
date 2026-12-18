@@ -1,0 +1,54 @@
+{
+ "hash": "b19bb0cc09aea52b620b007dd06f86fc670e477cd9e244f0f7f2659e0329d187",
+ "ifaces": {
+  "@penguinharness/recall-lab#RecallLabPlugin": {
+   "name": "RecallLabPlugin",
+   "methods": {},
+   "slots": {}
+  }
+ },
+ "types": {},
+ "modules": {
+  "RecallLabPlugin": {
+   "name": "RecallLabPlugin",
+   "kind": "component",
+   "requires": {},
+   "provides": {
+    "RecallLabPlugin": "@penguinharness/recall-lab#RecallLabPlugin"
+   },
+   "contributes": {
+    "PluginLibraryModule.cards": [
+     {
+      "id": "recall-lab.card",
+      "title": "Recall Lab",
+      "titleZh": "Recall Lab",
+      "descriptionZh": "把课件、PDF 与讲义变成一门可复习的课：解析资料、生成复习地图、按章节或整卷刷题，并把错题做成复测。",
+      "shortDescription": "Course materials, a review map, generated practice and retests.",
+      "shortDescriptionZh": "课程资料解析、复习地图、刷题与复测。",
+      "category": "utilities",
+      "icon": "icon.svg",
+      "preinstall": false,
+      "quickStart": {
+       "prompt": "Create a course in Recall Lab called Operating Systems, with the final exam in three weeks. Then tell me which tab to open to upload my lecture slides.",
+       "promptZh": "在 Recall Lab 里新建一门「操作系统」课程，期末考试在三周后。然后告诉我打开哪个标签页上传课件。"
+      }
+     }
+    ],
+    "PluginLibraryModule.workbenches": [
+     {
+      "id": "recall-lab.workbench.recall-lab",
+      "name": "recall-lab",
+      "path": "workbenches/recall-lab"
+     }
+    ]
+   },
+   "children": []
+  }
+ },
+ "plugin": {
+  "modules": [
+   "RecallLabPlugin"
+  ],
+  "replaces": []
+ }
+}

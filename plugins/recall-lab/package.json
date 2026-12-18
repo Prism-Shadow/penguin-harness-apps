@@ -1,0 +1,30 @@
+{
+  "name": "@penguinharness/recall-lab",
+  "version": "0.1.0",
+  "description": "Recall Lab: a course workspace beside your Agent — parse lecture decks and PDFs, map the exam scope, generate practice and retest the points you miss.",
+  "keywords": [
+    "penguin-plugin",
+    "penguinharness",
+    "workbench",
+    "exam-prep",
+    "study"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Chloe-nly",
+    "url": "https://github.com/Chloe-nly"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness-apps.git",
+    "directory": "plugins/recall-lab"
+  },
+  "files": [
+    "icon.svg",
+    "workbenches",
+    "ifaces.json",
+    "LICENSE",
+    "README.md",
+    "README.zh.md"
+  ]
+}
