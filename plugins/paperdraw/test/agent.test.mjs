@@ -9,6 +9,7 @@
  * - Four independent compositions get distinct instructions and their own results.
  * - A revision retains the chosen figure and the author's exact notes. A second Session
  *   can review the same source without reading another artist's conversation.
+ * - A slow Session startup or dispatch delays only its own retries and polls.
  * - Retrying a job concurrently or after reload never resends a prompt. Changed inputs
  *   need a fresh key, and a raw Session ID cannot retrieve another conversation.
  * - If the host cannot save the job, it must not dispatch. An ambiguous acknowledgement
@@ -38,6 +39,8 @@ function desk() {
   const host = {
     getState: () => structuredClone(state),
     setState: vi.fn(async (next) => {
+      // A concurrent append must wait until this write is visible.
+      await Promise.resolve();
       state = structuredClone(next);
     }),
     createSession: vi.fn(async ({ approvalMode }) => ({
@@ -308,6 +311,45 @@ describe("PaperDraw conversations", () => {
       expect((await post({ ...turn, ...patch })).status).toBe(400);
     expect(host.createSession).not.toHaveBeenCalled();
   });
+
+  it.each(["createSession", "run"])(
+    "starts and reads another conversation while %s is pending",
+    async (step) => {
+      const { host, post, get } = desk();
+      const entered = Promise.withResolvers();
+      const release = Promise.withResolvers();
+      const original = host[step].getMockImplementation();
+      host[step].mockImplementationOnce(async (...args) => {
+        entered.resolve();
+        await release.promise;
+        return original(...args);
+      });
+
+      const first = post(turn);
+      await entered.promise;
+      const retry = post(turn);
+      const pending = get(key);
+      const other = "b".repeat(32);
+      const second = { ...turn, key: other, brief: "Plot trial B." };
+      expect((await post(second)).status).toBe(202);
+      const figure = (await get(other)).body.figures[0];
+      expect(host.sessionResult).toHaveBeenCalledTimes(1);
+
+      release.resolve();
+      expect((await first).status).toBe(202);
+      expect((await retry).status).toBe(200);
+      expect(host.createSession).toHaveBeenCalledTimes(2);
+      expect(host.run).toHaveBeenCalledTimes(2);
+      const expected = (brief) => {
+        const [id] = host.run.mock.calls.find(([, [{ text }]]) =>
+          text.includes(JSON.stringify(brief)),
+        );
+        return { svg: `<svg><text>${id}</text></svg>` };
+      };
+      expect(figure).toEqual(expected(second.brief));
+      expect((await pending).body.figures).toEqual([expected(turn.brief)]);
+    },
+  );
 
   it("treats a request for clarification as a complete answer", async () => {
     const { host, post, get } = desk();

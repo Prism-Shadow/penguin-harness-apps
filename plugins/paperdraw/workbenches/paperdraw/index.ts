@@ -322,9 +322,9 @@ export default {
           maxFigures * maxSvg + maxReply,
         );
         effect?.(() => streams.dispose());
-        // Reserve each key before dispatch. A lost acknowledgement after host.run
-        // must never cause a second model call, including after a workbench reload.
-        let serial: Promise<unknown> = Promise.resolve();
+        // A retry or poll waits for its own dispatch, never another Session.
+        const starting = new Map<string, Promise<WorkbenchResponse>>();
+        let writing = Promise.resolve();
         const jobs = (): Job[] => {
           const state = host.getState() as { jobs?: Job[] } | null;
           return state?.jobs ?? [];
@@ -353,8 +353,7 @@ export default {
                   ]),
             )
             .digest("hex");
-          const known = jobs();
-          const existing = known.find((job) => job.key === key);
+          const existing = jobs().find((job) => job.key === key);
           if (existing) {
             return existing.digest === digest
               ? { status: 200, body: receipt(key, mode, false) }
@@ -371,9 +370,15 @@ export default {
             return requestError(409, "unsupported");
           }
           const { sessionId } = session;
-          await host.setState({
-            jobs: [...known, { key, mode, digest, sessionId }],
-          });
+          // Only the shared read-modify-write needs serialization. Persist the
+          // key before dispatch so a lost acknowledgement cannot rerun a job.
+          const saved = writing.then(() =>
+            host.setState({
+              jobs: [...jobs(), { key, mode, digest, sessionId }],
+            }),
+          );
+          writing = saved.catch(() => {});
+          await saved;
           if (mode === "assist") streams.watch(key, sessionId);
           try {
             await host.run(sessionId, [{ text: prompt(input) }]);
@@ -391,11 +396,16 @@ export default {
                 if (req.method === "POST" && req.path === "/jobs") {
                   const input = req.body;
                   if (!valid(input)) return requestError(400, "invalid");
-                  const result = serial
+                  const { key } = input;
+                  const result = Promise.resolve(starting.get(key))
                     .then(() => start(input))
                     .catch(() => requestError(503, "unavailable"));
-                  serial = result;
-                  return result;
+                  starting.set(key, result);
+                  try {
+                    return await result;
+                  } finally {
+                    if (starting.get(key) === result) starting.delete(key);
+                  }
                 }
                 const live = /^\/jobs\/([a-f0-9]{32})\/stream$/i.exec(req.path);
                 if (req.method === "GET" && live)
@@ -409,7 +419,7 @@ export default {
                   jobKey.test(key)
                 ) {
                   try {
-                    await serial;
+                    await starting.get(key);
                     const job = jobs().find((item) => item.key === key);
                     if (!job) return requestError(404, "missing");
                     const result = await host.sessionResult(job.sessionId);
