@@ -1,6 +1,6 @@
-/** Install the shared desk sources beside each standalone workbench before it is packed, and the
- * Design Style Library's Skills beside its workbench. */
-import { copyFile } from "node:fs/promises";
+/** Install shared desk sources, the Design Style Library skills and the PaperDraw PDF reader
+ * beside their standalone workbenches before packing. */
+import { copyFile, mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const shared = new URL("./", import.meta.url);
@@ -28,3 +28,16 @@ await encodeStyles(
   fileURLToPath(new URL("skills/", designStyles)),
   fileURLToPath(new URL("workbenches/design-styles/styles/", designStyles)),
 );
+
+// Reuse the same PDF.js release and notices without checking in another copy.
+const classroom = new URL(
+  "../../plugins/penguin-classroom/workbenches/penguin-classroom/ui/vendor/",
+  shared,
+);
+const paperdraw = new URL(
+  "../../plugins/paperdraw/workbenches/paperdraw/ui/vendor/",
+  shared,
+);
+await mkdir(paperdraw, { recursive: true });
+for (const file of ["pdf.min.mjs", "pdf.worker.min.mjs", "LICENSE", "NOTICE"])
+  await copyFile(new URL(file, classroom), new URL(file, paperdraw));

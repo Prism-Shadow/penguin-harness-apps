@@ -12,3 +12,6 @@ plugins/*/workbenches/*/ui/desk-kit.css
 
 # Design Style Library Skills encoded beside its workbench by build:desks.
 plugins/design-styles/workbenches/design-styles/styles/
+
+# PDF.js and its license are shared with Penguin Classroom by build:desks.
+plugins/paperdraw/workbenches/paperdraw/ui/vendor/
