@@ -317,3 +317,127 @@ test("losing a stream checks the same job without attributing an unconfirmed Ski
   );
   assert.equal(await page.locator(".skill").count(), 0);
 });
+
+// Emit a snapshot for each chat and keep polling until the test releases its
+// result. Both the stream and the result are identified by the submitted key.
+async function concurrentChats(t) {
+  const requests = [];
+  const results = new Map();
+  const page = await assistant(t, (route) => {
+    const req = route.request();
+    if (req.method() === "POST") {
+      const body = req.postDataJSON();
+      requests.push(body);
+      return route.fulfill({ json: { key: body.key, live: true } });
+    }
+    const [key, stream] = req.url().split("/jobs/")[1].split("/");
+    if (stream) {
+      const { brief } = requests.find((request) => request.key === key);
+      const frame = {
+        type: "progress",
+        text: "Planning " + brief,
+        drawing: false,
+      };
+      return route.fulfill({
+        contentType: "application/x-ndjson",
+        body: JSON.stringify(frame) + "\n",
+      });
+    }
+    return route.fulfill({ json: results.get(key) ?? { status: "running" } });
+  });
+  const start = async (brief) => {
+    await page.fill("#message", brief);
+    await page.click("#send");
+    await page
+      .locator(".pending > p", { hasText: "Planning " + brief })
+      .waitFor();
+    assert.ok(await page.isDisabled("#send"));
+    return requests.at(-1);
+  };
+  const entry = (request, state) =>
+    page.locator('#sessions button[data-state="' + state + '"]', {
+      hasText: request.brief,
+    });
+  const complete = ({ key, brief }) =>
+    results.set(key, {
+      status: "completed",
+      text: "Finished " + brief,
+      figures: [{ svg: svg(brief) }],
+    });
+  return { page, requests, start, entry, complete, results };
+}
+
+test("parallel chats retain their live replies and receive their own figures in reverse order", async (t) => {
+  const { page, requests, start, entry, complete } = await concurrentChats(t);
+  await page.click("#starters button:nth-child(2)");
+  const first = await start("Accuracy");
+  await page.click("#new");
+  const second = await start("Encoder");
+  assert.notEqual(first.key, second.key);
+  assert.match(first.materials, /Baseline/);
+  assert.equal(second.materials, "");
+  assert.deepEqual(second.history, []);
+
+  await page.click("#past");
+  await entry(first, "running").click();
+  assert.equal(await page.innerText(".pending > p"), "Planning Accuracy");
+  assert.ok(await page.isDisabled("#message"));
+  await page.click("#past");
+  complete(second);
+  await entry(second, "done").waitFor();
+  await entry(first, "running").waitFor();
+  assert.equal(await page.innerText(".pending > p"), "Planning Accuracy");
+  assert.equal(await page.isVisible("#desk"), false);
+  await entry(second, "done").click();
+  assert.match((await exported(page, "svg")).toString(), /Encoder/);
+
+  await page.fill("#message", "Adjust spacing");
+  await page.click("#past");
+  complete(first);
+  await entry(first, "done").waitFor();
+  assert.equal(await page.inputValue("#message"), "Adjust spacing");
+  assert.doesNotMatch(await page.innerText("#thread"), /Accuracy/);
+  await entry(first, "done").click();
+  assert.match((await exported(page, "svg")).toString(), /Accuracy/);
+  assert.doesNotMatch(await page.innerText("#thread"), /Encoder/);
+  assert.equal(requests.length, 2);
+});
+
+test("a background failure restores only its own message and files for retry", async (t) => {
+  const { page, start, entry, complete, results } = await concurrentChats(t);
+  await page.click("#starters button:nth-child(2)");
+  const first = await start("Accuracy");
+  await page.click("#new");
+  await page.fill("#message", "Another draft");
+  await page.click("#past");
+  results.set(first.key, { status: "failed", error: "model" });
+  await entry(first, "failed").waitFor();
+  assert.equal(await page.inputValue("#message"), "Another draft");
+  assert.equal(await page.isVisible("#attachments"), false);
+  assert.equal(await page.isVisible("#notice.problem"), false);
+  await entry(first, "failed").click();
+  assert.match(await page.innerText("#notice"), /default model/);
+  assert.equal(await page.inputValue("#message"), first.brief);
+  assert.match(await page.innerText("#attachments"), /example.csv/);
+  const retry = await start(first.brief);
+  assert.equal(retry.materials, first.materials);
+  assert.deepEqual(retry.history, []);
+  complete(retry);
+  await page.locator(".assistant").waitFor();
+});
+
+test("reloading resumes all accepted chats without revisiting them or resubmitting", async (t) => {
+  const { page, requests, start, entry, complete } = await concurrentChats(t);
+  const first = await start("Accuracy");
+  await page.click("#new");
+  const second = await start("Encoder");
+  await page.reload();
+  await page.click("#past");
+  await entry(first, "running").waitFor();
+  await entry(second, "running").waitFor();
+  complete(first);
+  complete(second);
+  await entry(first, "done").waitFor();
+  await entry(second, "done").waitFor();
+  assert.equal(requests.length, 2);
+});
