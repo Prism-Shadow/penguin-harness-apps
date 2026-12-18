@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { TurnStreams } from "./stream.js";
 import type {
   WorkbenchPackage,
   WorkbenchResponse,
@@ -302,7 +303,13 @@ function completed(mode: Input["mode"], output: string): WorkbenchResponse {
 export default {
   modules: {
     Workbench: {
-      create({ use: { host } }) {
+      create({ use: { host }, effect }) {
+        const streams = new TurnStreams(
+          host,
+          maxReply,
+          maxFigures * maxSvg + maxReply,
+        );
+        effect?.(() => streams.dispose());
         // Reserve each key before dispatch. A lost acknowledgement after host.run
         // must never cause a second model call, including after a workbench reload.
         let serial: Promise<unknown> = Promise.resolve();
@@ -347,9 +354,11 @@ export default {
           await host.setState({
             jobs: [...known, { key, mode, digest, sessionId }],
           });
+          if (mode === "assist") streams.watch(key, sessionId);
           try {
             await host.run(sessionId, [{ text: prompt(input) }]);
           } catch {
+            streams.finish(key);
             return requestError(502, "dispatch");
           }
           return { status: 202, body: { key } };
@@ -368,6 +377,11 @@ export default {
                   serial = result;
                   return result;
                 }
+                const live = /^\/jobs\/([a-f0-9]{32})\/stream$/i.exec(req.path);
+                if (req.method === "GET" && live)
+                  return (
+                    streams.response(live[1]) ?? requestError(404, "missing")
+                  );
                 const key = req.path.slice("/jobs/".length);
                 if (
                   req.method === "GET" &&
@@ -383,9 +397,11 @@ export default {
                       return {
                         body: { status: "running", text: "", error: null },
                       };
+                    streams.finish(key);
                     if (result.status === "failed") return jobError("model");
                     return completed(job.mode, result.text);
                   } catch {
+                    streams.finish(key);
                     return jobError("unavailable");
                   }
                 }
