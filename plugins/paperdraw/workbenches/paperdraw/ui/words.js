@@ -170,7 +170,7 @@ const labels = {
     "PNG 超出尺寸限制，请下载 SVG。",
   ],
   retention: [
-    "These conversations stay in this tab. Download the figures you want to keep.",
+    "Chats stay in this tab. Download any figures you want to keep.",
     "对话仅保留在当前标签页中，关闭前请下载所需图稿。",
   ],
   fromFile: [

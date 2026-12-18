@@ -341,7 +341,7 @@ main {
 }
 .active header {
   border-bottom: 1px solid var(--rule);
-  padding: 12px 24px;
+  padding-block: 12px;
 }
 .active main {
   padding: 0;
@@ -434,6 +434,12 @@ article > div {
   margin-top: 8px;
   gap: 6px;
   font-variant-numeric: tabular-nums;
+}
+@media (min-width: 521px) {
+  #activity::before {
+    content: "·";
+    padding-right: 7px;
+  }
 }
 .progress time::before,
 .progress span:not(:first-child):not(:empty)::before {
@@ -647,7 +653,10 @@ dialog > .row {
   flex: none;
   color: var(--muted);
 }
-#activity,
+#activity {
+  color: var(--muted);
+  font-weight: 400;
+}
 #sessions [data-state="running"] small {
   color: var(--accent);
 }

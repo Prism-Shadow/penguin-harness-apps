@@ -531,7 +531,7 @@ function updateHistory() {
     if (!row) continue;
     const status = statusOf(c);
     row.dataset.state = status;
-    row.firstElementChild.textContent = titleOf(c);
+    row.firstElementChild.textContent = row.title = titleOf(c);
     row.lastChild.textContent =
       status === "done" && state(c).unread ? t.newReply : t.status[status];
   }
