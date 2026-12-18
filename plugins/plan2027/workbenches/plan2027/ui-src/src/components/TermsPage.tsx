@@ -3,7 +3,7 @@
  * 圆盘用 SVG 画，不用贴图：任何主题色下都跟着 --c* 一起换。
  */
 import { useState } from "react";
-import { CN_MONTHS, currentYear } from "../lib/date";
+import { CN_MONTHS, currentYear, today } from "../lib/date";
 import { termsOfYear } from "../lib/lunar";
 import { TERM_ADVICE } from "../lib/terms";
 import { Paper } from "./Paper";
@@ -48,9 +48,7 @@ export function TermsPage({ year }: { year?: number }) {
   const YEAR = year || currentYear();
   const terms = termYear(YEAR);
   const [pick, setPick] = useState(() => {
-    const t = terms.findIndex(
-      (x) => x.date >= new Date().toISOString().slice(0, 10),
-    );
+    const t = terms.findIndex((x) => x.date >= today());
     return t < 0 ? 0 : t;
   });
   const cur = terms[pick];

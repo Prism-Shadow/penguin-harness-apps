@@ -52,8 +52,11 @@ same workbench tab again on this machine and it is the same book.
 
 ## Your data
 
-The book lives in the browser's local storage (`planner2027.db`) and, when the page is
-opened as a workbench tab, as records in the workbench's own state. There is no telemetry and
+The book lives in the browser's local storage and, when the page is
+opened as a workbench tab, as records in the workbench's own state. Each Project and Agent has its
+own local copy and sync bookkeeping inside a workbench, so separate Agents do not share notes; an
+older unscoped cache from the previous version moves once to the first workbench opened after the
+update. There is no telemetry and
 no analytics. Settings › Data exports the whole book as JSON and imports it back.
 
 ## Source

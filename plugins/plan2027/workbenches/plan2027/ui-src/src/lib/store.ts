@@ -158,8 +158,94 @@ export type InkData = { strokes: Stroke[] };
 export type Rec = { v: any; u: number };
 export type DB = Record<string, Rec>;
 
-const K_DB = "planner2027.db";
-const K_SET = "planner2027.settings";
+/* ---------------- where this planner is opened ----------------
+ * The same browser can open the workbench under several Projects and Agents, each with its own
+ * workbench state on the server. Give every (project, agent) its own local copy and sync
+ * bookkeeping so notes never leak between them. A page served outside a workbench (a local
+ * preview) keeps the original unscoped keys.
+ */
+function safeDecode(s: string) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+function detectScope(): { project: string; agent: string } | null {
+  try {
+    const path = typeof location === "undefined" ? "" : location.pathname;
+    const m =
+      path.match(/\/projects\/([^/]+)\/agents\/([^/]+)\//) ||
+      path.match(/\/app\/([^/]+)\/([^/]+)(?:\/|$)/);
+    if (!m) return null;
+    return { project: safeDecode(m[1]), agent: safeDecode(m[2]) };
+  } catch {
+    return null;
+  }
+}
+const scope = detectScope();
+const scopePrefix = scope
+  ? `planner2027:${encodeURIComponent(scope.project)}:${encodeURIComponent(scope.agent)}`
+  : "planner2027";
+export const STORAGE_KEYS = {
+  db: `${scopePrefix}.db`,
+  settings: `${scopePrefix}.settings`,
+  lastSync: `${scopePrefix}.lastSync`,
+  pending: `${scopePrefix}.pending`,
+} as const;
+
+const LEGACY_DB = "planner2027.db";
+const LEGACY_SET = "planner2027.settings";
+const MIGRATED = "planner2027.scopeMigrated";
+
+/** The old version had one unscoped cache shared by every Agent. Hand it once to the first
+ * scoped workbench opened after the update; later Agents start with their own empty cache. */
+function migrateLegacyCache() {
+  if (!scope) return;
+  try {
+    if (localStorage.getItem(MIGRATED)) return;
+    if (
+      localStorage.getItem(STORAGE_KEYS.db) === null &&
+      localStorage.getItem(LEGACY_DB) !== null
+    ) {
+      const legacy = localStorage.getItem(LEGACY_DB)!;
+      localStorage.setItem(STORAGE_KEYS.db, legacy);
+      /* Old versions lost their in-memory pending marks on refresh. Re-queue every migrated
+       * record once so local-only edits made before the update are written on the first sync. */
+      try {
+        const parsed = JSON.parse(legacy) as DB;
+        if (
+          parsed &&
+          typeof parsed === "object" &&
+          localStorage.getItem(STORAGE_KEYS.pending) === null
+        ) {
+          const ids = Object.keys(parsed).filter(
+            (id) =>
+              parsed[id] &&
+              typeof parsed[id].u === "number" &&
+              parsed[id].u > 0,
+          );
+          if (ids.length)
+            localStorage.setItem(STORAGE_KEYS.pending, JSON.stringify(ids));
+        }
+      } catch {
+        /* not a readable database */
+      }
+    }
+    if (
+      localStorage.getItem(STORAGE_KEYS.settings) === null &&
+      localStorage.getItem(LEGACY_SET) !== null
+    ) {
+      localStorage.setItem(
+        STORAGE_KEYS.settings,
+        localStorage.getItem(LEGACY_SET)!,
+      );
+    }
+    localStorage.setItem(MIGRATED, `${scope.project}/${scope.agent}`);
+  } catch {
+    /* storage unavailable: run in memory */
+  }
+}
 
 export type Settings = {
   theme: number;
@@ -214,19 +300,35 @@ const read = <T>(k: string, fallback: T): T => {
 
 /* ---------------- 全局 store ---------------- */
 
+migrateLegacyCache();
+
 type Listener = () => void;
 const listeners = new Set<Listener>();
-let db: DB = read<DB>(K_DB, {});
+let db: DB = read<DB>(STORAGE_KEYS.db, {});
 let settings: Settings = {
   ...DEFAULT_SETTINGS,
-  ...read<Partial<Settings>>(K_SET, {}),
+  ...read<Partial<Settings>>(STORAGE_KEYS.settings, {}),
 };
-export const pending = new Set<string>();
+const storedPending = read<unknown>(STORAGE_KEYS.pending, []);
+export const pending = new Set<string>(
+  Array.isArray(storedPending)
+    ? storedPending.filter((id): id is string => typeof id === "string")
+    : [],
+);
 
 const emit = () => listeners.forEach((l) => l());
-const saveDB = () => {
+export const saveDB = () => {
   try {
-    localStorage.setItem(K_DB, JSON.stringify(db));
+    localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(db));
+  } catch (e) {
+    console.warn("localStorage 写入失败", e);
+  }
+};
+const savePending = () => {
+  try {
+    if (pending.size)
+      localStorage.setItem(STORAGE_KEYS.pending, JSON.stringify([...pending]));
+    else localStorage.removeItem(STORAGE_KEYS.pending);
   } catch (e) {
     console.warn("localStorage 写入失败", e);
   }
@@ -241,19 +343,65 @@ export const subscribe = (l: Listener) => {
 
 export const get = <T>(id: string, make: () => T): T => {
   const r = db[id];
-  if (!r) {
-    const v = make();
-    db[id] = { v, u: 0 };
-    return v;
-  }
+  if (!r) return make();
   return r.v as T;
 };
 
 export const set = (id: string, v: any, opts: { silent?: boolean } = {}) => {
   db[id] = { v, u: Date.now() };
   pending.add(id);
+  savePending();
   saveDB();
   if (!opts.silent) emit();
+};
+
+/** The upload wrote these exact record versions: clear only those pending marks. An edit made
+ * while the request was in flight is a new object and stays pending for the next sync. */
+export const confirmSynced = (sent: Record<string, Rec>) => {
+  let changed = false;
+  for (const [id, record] of Object.entries(sent)) {
+    if (db[id] === record && pending.has(id)) {
+      pending.delete(id);
+      changed = true;
+    }
+  }
+  if (changed) savePending();
+};
+
+/** Put records back in the upload queue (migrated data, cloud reset, …). */
+export const markPending = (...ids: string[]) => {
+  let changed = false;
+  for (const id of ids) {
+    if (db[id] && !pending.has(id)) {
+      pending.add(id);
+      changed = true;
+    }
+  }
+  if (changed) savePending();
+};
+
+/** Put every record with real content back in the upload queue (e.g. after clearing cloud state). */
+export const markAllPending = () => {
+  let changed = false;
+  for (const [id, r] of Object.entries(db)) {
+    if (r && typeof r.u === "number" && r.u > 0 && !pending.has(id)) {
+      pending.add(id);
+      changed = true;
+    }
+  }
+  if (changed) savePending();
+};
+
+/** Drop pending ids whose record is gone (e.g. after clearing or replacing local data). */
+export const prunePending = () => {
+  let changed = false;
+  for (const id of pending) {
+    if (!db[id]) {
+      pending.delete(id);
+      changed = true;
+    }
+  }
+  if (changed) savePending();
 };
 
 /** 合并云端记录：last-write-wins，遇到双向修改记为冲突 */
@@ -266,11 +414,13 @@ export const mergeRemote = (
     const mine = db[id];
     if (!mine) {
       db[id] = r;
+      if (pending.delete(id)) savePending();
       continue;
     }
     if (r.u > mine.u) {
       db[id] = r;
-    } else if (r.u !== mine.u && mine.u > 0) {
+      if (pending.delete(id)) savePending();
+    } else if (r.u !== mine.u && mine.u > 0 && !pending.has(id)) {
       conflicts++;
     }
   }
@@ -281,7 +431,7 @@ export const mergeRemote = (
 
 export const updateSettings = (patch: Partial<Settings>) => {
   settings = { ...settings, ...patch };
-  localStorage.setItem(K_SET, JSON.stringify(settings));
+  localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
   emit();
 };
 

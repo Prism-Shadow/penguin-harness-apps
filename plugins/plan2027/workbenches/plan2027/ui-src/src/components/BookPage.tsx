@@ -49,7 +49,11 @@ function countOf(prefix: string) {
 export function bookPlan(y: number): Sheet[] {
   const db: any = getDB();
   const days = countOf(`day:${y}-`);
-  const weeks = 52;
+  const daysInYear =
+    y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 366 : 365;
+  const weeks =
+    Math.floor((daysInYear - 1 - ((7 - new Date(y, 0, 1).getDay()) % 7)) / 7) +
+    1;
   const moneys = (db[`money:${y}`]?.v?.entries || []).length;
   const books = (db[`shelf:books:${y}`]?.v?.items || []).filter((i: any) =>
     i.name?.trim(),
@@ -111,7 +115,7 @@ export function bookPlan(y: number): Sheet[] {
       key: "days",
       zh: "日计划",
       en: "Days",
-      count: 365,
+      count: daysInYear,
       art: "day",
       href: `#/day/${y}-01-05`,
       note: days ? `已写 ${days} 天` : "还没开始写",
@@ -374,8 +378,10 @@ export function BookPage() {
               <li>
                 <b>整本</b>
                 <span>
-                  封面 + 年历 + 12 个月 + 52 周 + 365 天 + 各类记录页，共{" "}
-                  {total} 页
+                  封面 + 年历 + 12 个月 +{" "}
+                  {plan.find((s) => s.key === "weeks")?.count || 52} 周 +{" "}
+                  {plan.find((s) => s.key === "days")?.count || 365} 天 +
+                  各类记录页，共 {total} 页
                 </span>
               </li>
               <li>

@@ -1,4 +1,11 @@
-import { getDB, mergeRemote, pending } from "./store";
+import {
+  confirmSynced,
+  getDB,
+  mergeRemote,
+  pending,
+  prunePending,
+  STORAGE_KEYS,
+} from "./store";
 
 export type SyncState =
   "idle" | "syncing" | "ok" | "offline" | "error" | "conflict";
@@ -26,8 +33,7 @@ const emit = (s: SyncState, msg = message) => {
 export const syncState = () => ({ state, message, conflicts, mode });
 export const syncMode = () => mode;
 
-const K_SINCE = "planner2027.lastSync";
-const since = () => Number(localStorage.getItem(K_SINCE) || 0);
+const since = () => Number(localStorage.getItem(STORAGE_KEYS.lastSync) || 0);
 /** The workbench handler sits beside this page. */
 const wb = (p: string) => `../api/main${p}`;
 
@@ -36,6 +42,7 @@ export async function detectMode(): Promise<Mode> {
   try {
     const r = await fetch(wb("/state?since=0"), {
       headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(8000),
     });
     if (r.ok) {
       const j = await r.json();
@@ -52,9 +59,12 @@ export async function detectMode(): Promise<Mode> {
 }
 
 function pendingRecords() {
+  prunePending();
   const db = getDB();
   const records: Record<string, any> = {};
-  for (const id of pending) if (db[id]) records[id] = db[id];
+  for (const id of pending) {
+    if (db[id]) records[id] = db[id];
+  }
   return records;
 }
 
@@ -68,16 +78,20 @@ async function syncWorkbench() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ records }),
+        signal: AbortSignal.timeout(15000),
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      pending.clear();
+      confirmSynced(records);
     }
-    const res = await fetch(wb(`/state?since=${since()}`));
+    const res = await fetch(wb(`/state?since=${since()}`), {
+      signal: AbortSignal.timeout(15000),
+    });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const d = await res.json();
-    if (d?.records && Object.keys(d.records).length)
-      conflicts = mergeRemote(d.records, {});
-    localStorage.setItem(K_SINCE, String(d?.now || Date.now()));
+    const remote = d?.records;
+    conflicts =
+      remote && Object.keys(remote).length ? mergeRemote(remote, {}) : 0;
+    localStorage.setItem(STORAGE_KEYS.lastSync, String(d?.now || Date.now()));
     emit(
       conflicts ? "conflict" : "ok",
       `应用中心 · ${new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })} 已同步`,

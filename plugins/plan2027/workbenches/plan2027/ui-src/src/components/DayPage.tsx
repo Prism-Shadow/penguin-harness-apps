@@ -48,6 +48,7 @@ export function DayPage({
   const [day, update] = useRecord<DayData>(dayId(date), emptyDay);
   return (
     <DayView
+      key={date}
       date={date}
       day={day}
       update={update}

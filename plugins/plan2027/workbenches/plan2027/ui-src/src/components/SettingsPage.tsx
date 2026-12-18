@@ -1,7 +1,15 @@
 import { useEffect, useState } from "react";
 import { Paper } from "./Paper";
-import { getDB, getSettings, updateSettings, useStore } from "../lib/store";
+import {
+  getDB,
+  getSettings,
+  markAllPending,
+  STORAGE_KEYS,
+  updateSettings,
+  useStore,
+} from "../lib/store";
 import { onSync, syncMode, syncNow, syncState } from "../lib/sync";
+import { today } from "../lib/date";
 
 const THEMES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const THEME_NAMES = [
@@ -42,7 +50,7 @@ export function SettingsPage() {
     const url = URL.createObjectURL(blob);
     const el = document.createElement("a");
     el.href = url;
-    el.download = `2027-plan-${new Date().toISOString().slice(0, 10)}.json`;
+    el.download = `2027-plan-${today()}.json`;
     el.click();
     URL.revokeObjectURL(url);
   };
@@ -190,6 +198,7 @@ export function SettingsPage() {
                         const r = await fetch("../api/main/reset", {
                           method: "POST",
                         });
+                        if (r.ok) markAllPending();
                         setMsg(r.ok ? "云端已清空" : "清空失败");
                       } catch {
                         setMsg("清空失败");
@@ -238,10 +247,14 @@ export function SettingsPage() {
                     try {
                       const data = JSON.parse(await f.text());
                       const db = data.db || data;
-                      localStorage.setItem(
-                        "planner2027.db",
-                        JSON.stringify(db),
-                      );
+                      localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(db));
+                      if (data.settings && typeof data.settings === "object") {
+                        localStorage.setItem(
+                          STORAGE_KEYS.settings,
+                          JSON.stringify(data.settings),
+                        );
+                      }
+                      localStorage.removeItem(STORAGE_KEYS.pending);
                       location.reload();
                     } catch {
                       alert("这个文件读不出来");
@@ -253,7 +266,8 @@ export function SettingsPage() {
                 className="btn"
                 onClick={() => {
                   if (confirm("清空本机所有记录？云端的不会被删。")) {
-                    localStorage.removeItem("planner2027.db");
+                    localStorage.removeItem(STORAGE_KEYS.db);
+                    localStorage.removeItem(STORAGE_KEYS.pending);
                     location.reload();
                   }
                 }}

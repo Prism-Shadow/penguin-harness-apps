@@ -1,17 +1,9 @@
 {
   "name": "plan2027",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "type": "module",
-  "description": "2027 计划本：一整年的纸质电子手账——日、周、月、年、打卡、目标、记账和书架，可以手写、贴图、导成 PDF；数据保存在本机，在 PenguinHarness 工作台里会自动同步到这台电脑的工作台状态。",
   "penguin": {
-    "version": "2026.12.16.1",
-    "appCenter": {
-      "show": true,
-      "title": "2027 Planner",
-      "titleZh": "2027 计划本",
-      "icon": "ui/icon.svg",
-      "tab": "planner"
-    },
+    "version": "2026.12.18.1",
     "modules": [
       {
         "name": "Workbench",
@@ -41,5 +33,6 @@
         }
       }
     ]
-  }
+  },
+  "description": "2027 计划本：一整年的纸质电子手账——日、周、月、年、打卡、目标、记账和书架，可以手写、贴图、导成 PDF；数据保存在本机，在 PenguinHarness 工作台里会自动同步到这台电脑的工作台状态。"
 }

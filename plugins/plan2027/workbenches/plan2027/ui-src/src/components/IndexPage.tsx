@@ -13,6 +13,10 @@ import {
 } from "../lib/store";
 import { Flower, Star } from "./Stickers";
 
+const bookDay = (y: number) => {
+  const t = today();
+  return t.slice(0, 4) === String(y) ? t : `${y}-01-01`;
+};
 const GROUPS = (curYear: number) => [
   {
     key: "plan",
@@ -22,9 +26,9 @@ const GROUPS = (curYear: number) => [
     items: [
       { zh: "年历", href: "#/year" },
       { zh: "年度目标", href: "#/goal" },
-      { zh: "月计划", href: "#/month/" + today().slice(0, 7) },
-      { zh: "周计划", href: "#/week/" + today() },
-      { zh: "日计划", href: "#/day/" + today() },
+      { zh: "月计划", href: "#/month/" + bookDay(curYear).slice(0, 7) },
+      { zh: "周计划", href: "#/week/" + bookDay(curYear) },
+      { zh: "日计划", href: "#/day/" + bookDay(curYear) },
     ],
   },
   {

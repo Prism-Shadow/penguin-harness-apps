@@ -2,7 +2,6 @@
  * 四块 2×2，全部细线 + 单色（用 accent 的不同透明度分层），不出现渐变。
  * 数据全部从这一本的记录里现算：不另存一份统计，写什么这里就变成什么。
  */
-import { useMemo } from "react";
 import { CN_MONTHS, addDays, monthRange, parse, today } from "../lib/date";
 import { Paper } from "./Paper";
 import { bookYear } from "../lib/books";
@@ -40,11 +39,11 @@ export function StatsPage() {
   useStore();
   const Y = bookYear();
   const t = today();
-  const days = useMemo(() => dayRecords(Y), [Y, t]);
-  const habit = useMemo(() => {
+  const days = dayRecords(Y);
+  const habit = (() => {
     const db = getDB() as any;
     return db[habitId(t.slice(0, 7))]?.v as HabitData | undefined;
-  }, [t]);
+  })();
 
   /* ---------- ① 今日完成率：今天没写就看最后写过的那天 ---------- */
   const todayRec = days.get(t);
@@ -112,7 +111,7 @@ export function StatsPage() {
   const written = Array.from(days.values()).filter(hasContent).length;
 
   /* ---------- ③ 打卡热力：近 13 周 × 7 天，格子是「当天打了几个卡」 ---------- */
-  const heat = useMemo(() => {
+  const heat = (() => {
     const db = getDB() as any;
     const count = new Map<string, number>();
     for (const k of Object.keys(db)) {
@@ -128,7 +127,7 @@ export function StatsPage() {
           );
     }
     return count;
-  }, [Y]);
+  })();
   const WEEKS = 13;
   // 最后一列以本周为终点，周一起头（和全站一致）
   const endMon = (() => {
@@ -272,7 +271,10 @@ export function StatsPage() {
           <div className="st-kv">
             <span>这个月最勤</span>
             <b>
-              {habit?.rows?.[0]?.days.length ?? 0} / {moodDays} 天
+              {habit?.rows?.length
+                ? Math.max(...habit.rows.map((r) => r.days.length))
+                : 0}{" "}
+              / {moodDays} 天
             </b>
           </div>
         </section>

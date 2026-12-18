@@ -3,6 +3,8 @@ import {
   getSettings,
   updateSettings,
   getDB,
+  saveDB,
+  markPending,
   Rec,
   notesId,
   minutesId,
@@ -35,18 +37,19 @@ export function migrateBooks() {
     ["money:book", moneyId(y)],
   ];
   let moved = false;
+  const movedTo: string[] = [];
   for (const [old, to] of pairs) {
     if (!db[old]) continue;
-    if (!db[to]) db[to] = db[old];
+    if (!db[to]) {
+      db[to] = db[old];
+      movedTo.push(to);
+    }
     delete db[old];
     moved = true;
   }
   if (moved) {
-    try {
-      localStorage.setItem("planner2027.db", JSON.stringify(db));
-    } catch {
-      /* 存不进去也不影响页面 */
-    }
+    saveDB();
+    markPending(...movedTo);
   }
 }
 

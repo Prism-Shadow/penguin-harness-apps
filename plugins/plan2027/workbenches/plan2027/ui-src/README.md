@@ -17,7 +17,9 @@ copies them into `src/assets/fonts/` for the build only, so they are not duplica
 
 ## What the page talks to
 
-- `localStorage` (`planner2027.db`, `planner2027.settings`) keeps the whole book on this device.
+- `localStorage` keeps the whole book on this device. Inside a workbench each Project and Agent has
+  its own keys (`planner2027:<project>:<agent>.db`, `.settings`, `.lastSync`, `.pending`); outside a
+  workbench the unscoped `planner2027.*` keys are used, and an older unscoped cache moves once.
 - `../api/main/state` (GET/POST) and `../api/main/reset` (POST) sync through the workbench
   handler of the host PenguinHarness, when the page is opened as a workbench tab.
 - `../api/main/ai/*` lets the assistant panel run on the host Agent.
