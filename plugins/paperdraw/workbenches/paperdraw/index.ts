@@ -318,7 +318,7 @@ export default {
           const existing = known.find((job) => job.key === key);
           if (existing) {
             return existing.digest === digest
-              ? { body: { key } }
+              ? { status: 200, body: { key } }
               : requestError(409, "conflict");
           }
 

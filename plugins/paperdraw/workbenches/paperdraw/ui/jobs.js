@@ -1,5 +1,4 @@
 import { lang, t } from "./words.js";
-import { readFigure } from "./svg.js";
 
 async function request(path, input) {
   let response, data;
@@ -17,7 +16,7 @@ async function request(path, input) {
     });
     data = await response.json();
   } catch {
-    throw Error(t.noModel);
+    throw Error(t.timeout);
   }
   if (!response.ok || data.error) {
     const messages = {
@@ -30,22 +29,35 @@ async function request(path, input) {
   return data;
 }
 
-export async function artist(input, variant) {
-  const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+export function jobKey() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
-  const job = await request("", { ...input, lang, key, variant });
+}
+
+export async function ask(key, input) {
+  const job = await request("", {
+    ...input,
+    mode: "assist",
+    lang,
+    key,
+    variant: 0,
+  });
   if (job.key !== key) throw Error(t.noModel);
+}
+
+export async function answer(key) {
   const deadline = Date.now() + 20 * 60 * 1000;
   while (Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 1800));
     const result = await request("/" + key);
-    if (result.status === "running") continue;
-    if (result.status !== "completed" || typeof result.text !== "string")
-      throw Error(t.badResult);
-    return input.mode === "review"
-      ? { report: result.text }
-      : { figure: readFigure(result.text, lang) };
+    if (
+      result.status === "completed" &&
+      typeof result.text === "string" &&
+      Array.isArray(result.figures)
+    )
+      return result;
+    if (result.status !== "running") throw Error(t.badResult);
+    await new Promise((resolve) => setTimeout(resolve, 1800));
   }
   throw Error(t.timeout);
 }

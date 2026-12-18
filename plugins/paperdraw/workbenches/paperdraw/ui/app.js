@@ -1,13 +1,18 @@
-import { sampleFigure } from "./figures.js";
+import { exampleFiles, illustrations } from "./examples.js";
 import {
-  vector,
-  preview,
-  importFile,
-  imageURL,
-  pixels,
-  download,
-} from "./files.js";
-import { artist } from "./jobs.js";
+  emptyChat,
+  loadChats,
+  saveChats,
+  figures,
+  materials,
+  begin,
+  payload,
+  restore,
+  finish,
+} from "./conversation.js";
+import { readSource, imageURL, pixels, download } from "./files.js";
+import { accept, readMaterial } from "./materials.js";
+import { ask, answer } from "./jobs.js";
 import { lang, t } from "./words.js";
 
 const $ = (id) => document.getElementById(id);
@@ -18,18 +23,15 @@ function el(tag, text) {
   return node;
 }
 const icons = {
-  upload: "M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6",
+  history: "M3 12a9 9 0 1 1 3 6.7M3 4v8h7m2-5v5l4 2",
+  plus: "M12 4v16M4 12h16",
+  clip: "M20 12 11 21a6 6 0 0 1-8-9L13 2a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9",
+  up: "M12 20V4m-7 7 7-7 7 7",
+  arrow: "M5 19 18 6M7 6h11v11",
+  expand: "M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6",
   download: "M12 3v13m-5-5 5 5 5-5M4 15v5h16v-5",
-  pen: "M4 20l1-5L17 3l4 4L9 19l-5 1Zm10-14 4 4M14 20h7",
-  line: "M3 3v18h18M5 15l5-6 5 3 6-8",
-  bar: "M3 21h18M6 17V9m6 8V3m6 14v-5",
-  flow: "M8 3h8v6H8zM12 9v4M5 16v-3h14v3M2 16h6v5H2zM16 16h6v5h-6z",
-  code: "m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
   compare: "M3 4h7v16H3zM14 4h7v16h-7z",
-  adjust: "M3 7h5m4 0h9M3 17h9m4 0h5M8 4h4v6H8zM12 14h4v6h-4z",
-  check: "M8 4h8v4H8zM8 6H4v15h16V6h-4M8 14l3 3 5-6",
   close: "M6 6l12 12M18 6 6 18",
-  tick: "m4 12 5 5 11-11",
 };
 function icon(key) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -55,453 +57,370 @@ for (const close of elements(".close")) {
   close.setAttribute("aria-label", t.close);
   close.onclick = () => close.closest("dialog").close();
 }
-for (const id of ["zoom", "history"]) $(id).setAttribute("aria-label", t[id]);
-$("import").title = t.formats;
-$("preview").alt = t.preview;
-for (let i = 14; i <= 22; i++) $("fontSize").add(new Option(i, i));
-let toast;
-function showError(message) {
-  $("status").hidden = false;
-  $("status").textContent = message;
-  clearTimeout(toast);
-  toast = setTimeout(() => ($("status").hidden = true), 6000);
+for (const id of ["send", "enlarge"]) {
+  $(id).setAttribute("aria-label", t[id]);
+  $(id).title = t[id];
 }
+const message = $("message");
+const chats = loadChats();
+let chat = chats[0];
+let working = false;
+let reading = false;
+let problem = "";
+let stored = true;
+const names = () =>
+  figures(chat).map(
+    (item, index) => (item.name ? t.attached : t.draft) + " " + (index + 1),
+  );
 
-// Keep each author's choice and its source editable, including the draft before a revision.
-const versions = [];
-let current,
-  figure,
-  choices = [];
-function openVersion(spec) {
-  if (!versions.includes(spec)) versions.push(spec);
-  current = spec;
-  const svg = current.kind === "svg",
-    flow = current.kind === "flow";
-  $("history").replaceChildren(
-    ...versions.map(
-      (v, i) => new Option(t.version + " " + (i + 1) + " · " + t[v.kind], i),
-    ),
-  );
-  $("history").value = versions.indexOf(spec);
-  $("history").hidden = versions.length === 1;
-  $("previewLabel").hidden = versions.length > 1;
-  $("sourceLabel").textContent = svg ? t.svg : flow ? t.steps : t.csv;
-  $("hint").textContent = svg ? t.svgHint : flow ? t.flowHint : t.csvHint;
-  $("axes").hidden = flow || svg;
-  $("appearance").hidden = svg;
-  $("evidence").hidden = !svg;
-  $("context").value = spec.brief ?? "";
-  $("reset").hidden = svg;
-  $("editLabels").hidden = !svg;
-  $("source").toggleAttribute("data-flow", flow);
-  $("source").toggleAttribute("data-svg", svg);
-  for (const id of ["source", "xLabel", "yLabel", "fontSize", "font"])
-    $(id).value = spec[id] ?? "";
-  for (const b of elements("[data-kind]"))
-    b.setAttribute("aria-pressed", b.dataset.kind === spec.kind);
-  render();
+function button(label, fn) {
+  const b = el("button", label);
+  b.type = "button";
+  b.onclick = fn;
+  return b;
 }
-$("history").onchange = () => openVersion(versions[Number($("history").value)]);
-for (const b of elements("[data-kind]")) {
-  b.onclick = () => {
-    const kind = b.dataset.kind;
-    if (kind === current.kind) return;
-    if (kind === "svg") {
-      if (figure) {
-        const spec = vector(figure, context());
-        try {
-          if (spec.brief.length > 30000) throw Error(t.fileSize);
-          preview(spec);
-          openVersion(spec);
-        } catch (e) {
-          showError(e.message);
-        }
-      }
-      return;
-    }
-    const chart = (k) => k === "line" || k === "bar";
-    if (chart(kind) && chart(current.kind) && !example())
-      openVersion({ ...current, kind });
-    else
-      openVersion(
-        versions.findLast((v) => v.kind === kind) ?? sampleFigure(kind, lang),
-      );
-  };
+function remember() {
+  stored = saveChats(chats);
 }
-function example() {
-  return (
-    current.kind !== "svg" &&
-    current.source === sampleFigure(current.kind, lang).source
-  );
-}
-function context() {
-  if (current.kind === "svg") return current.brief;
-  return [current.xLabel, current.yLabel, current.source]
-    .filter(Boolean)
-    .join("\n");
-}
-$("reset").onclick = () => openVersion(sampleFigure(current.kind, lang));
-for (const id of ["source", "xLabel", "yLabel", "font", "fontSize"])
-  $(id).oninput = () => {
-    // A replacement CSV must never inherit the sample's measurements or units.
-    if (
-      id === "source" &&
-      example() &&
-      current.kind !== "flow" &&
-      current.source.split("\n")[0] !== $("source").value.split("\n")[0]
-    ) {
-      const initial = sampleFigure(current.kind, lang);
-      for (const key of ["xLabel", "yLabel"])
-        if (current[key] === initial[key]) current[key] = $(key).value = "";
-    }
-    current[id] = id === "fontSize" ? Number($(id).value) : $(id).value;
-    render();
-  };
-$("context").oninput = () => {
-  current.brief = $("context").value;
-};
-for (const b of elements("[data-palette]")) {
-  const key = b.dataset.palette;
-  const swatch = el("div");
-  swatch.className = "swatch";
-  for (const color of {
-    ocean: ["#145d91", "#bd531b", "#087768"],
-    earth: ["#8e462e", "#1e7068", "#626197"],
-    mono: ["#181818", "#757575", "#b4b4b4"],
-  }[key]) {
-    const chip = el("i");
-    chip.style.backgroundColor = color;
-    swatch.append(chip);
+function controls() {
+  const locked = working || reading;
+  $("new").disabled = $("past").disabled = locked;
+  message.disabled = $("attach").disabled = locked || !!chat.pending;
+  $("send").disabled =
+    message.disabled || !(message.value.trim() || chat.files.length);
+  const notice = $("notice");
+  const error = problem || (!stored ? t.volatile : "");
+  notice.classList.toggle("problem", !!error);
+  notice.replaceChildren(reading ? t.reading : error || t.privacy);
+  if (problem === t.noModel) {
+    const link = el("a", t.models);
+    link.href = "/models";
+    link.target = "_blank";
+    link.rel = "noopener";
+    notice.append(" ", link);
   }
-  b.prepend(swatch);
-  b.onclick = () => {
-    current.palette = key;
-    render();
-  };
+  $("examples").hidden = !!chat.turns.length;
+  $("examples").inert = !!(message.value || chat.files.length || reading);
+  $("new").hidden = !chat.turns.length && !chat.draft && !chat.files.length;
+  $("suggestions").hidden =
+    !!(message.value || chat.files.length || chat.pending) || chat.selected < 0;
+  const target = $("target");
+  target.hidden = chat.selected < 0 || chat.files.some((item) => item.figure);
+  target.textContent = t.target + " · " + (names()[chat.selected] || "");
+}
+function resize() {
+  message.style.height = "auto";
+  message.style.height = Math.min(message.scrollHeight + 2, 176) + "px";
+}
+message.oninput = () => {
+  chat.draft = message.value;
+  problem = "";
+  remember();
+  controls();
+  resize();
+};
+message.onkeydown = (event) => {
+  if (
+    event.key === "Enter" &&
+    !event.shiftKey &&
+    !event.isComposing &&
+    event.keyCode !== 229
+  ) {
+    event.preventDefault();
+    if (!$("send").disabled) $("composer").requestSubmit();
+  }
+};
+function fill(text, files = []) {
+  chat.draft = text;
+  chat.files = files;
+  problem = "";
+  compose();
+  remember();
+  message.focus();
+  message.setSelectionRange(text.length, text.length);
+}
+for (const [i, topic] of t.topics.entries()) {
+  const choice = button("", () => fill(t.prompts[i], exampleFiles(i)));
+  const img = el("img");
+  img.src = imageURL({ svg: illustrations[i] });
+  img.alt = "";
+  choice.append(img, el("span", topic), icon("arrow"));
+  $("starters").append(choice);
+}
+for (const [i, hint] of t.hints.entries())
+  $("suggestions").append(button(hint, () => fill(t.hintPrompts[i])));
+
+function compose() {
+  const box = $("attachments");
+  box.hidden = !chat.files.length;
+  box.replaceChildren();
+  for (const file of chat.files) {
+    const chip = button("", () => {
+      chat.files = chat.files.filter((item) => item !== file);
+      problem = "";
+      remember();
+      compose();
+    });
+    chip.title = t.remove + " " + file.name;
+    chip.setAttribute("aria-label", chip.title);
+    chip.append(el("span", file.name), icon("close"));
+    box.append(chip);
+  }
+  message.placeholder = chat.turns.length ? t.followup : t.placeholder;
+  message.setAttribute("aria-label", message.placeholder);
+  message.value = chat.draft;
+  controls();
+  resize();
 }
 
-function card(item, pick, selected = false) {
-  const button = el("button");
+$("file").accept = accept + ",.json";
+$("attach").title = t.formats;
+$("attach").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const files = Array.from($("file").files);
+  $("file").value = "";
+  if (!files.length) return;
+  reading = true;
+  problem = "";
+  controls();
+  try {
+    const staged = [];
+    for (const file of files) {
+      staged.push(
+        /\.json$/i.test(file.name)
+          ? await readSource(file)
+          : await readMaterial(file, lang),
+      );
+      const combined = chat.files.concat(staged);
+      if (combined.filter((item) => item.figure).length > 1)
+        throw Error(t.oneFigure);
+      if (materials(chat, combined).length > 60000) throw Error(t.tooLong);
+    }
+    chat.files.push(...staged);
+    remember();
+  } catch (error) {
+    problem = error.message;
+  } finally {
+    reading = false;
+    compose();
+    message.focus();
+  }
+};
+
+function thumbnail(item, i, label) {
+  const pick = button("", () => {
+    chat.selected = i;
+    remember();
+    if ($("gallery").open) $("gallery").close();
+    showFigure();
+    controls();
+    message.focus({ preventScroll: true });
+  });
   const img = el("img");
   img.alt = "";
   img.src = imageURL(item.figure);
-  const label = el("span", item.name);
-  if (selected) label.prepend(icon("tick"));
-  button.setAttribute("aria-pressed", selected);
-  button.append(img, label);
-  button.onclick = pick;
-  return button;
+  pick.dataset.index = i;
+  pick.append(img, el("span", label));
+  return pick;
 }
-function select(item) {
-  if (item.spec) openVersion(item.spec);
-  else {
-    current.variant = item.variant;
-    render();
-  }
-}
-function render() {
-  const svg = current.kind === "svg";
-  $("demo").hidden = !example();
-  for (const b of elements("[data-palette]"))
-    b.setAttribute("aria-pressed", current.palette === b.dataset.palette);
-  $("problem").hidden = true;
-  $("drafts").replaceChildren();
-  $("stripLabel").textContent = svg ? t.drafts : t.layout;
-  choices = [];
-  try {
-    figure = preview(current);
-    if (svg) {
-      for (const [i, spec] of versions.entries()) {
-        if (spec.kind !== "svg") continue;
-        try {
-          choices.push({
-            spec,
-            figure: spec === current ? figure : preview(spec),
-            name: t.version + " " + (i + 1),
-          });
-        } catch {
-          /* An earlier version can still be mid-edit. */
-        }
-      }
-    } else {
-      const titles = current.kind === "flow" ? t.flows : t.layouts;
-      choices = titles.map((name, variant) => ({
-        name,
-        variant,
-        figure:
-          current.variant === variant
-            ? figure
-            : preview({ ...current, variant }),
-      }));
-    }
-    $("preview").src = imageURL(figure);
-    for (const item of choices) {
-      const active = svg
-        ? item.spec === current
-        : item.variant === current.variant;
-      $("drafts").append(card(item, () => select(item), active));
-    }
-  } catch (e) {
-    figure = null;
-    $("problem").hidden = false;
-    $("problem").textContent = e.message;
-  }
-  $("source").setAttribute("aria-invalid", !figure);
-  $("preview").hidden = !figure;
-  document.querySelector(".strip").hidden = choices.length < 2;
-  for (const id of ["review", "export", "refine", "editLabels"])
-    $(id).disabled = !figure;
-  document.querySelector("[data-kind=svg]").disabled = !figure && !svg;
-  scale();
-}
-function scale() {
-  const mm = Number($("zoom").value);
-  const img = $("preview"),
-    holder = img.parentElement;
-  holder.classList.toggle("print", !!mm);
-  img.style.width = mm ? mm + "mm" : "";
-  const warnings = figure ? [...figure.warnings] : [];
-  if (figure && mm) {
-    if (
-      current.kind !== "svg" &&
-      (((current.fontSize / figure.width) * mm) / 25.4) * 72 < 7
-    )
-      warnings.push(t.tooSmall);
-    if (holder.clientWidth < (mm * 96) / 25.4) warnings.push(t.smallScreen);
-  }
-  $("warning").hidden = !warnings.length;
-  $("warning").textContent = warnings.join(" ");
-}
-$("zoom").onchange = scale;
-$("compare").onclick = () => {
-  $("galleryTitle").textContent = t.compare;
-  $("notice").textContent = "";
-  $("grid").replaceChildren(
-    ...choices.map((item) =>
-      card(
-        item,
-        () => {
-          $("gallery").close();
-          select(item);
-        },
-        item.spec ? item.spec === current : item.variant === current.variant,
-      ),
-    ),
-  );
-  $("gallery").showModal();
-};
-
-// Change text nodes only. Preserve the placement and styling of nested tspans.
-$("editLabels").onclick = () => {
-  const xml = new DOMParser().parseFromString(figure.svg, "application/xml");
-  const targets = Array.from(xml.querySelectorAll("text,tspan")).flatMap(
-    (node) =>
-      Array.from(node.childNodes).filter(
-        (child) => child.nodeType === Node.TEXT_NODE && child.data.trim(),
-      ),
-  );
-  if (!targets.length) {
-    showError(t.noLabels);
+function showFigure() {
+  const all = figures(chat);
+  const labels = names();
+  const current = all[chat.selected]?.figure;
+  $("desk").hidden = !current;
+  $("versions").replaceChildren();
+  document.body.classList.toggle("split", !!current);
+  if (!current) {
+    $("preview").removeAttribute("src");
     return;
   }
-  $("fields").replaceChildren();
-  const inputs = targets.map((node, index) => {
-    const label = el("label", t.label + " " + (index + 1));
-    const input = el("input");
-    input.value = node.data;
-    label.append(input);
-    $("fields").append(label);
-    return input;
-  });
-  $("labelForm").onsubmit = (e) => {
-    e.preventDefault();
-    for (const [index, input] of inputs.entries())
-      targets[index].data = input.value;
-    const revised = {
-      ...current,
-      source: new XMLSerializer().serializeToString(xml),
-    };
-    $("labels").close();
-    try {
-      preview(revised);
-      openVersion(revised);
-    } catch (error) {
-      showError(error.message);
+  $("title").textContent = $("preview").alt = labels[chat.selected];
+  $("preview").src = imageURL(current);
+  $("warnings").hidden = !current.warnings.length;
+  $("warnings").textContent = current.warnings.join(" ");
+  $("versions").hidden = $("compare").hidden = all.length < 2;
+  for (const [i, item] of all.entries())
+    $("versions").append(thumbnail(item, i, labels[i]));
+  for (const n of elements("[data-index]"))
+    n.setAttribute(
+      "aria-pressed",
+      String(Number(n.dataset.index) === chat.selected),
+    );
+  const selected = $("versions").children[chat.selected];
+  $("versions").scrollLeft =
+    selected.offsetLeft -
+    ($("versions").clientWidth - selected.offsetWidth) / 2;
+}
+function gallery(compare) {
+  $("galleryTitle").textContent = compare ? t.compare : $("title").textContent;
+  const grid = $("grid");
+  grid.classList.toggle("solo", !compare);
+  grid.replaceChildren();
+  const labels = names();
+  if (compare) {
+    for (const [i, item] of figures(chat).entries()) {
+      const node = thumbnail(item, i, labels[i]);
+      node.setAttribute("aria-pressed", String(i === chat.selected));
+      grid.append(node);
     }
-  };
-  $("labels").showModal();
-};
-$("import").onclick = () => $("file").click();
-$("file").onchange = async () => {
-  const file = $("file").files[0];
-  if (!file) return;
-  $("file").value = "";
-  try {
-    const spec = await importFile(file);
-    if (spec.excerpt) ask("draw", spec.excerpt);
-    else openVersion(spec);
-  } catch (e) {
-    showError(e.message);
-  }
-};
-function details() {
-  const format = $("format").value;
-  $("widthLabel").hidden = format !== "png";
-  const submit = $("saveForm").querySelector(".primary");
-  submit.disabled = false;
-  let text = format === "svg" ? t.svgNote : t.sourceNote;
-  if (format === "png") {
+  } else grid.append($("preview").cloneNode());
+  if (!compare) grid.firstChild.removeAttribute("id");
+  $("gallery").showModal();
+}
+$("compare").onclick = () => gallery(true);
+$("enlarge").onclick = () => gallery(false);
+
+function exportSize(figure) {
+  for (const mm of [178, 85]) {
     try {
-      const { width, height } = pixels(figure, Number($("width").value));
-      text = width + " × " + height + " px";
-    } catch (e) {
-      text = e.message;
-      submit.disabled = true;
-    }
+      return { ...pixels(figure, mm), mm };
+    } catch {}
   }
-  $("details").textContent = text;
 }
 $("export").onclick = () => {
-  if (Number($("zoom").value)) $("width").value = $("zoom").value;
-  details();
+  const size = exportSize(figures(chat)[chat.selected].figure);
+  $("pngSize").textContent = size
+    ? size.width + " × " + size.height + " px"
+    : t.pngError;
+  $("pngSize").parentElement.disabled = !size;
+  $("saveError").textContent = "";
   $("save").showModal();
 };
-$("format").onchange = $("width").onchange = details;
-$("saveForm").onsubmit = async (e) => {
-  e.preventDefault();
-  const submit = e.submitter;
-  submit.disabled = true;
-  try {
-    await download(
-      figure,
-      current,
-      $("format").value,
-      $("filename").value,
-      Number($("width").value),
-    );
-    $("save").close();
-  } catch {
-    $("details").textContent = t.pngError;
-  } finally {
-    submit.disabled = false;
-  }
-};
-let mode,
-  lastBatch,
-  watching = false;
-const results = el("button", t.results);
-results.hidden = true;
-$("history").after(results);
-results.onclick = () => {
-  watching = true;
-  showResults();
-  $("gallery").showModal();
-};
-$("gallery").onclose = () => {
-  watching = false;
-};
-function ask(kind, excerpt = "") {
-  if (lastBatch?.pending) {
-    results.click();
-    return;
-  }
-  mode = kind;
-  const draw = mode === "draw",
-    review = mode === "review";
-  if (!draw && (context().length > 30000 || figure.svg.length > 120000)) {
-    showError(t.fileSize);
-    return;
-  }
-  $("aTitle").textContent = t[mode];
-  $("requestLabel").textContent = draw ? t.prompt : t.feedback;
-  $("instructions").hidden = review;
-  $("brief").required = draw;
-  $("brief").maxLength = draw ? 30000 : 4000;
-  $("brief").value = draw ? excerpt : "";
-  $("brief").placeholder = draw ? t.placeholder : t.remark;
-  $("quality").hidden = review;
-  $("count").value = draw ? "4" : "1";
-  $("privacy").textContent = draw
-    ? t.sendDraw
-    : review
-      ? t.sendReview
-      : t.sendRefine;
-  $("start").textContent = draw ? t.generate : review ? t.check : t.revise;
-  $("action").showModal();
-  if (!review) $("brief").focus();
-}
-for (const key of ["draw", "refine", "review"]) $(key).onclick = () => ask(key);
-function showResults() {
-  const { mode, slots, original, brief, pending } = lastBatch;
-  const review = mode === "review";
-  $("galleryTitle").textContent = review ? t.review : t.drafts;
-  $("notice").textContent = pending ? t.background : review ? "" : t.pick;
-  const grid = $("grid");
-  grid.replaceChildren();
-  if (original)
-    grid.append(
-      card({ figure: original.figure, name: t.original }, () => {
-        $("gallery").close();
-        openVersion(original.spec);
-      }),
-    );
-  for (const [i, slot] of slots.entries()) {
-    const name = review
-      ? t.reports[i]
-      : (original ? t.polished : t.draft) + " " + String.fromCharCode(65 + i);
-    if (slot.figure) {
-      grid.append(
-        card({ name, figure: slot.figure }, () => {
-          slot.spec ??= vector(slot.figure, brief);
-          $("gallery").close();
-          openVersion(slot.spec);
-        }),
+for (const option of elements("[data-format]"))
+  option.onclick = async () => {
+    const figure = figures(chat)[chat.selected].figure;
+    option.disabled = true;
+    try {
+      await download(
+        figure,
+        option.dataset.format,
+        "PaperDraw-" + (chat.selected + 1),
+        exportSize(figure)?.mm,
       );
-    } else {
-      const section = el("section");
-      section.append(
-        el("strong", name),
-        el("p", slot.report || slot.error || t.checking),
-      );
-      grid.append(section);
+      $("save").close();
+    } catch {
+      $("saveError").textContent = t.pngError;
+    } finally {
+      option.disabled = false;
     }
+  };
+
+// Only text nodes and a small amount of emphasis are allowed in replies.
+function prose(text) {
+  const body = el("p");
+  for (const part of text.split(/(\*\*[^*\n]+\*\*)/g)) {
+    if (/^\*\*[^*\n]+\*\*$/.test(part))
+      body.append(el("strong", part.slice(2, -2)));
+    else body.append(part);
+  }
+  return body;
+}
+function render() {
+  const log = $("thread");
+  const started = !!chat.turns.length;
+  $("intro").hidden = started;
+
+  $("past").hidden = !chats.some((c) => c.turns.length);
+  $("credit").hidden = started;
+  log.hidden = !started;
+  document.body.classList.toggle("active", started);
+  log.replaceChildren();
+  let index = 0;
+  const labels = names();
+  for (const turn of chat.turns) {
+    const block = el("article");
+    block.className = turn.role;
+    if (turn.role === "assistant") {
+      block.append(el("strong", "PaperDraw"), prose(turn.text));
+    } else {
+      for (const file of turn.items) block.append(el("small", file.name));
+      block.append(el("p", turn.text));
+    }
+    const cards = el("div");
+    for (const item of turn.items) {
+      if (!item.figure) continue;
+      cards.append(thumbnail(item, index, labels[index]));
+      index++;
+    }
+    if (cards.childElementCount) block.append(cards);
+    if (turn.rejected) block.append(el("p", t.badResult));
+    log.append(block);
+  }
+  if (chat.pending) {
+    const state = el("div");
+    state.className = "pending";
+    if (working) state.append(t.waiting);
+    else state.append(button(t.resume, run));
+    log.append(state);
+  }
+  showFigure();
+  compose();
+  log.scrollTop = log.scrollHeight;
+}
+
+async function run() {
+  if (working || !chat.pending) return;
+  working = true;
+  problem = "";
+  render();
+  try {
+    const job = chat.pending;
+    if (!job.accepted) {
+      await ask(job.key, payload(chat));
+      job.accepted = true;
+      remember();
+    }
+    finish(chat, await answer(job.key));
+  } catch (error) {
+    problem = error.message;
+    if (problem !== t.timeout) restore(chat);
+  } finally {
+    working = false;
+    remember();
+    render();
+    if (!chat.pending && matchMedia("(min-width: 761px)").matches)
+      message.focus({ preventScroll: true });
   }
 }
-$("request").onsubmit = (e) => {
-  e.preventDefault();
-  const draw = mode === "draw",
-    review = mode === "review";
-  const brief = draw ? $("brief").value : context();
-  if (draw && !brief.trim()) {
-    $("brief").focus();
-    return;
-  }
-  const input = { mode, brief };
-  if (!draw) input.svg = figure.svg;
-  if (mode === "refine") input.feedback = $("brief").value;
-  const count = review ? 2 : Number($("count").value);
-  const batch = (lastBatch = {
-    mode,
-    brief,
-    slots: Array.from({ length: count }, () => ({})),
-    pending: count,
-    original: mode === "refine" ? { figure, spec: { ...current } } : null,
-  });
-  results.textContent = t.working;
-  results.hidden = false;
-  $("action").close();
-  results.click();
-  for (const [i, slot] of batch.slots.entries()) {
-    artist(input, i)
-      .then((value) => Object.assign(slot, value))
-      .catch((e) => {
-        slot.error = e.message;
-      })
-      .finally(() => {
-        batch.pending--;
-        if (!batch.pending) results.textContent = t.results;
-        if (watching) showResults();
-      });
-  }
+$("composer").onsubmit = (event) => {
+  event.preventDefault();
+  if ($("send").disabled) return;
+  begin(chat);
+  remember();
+  run();
 };
-openVersion(sampleFigure("line", lang));
+function switchTo(next) {
+  const i = chats.indexOf(next);
+  if (i >= 0) chats.splice(i, 1);
+  if (
+    !chat.turns.length &&
+    !chat.files.length &&
+    !chat.draft &&
+    chats[0] === chat
+  )
+    chats.shift();
+  chats.unshift(next);
+  chat = next;
+  problem = "";
+  remember();
+  render();
+  message.focus();
+}
+$("new").onclick = () => switchTo(emptyChat());
+$("past").onclick = () => {
+  const list = $("sessions");
+  list.replaceChildren();
+  for (const c of chats) {
+    const title = c.turns[0]?.text || c.draft || c.files[0]?.name;
+    if (!title) continue;
+    const item = button(title, () => {
+      $("archive").close();
+      switchTo(c);
+    });
+    item.setAttribute("aria-pressed", String(c === chat));
+    list.append(item);
+  }
+  $("archive").showModal();
+};
+if (chat.pending?.accepted) run();
+else render();

@@ -1,16 +1,6 @@
 import { lang, t } from "./words.js";
 import { readFigure } from "./svg.js";
-import { renderFigure, sampleFigure } from "./figures.js";
-
-export const vector = (figure, brief = "") => ({
-  kind: "svg",
-  source: figure.svg,
-  brief,
-});
-export const preview = (spec) =>
-  spec.kind === "svg"
-    ? readFigure(spec.source, lang)
-    : renderFigure(spec, lang);
+import { renderFigure } from "./figures.js";
 
 function sourceFile(text) {
   const file = JSON.parse(text);
@@ -34,7 +24,7 @@ function sourceFile(text) {
   if (kind === "svg") {
     if (typeof brief !== "string" || brief.length > 30000)
       throw Error(t.invalid);
-    return vector(readFigure(source, lang), brief);
+    return { figure: readFigure(source, lang), text: brief };
   }
   if (
     !["line", "bar", "flow"].includes(kind) ||
@@ -55,44 +45,18 @@ function sourceFile(text) {
     font,
     fontSize,
   };
-  preview(spec);
-  return spec;
+  return { figure: renderFigure(spec, lang), text: source };
 }
-export async function importFile(file) {
-  if (file.size > 1500000) throw Error(t.fileSize);
-  const text = (await file.text()).replace(/^\uFEFF/, "").trim();
-  if (!text) throw Error(t.invalid);
-  const ext = file.name.split(".").pop().toLowerCase();
-  if (ext === "json") {
-    try {
-      return sourceFile(text);
-    } catch (e) {
-      throw e instanceof SyntaxError ? Error(t.invalid) : e;
-    }
-  }
-  if (text.length > 120000) throw Error(t.fileSize);
-  if (ext === "svg") return vector(readFigure(text, lang));
-  if (ext === "csv") {
-    // A categorical file (or one row) can be a valid bar chart even when it is not a line series.
-    const spec = {
-      ...sampleFigure("line", lang),
-      source: text,
-      xLabel: "",
-      yLabel: "",
+export async function readSource(file) {
+  if (file.size > 1500000) throw Error(t.tooLarge);
+  try {
+    return {
+      name: file.name,
+      ...sourceFile((await file.text()).replace(/^\uFEFF/, "")),
     };
-    try {
-      preview(spec);
-    } catch {
-      spec.kind = "bar";
-      preview(spec);
-    }
-    return spec;
+  } catch (e) {
+    throw e instanceof SyntaxError ? Error(t.invalid) : e;
   }
-  if (["md", "tex", "txt"].includes(ext)) {
-    if (text.length > 30000) throw Error(t.fileSize);
-    return { excerpt: text };
-  }
-  throw Error(t.formats);
 }
 export function imageURL(figure) {
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(figure.svg);
@@ -122,15 +86,11 @@ async function raster(figure, mm) {
   if (!blob) throw Error(t.pngError);
   return blob;
 }
-export async function download(figure, spec, format, name, mm) {
+export async function download(figure, format, name, mm) {
   const blob =
     format === "png"
       ? await raster(figure, mm)
-      : format === "json"
-        ? new Blob([JSON.stringify({ paperdraw: 1, ...spec }, null, 2)], {
-            type: "application/json",
-          })
-        : new Blob([figure.svg], { type: "image/svg+xml;charset=utf-8" });
+      : new Blob([figure.svg], { type: "image/svg+xml;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download =
