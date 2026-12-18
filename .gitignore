@@ -15,3 +15,6 @@ plugins/design-styles/workbenches/design-styles/styles/
 
 # PDF.js and its license are shared with Penguin Classroom by build:desks.
 plugins/paperdraw/workbenches/paperdraw/ui/vendor/
+
+# Generated from PaperDraw's SKILL.md by build:desks.
+plugins/paperdraw/workbenches/paperdraw/paperdraw-skill.ts
