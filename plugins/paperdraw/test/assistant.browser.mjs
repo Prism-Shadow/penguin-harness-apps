@@ -117,7 +117,6 @@ test("clarifies the data, remembers the evidence and revises only the chosen ver
   assert.equal(await page.locator("#versions button").count(), 3);
   await page.click("#new");
   assert.equal(await page.isVisible("#desk"), false);
-  await page.click("#past");
   await page.click("#sessions button");
   assert.match((await exported(page, "svg")).toString(), /Distance/);
   assert.equal(requests.length, 4);
@@ -318,6 +317,65 @@ test("losing a stream checks the same job without attributing an unconfirmed Ski
   assert.equal(await page.locator(".skill").count(), 0);
 });
 
+test("the desktop sidebar lists drafts in last-opened order and omits empty chats", async (t) => {
+  const page = await assistant(t);
+  const sidebar = page.locator("#sidebar");
+  const rows = sidebar.locator("#sessions button");
+  await sidebar.waitFor();
+  assert.equal(await page.isVisible("#past"), false);
+  const bounds = await sidebar.boundingBox();
+  const editor = await page.locator("#message").boundingBox();
+  assert.ok(bounds.x + bounds.width <= editor.x);
+  assert.equal(await rows.count(), 0);
+
+  await page.fill("#message", "Study design");
+  assert.match(await rows.first().innerText(), /Study design/);
+  assert.equal(await rows.first().getAttribute("data-state"), "draft");
+  await sidebar.locator("#new").click();
+  assert.equal(await rows.count(), 1);
+  await page.fill("#message", "Validation");
+  assert.equal(await rows.count(), 2);
+  assert.match(await rows.first().innerText(), /Validation/);
+  await rows.last().click();
+  assert.equal(await page.inputValue("#message"), "Study design");
+  assert.match(await rows.first().innerText(), /Study design/);
+  await page.fill("#message", "");
+  assert.equal(await rows.count(), 1);
+  assert.match(await rows.first().innerText(), /Validation/);
+  await rows.first().click();
+  assert.equal(await page.inputValue("#message"), "Validation");
+  assert.equal(await rows.count(), 1);
+});
+
+test("the narrow sidebar closes on Escape and after selecting a chat", async (t) => {
+  const page = await assistant(t);
+  const sidebar = page.locator("#sidebar");
+  await page.setViewportSize({ width: 760, height: 800 });
+  await sidebar.waitFor({ state: "hidden" });
+  await page.fill("#message", "Study design");
+  await page.click("#past");
+  await sidebar.locator("#new").click();
+  await sidebar.waitFor({ state: "hidden" });
+  await page.fill("#message", "Validation");
+
+  await page.click("#past");
+  await sidebar.waitFor();
+  await page.keyboard.press("Escape");
+  await sidebar.waitFor({ state: "hidden" });
+  assert.equal(await page.inputValue("#message"), "Validation");
+  await page.click("#past");
+  await sidebar
+    .locator("#sessions button", { hasText: "Study design" })
+    .click();
+  await sidebar.waitFor({ state: "hidden" });
+  assert.equal(await page.inputValue("#message"), "Study design");
+
+  await page.setViewportSize({ width: 761, height: 800 });
+  await sidebar.waitFor();
+  assert.equal(await page.isVisible("#past"), false);
+  assert.equal(await sidebar.locator("#sessions button").count(), 2);
+});
+
 // Emit a snapshot for each chat and keep polling until the test releases its
 // result. Both the stream and the result are identified by the submitted key.
 async function concurrentChats(t) {
@@ -378,21 +436,25 @@ test("parallel chats retain their live replies and receive their own figures in 
   assert.equal(second.materials, "");
   assert.deepEqual(second.history, []);
 
-  await page.click("#past");
+  assert.match(await entry(second, "running").innerText(), /In progress/);
   await entry(first, "running").click();
   assert.equal(await page.innerText(".pending > p"), "Planning Accuracy");
   assert.ok(await page.isDisabled("#message"));
-  await page.click("#past");
   complete(second);
   await entry(second, "done").waitFor();
+  assert.match(await entry(second, "done").innerText(), /New reply/);
+  assert.match(
+    await page.locator("#sessions button").first().innerText(),
+    /Accuracy/,
+  );
   await entry(first, "running").waitFor();
   assert.equal(await page.innerText(".pending > p"), "Planning Accuracy");
   assert.equal(await page.isVisible("#desk"), false);
   await entry(second, "done").click();
+  assert.match(await entry(second, "done").innerText(), /Completed/);
   assert.match((await exported(page, "svg")).toString(), /Encoder/);
 
   await page.fill("#message", "Adjust spacing");
-  await page.click("#past");
   complete(first);
   await entry(first, "done").waitFor();
   assert.equal(await page.inputValue("#message"), "Adjust spacing");
@@ -409,7 +471,6 @@ test("a background failure restores only its own message and files for retry", a
   const first = await start("Accuracy");
   await page.click("#new");
   await page.fill("#message", "Another draft");
-  await page.click("#past");
   results.set(first.key, { status: "failed", error: "model" });
   await entry(first, "failed").waitFor();
   assert.equal(await page.inputValue("#message"), "Another draft");
@@ -432,7 +493,6 @@ test("reloading resumes all accepted chats without revisiting them or resubmitti
   await page.click("#new");
   const second = await start("Encoder");
   await page.reload();
-  await page.click("#past");
   await entry(first, "running").waitFor();
   await entry(second, "running").waitFor();
   complete(first);
@@ -460,15 +520,16 @@ test("a slow attachment stays in the original chat when a new draft is started",
   await page.waitForFunction(() => !!window.finishRead);
   await page.click("#new");
   await page.fill("#message", "Independent draft");
-  await page.click("#past");
   const item = page.locator("#sessions button", { hasText: "methods.txt" });
   await item.waitFor();
+  assert.equal(await item.getAttribute("data-state"), "reading");
   await page.evaluate(() => window.finishRead());
   await page
     .locator('#sessions button[data-state="reading"]')
     .waitFor({ state: "detached" });
   assert.equal(await page.inputValue("#message"), "Independent draft");
   assert.equal(await page.isVisible("#attachments"), false);
+  assert.equal(await item.getAttribute("data-state"), "draft");
   await item.click();
   assert.match(await page.innerText("#attachments"), /methods.txt/);
   assert.equal(await page.inputValue("#message"), "");
