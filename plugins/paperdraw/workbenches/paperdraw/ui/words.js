@@ -8,7 +8,7 @@ export const lang = /^zh/i.test(locale) ? "zh" : "en";
 const labels = {
   credit: ["Based on PaperDraw by Zixiang Xu", "原作 Zixiang Xu · PaperDraw"],
   past: ["Chats", "对话"],
-  emptyList: ["Your chats will appear here.", "开始对话后会显示在这里。"],
+  emptyList: ["No chats yet.", "暂无对话。"],
   running: [(n) => n + " running", (n) => n + " 个进行中"],
   newReply: ["New reply", "新回复"],
   unread: [(n) => n + " new", (n) => n + " 条更新"],

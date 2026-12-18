@@ -678,13 +678,23 @@ dialog > .row {
   padding: 10px;
   gap: 5px;
 }
+#sessions:empty {
+  display: none;
+}
 #sessions button[aria-pressed="true"] {
+  position: relative;
   background: color-mix(in srgb, var(--accent) 9%, transparent);
   box-shadow: none;
   color: var(--ink);
 }
-#sessions span {
-  font-weight: 540;
+#sessions button[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  inset-block: 12px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 #activity,
 #mobileActivity,
