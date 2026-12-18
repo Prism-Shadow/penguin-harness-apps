@@ -23,6 +23,7 @@
 | [设计风格库](plugins/design-styles/README.zh.md) | 十种界面设计风格 Skill 的图鉴，复制到你选择的 Agent，每种附参考卡片和可离线打开的示例页 | 原创工作台 |
 | [企鹅小屋](plugins/penguin-hut/README.zh.md) | 插画风格的两间小屋，一只小企鹅自己过日子：陪伴计时、小纸条、手账、翻牌小游戏与纪念卡 | 原创工作台 |
 | [墨析 · 科研数据分析台](plugins/inklens/README.zh.md) | 导入表格、文献与粘贴文本，分词与共现、编码信度、问卷统计，可编辑的科研图表与报告导出 | 原创工作台 |
+| [2027 计划本](plugins/plan2027/README.zh.md) | 一整年的纸质电子手账：日、周、月、年、打卡、目标、记账、书架与旅行清单都能写能画，本子助手替你记账 | 原创工作台 |
 
 原始代码中的提交记录保留了 Yaowei Zheng（hiyouga）及社区贡献者的署名。各包保留原有许可证、致谢、包名和工作台标识。角色对话依赖宿主的[应用数据目录](https://github.com/Prism-Shadow/penguin-harness/pull/1579)与[禁用工具的会话](https://github.com/Prism-Shadow/penguin-harness/pull/1588)，旧角色卡和记忆本的迁移方式见其说明。
 
