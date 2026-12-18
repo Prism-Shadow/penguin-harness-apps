@@ -6,7 +6,7 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 ### @penguinharness/paperdraw 0.1.0
 
-PaperDraw adds a research figure Skill and workbench adapted from [Zixiang Xu’s PaperDraw](https://github.com/xzx34/PaperDraw). Plot experiment data, compare independent drafts, refine an existing SVG and check a figure at its intended print width.
+PaperDraw adds a conversational figure assistant and a Skill adapted from [Zixiang Xu’s PaperDraw](https://github.com/xzx34/PaperDraw). Share a manuscript excerpt, data or an SVG, ask for a draft and tell the assistant what to change. Revisit earlier drafts and export the selected figure as SVG or PNG.
 
 ## [2026.12.16]
 

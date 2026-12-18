@@ -17,7 +17,7 @@ These optional apps appear in the PenguinHarness App Center after installation. 
 | [Penguin Classroom](plugins/penguin-classroom) | Turn a paper, public link or topic into lessons, ask questions and retry missed exercises | Original workbench |
 | [Worlds Anthems](plugins/worlds-anthems) | Play eight Worlds tracks via SoundCloud or three instrumental tracks offline | PenguinHarness example task |
 | [LaTeX Paper Desk](plugins/latex-desk) | Overleaf-style paper projects with the PDF beside the source, compiler messages at their line, and Agent diffs and review comments | Original workbench |
-| [PaperDraw](plugins/paperdraw) | Draw and refine paper figures from data, SVG artwork or manuscript excerpts | [PaperDraw by Zixiang Xu (@xzx34)](https://github.com/xzx34/PaperDraw) |
+| [PaperDraw](plugins/paperdraw) | Ask an AI assistant to illustrate a paper, revise a chosen draft and check it against the evidence | [PaperDraw by Zixiang Xu (@xzx34)](https://github.com/xzx34/PaperDraw) |
 | [Screen Studio](plugins/screen-studio) | Screen recording and demo video studio with spring-physics auto-zoom and cursor tracking | Original workbench |
 | [Telemetry Inspector](plugins/privacy-guard) | Inspect macOS applications for telemetry SDKs, session history sync and codebase exfiltration | Original workbench |
 | [Stardust Christmas Tree](plugins/christmas-tree) | Seven-tiered stardust Christmas tree with a 14-second cinematic intro, snowfall, fireworks, color tuning, photo ornaments, music and hand gestures | Original workbench |

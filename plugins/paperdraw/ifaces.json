@@ -1,5 +1,5 @@
 {
- "hash": "274cca6490276e928614280b118c9808c4c48e4f739c9467f8e8101d2fd4019a",
+ "hash": "da997aaf0050cf040c7eb30be8952d8665f35a4a2b34ec7c4e64a1b25f7e5c99",
  "ifaces": {
   "@penguinharness/paperdraw#PaperDrawPlugin": {
    "name": "PaperDrawPlugin",
@@ -22,16 +22,16 @@
       "id": "paperdraw.card",
       "title": "PaperDraw",
       "titleZh": "PaperDraw 论文绘图",
-      "descriptionZh": "从实验数据或论文片段绘制插图，并排选稿、润色和校审。基于 Zixiang Xu（@xzx34）的 PaperDraw 方法改编。",
-      "shortDescription": "Draw, compare and refine research figures for publication.",
-      "shortDescriptionZh": "用论文和实验数据绘图，比较多版构图并润色。",
+      "descriptionZh": "把论文片段、数据或 SVG 交给 AI 绘图助手。说说你想突出什么，选稿后接着对话，让助手润色并对照原文校审。改编自 Zixiang Xu（@xzx34）的 PaperDraw。",
+      "shortDescription": "Ask an AI assistant to draw, revise and check figures for your paper.",
+      "shortDescriptionZh": "和 AI 助手讨论论文，画出插图，再按你的反馈润色和校审。",
       "category": "office-productivity",
       "preinstall": false,
       "icon": "mark.svg",
       "colorIcon": "color-icon.svg",
       "quickStart": {
-       "prompt": "Use PaperDraw to design a figure from my manuscript. Show independent drafts for me to choose from before refining one.",
-       "promptZh": "用 PaperDraw 为我的论文设计插图，先让我比较几版独立构图，选稿后再润色。",
+       "prompt": "Use PaperDraw to read my methods section and draw an overview. Show where the main contribution fits, keep the paper’s notation and suggest a caption.",
+       "promptZh": "用 PaperDraw 读一下我的方法章节，画张总览图，突出主要创新点。沿用文中的符号，再拟一份图注。",
        "skills": [
         "paperdraw"
        ]

@@ -10,7 +10,7 @@ Follow the venue's specifications. In a disposable copy of a LaTeX project, meas
 
 Read the value from the build log. For a printed width of `W` TeX points, use `W / 72.27` inches, or `W * 72 / 72.27` PDF points. For an SVG with a viewBox width of `V`, a text size of `s` user units prints at `s * width_in_pdf_points / V` points if there are no extra transforms. Check strokes by the same rule.
 
-For example, a 240 TeX point column is about 84.35 mm. With a 960-unit viewBox, a 33-unit label prints at about 8.2 points and a 2-unit rule at about 0.5 points. PaperDraw flags text below 7 points and strokes below 0.4 points for inspection. Treat those as starting checks and follow the venue's minimums. Reflow crowded content before reducing type.
+For example, a 240 TeX point column is about 84.35 mm. With a 960-unit viewBox, a 33-unit label prints at about 8.2 points and a 2-unit rule at about 0.5 points. As a first pass, inspect labels below 7 points and strokes below 0.4 points. Check the venue's own minimums. Reflow crowded content before reducing type.
 
 ## Build the figure
 

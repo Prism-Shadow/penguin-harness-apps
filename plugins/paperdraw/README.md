@@ -2,20 +2,28 @@
 
 [中文](README.zh.md)
 
-Draw a research figure from measurements, a method description or a manuscript excerpt. This plugin adapts [PaperDraw](https://github.com/xzx34/PaperDraw) by [Zixiang Xu (@xzx34)](https://github.com/xzx34) for PenguinHarness under Apache-2.0. See [NOTICE](NOTICE) for the source revision and adaptation credits.
+Tell the assistant what the reader should learn from a figure. It can discuss the paper with you, draft the illustration, revise the version you choose and check it against the evidence.
 
-Install the plugin on an Agent. Open **PaperDraw** in the App Center for an interactive figure, or invoke the **paperdraw** Skill in a conversation to work with manuscript files. Both use the same workflow. Compare independent designs, choose one, then revise it and check it against the paper.
+This plugin adapts [PaperDraw](https://github.com/xzx34/PaperDraw) by [Zixiang Xu (@xzx34)](https://github.com/xzx34) for PenguinHarness under Apache-2.0. See [NOTICE](NOTICE) for the source revision and credits.
 
 ## Workbench
 
-- **Plot data locally.** Choose Line or Bar. Paste a CSV header and rows, or import a CSV. Put the x values first, followed by one to six named series. Use a line for ordered observations and bars for categories. For a method diagram, choose Flow and write one stage per line, with an optional description after a vertical bar. The initial data are examples.
-- **Compare layouts.** The thumbnails are alternative renderings of the same data. Select one or use Compare to view them together. Adjust axis titles, type and color. Preview the figure at a column width of 85 or 178 mm in CSS units. Check the actual size again in the compiled paper.
-- **Draw with Agent.** Paste an excerpt and describe the claim to illustrate, or import a UTF-8 TXT, Markdown or TeX file up to 30,000 characters. Submit one, two or four independent drafts. Each uses a separate restricted session with the project's default model. The authors of the drafts do not see each other's work. Select a draft to edit its SVG. Use **Edit labels** to change text in a new version without touching the code.
-- **Refine and proofread.** Import a [static SVG](skills/paperdraw/references/workbench.md), or select a figure. Add the original measurements or passage for an imported drawing. Refine sends the chosen artwork and your remarks. Compare revisions with the original. Proofread requests separate checks of the evidence and typography from the SVG source. Inspect the rendered output yourself for issues the model missed.
-- **Keep the source.** Export editable SVG, PNG sized for 600 pixels per inch at the selected width, or a PaperDraw JSON file to reopen via Import. The JSON includes the selected figure's data or source and its context. Other versions live only in this tab.
+Install the plugin on an Agent, configure a default model for the project and open **PaperDraw** in the App Center. Describe the figure or choose one of the three examples to fill in the message box. Edit the prompt as needed. The assistant calls the model only when you send a message.
 
-Local editing, comparison and export need no model. Submitting a drawing, revision or review sends the materials described in the dialog to the configured model and creates sessions on the server. Check permissions before sharing an unpublished manuscript. No provider keys go in the workbench.
+Paste a passage or attach a PDF with selectable text, TXT, Markdown, TeX, CSV, TSV or a [static SVG](skills/paperdraw/references/workbench.md). You can also import a JSON file exported by PaperDraw. For a plot, include the original measurements. The workbench extracts PDF text locally. For a scan, run OCR first or paste the relevant passage.
+
+A conversation might start with your methods section and continue like this.
+
+> Draw an overview of the method. Show where the two branches share weights. Give me two different ways to explain that.
+>
+> Keep the second draft. Move the shared encoder above both branches and keep the symbols from Equation 2.
+>
+> Check the arrows against the methods section and suggest a caption. Leave the drawing alone for now.
+
+Select a draft to continue revising it or revisit a previous version. The conversation stays in this browser tab. **Download the drafts you want to keep before closing the tab.** Choose editable SVG or high-resolution PNG. Check the rendered figure and its claims before submission.
+
+Each turn runs in a separate restricted session. The project's default model receives your message, relevant materials, recent conversation and selected figure, when available. Only share material you have permission to send.
 
 ## Skill
 
-Ask the Agent to use PaperDraw with the relevant source files, for example “Draw two alternatives for Figure 1 from the method section. Keep the symbols in the equations. Wait for my choice before changing the paper.” Supply measurements for quantitative plots. The [Skill](skills/paperdraw/SKILL.md) covers planning, source checks, independent candidates, author review and production. Its [publication guide](skills/paperdraw/references/publication.md) covers vector PDF, embedded fonts and LaTeX placement with the tools available in your project.
+Ask the Agent to use the **paperdraw** [Skill](skills/paperdraw/SKILL.md) when working with manuscript files. It can read the surrounding sections, use the project's plotting tools and check the output at publication size. For example, ask it to recreate a plot from the original data, verify the units and prepare a vector PDF for a LaTeX column. The [publication guide](skills/paperdraw/references/publication.md) covers font embedding, placement and checks on the compiled page.

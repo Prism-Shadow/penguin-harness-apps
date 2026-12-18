@@ -1,13 +1,15 @@
-# Exchanging editable figures
+# Sharing material with the figure assistant
 
-Use the PaperDraw workbench for interactive comparisons. An Agent working on manuscript files can prepare inputs for the author to open there. Use the actual files or text the author provides. A browser tab or a filename in a prompt does not give another session access to the files.
+PaperDraw lets an author discuss a paper, request a draft, choose a version and refine it by giving feedback. A browser conversation and an Agent working on manuscript files have separate contexts. Hand over the actual source material or the selected figure. A file path alone does not share its contents.
 
-## Choose the input
+## Choose evidence for the request
 
-- **Measured results.** Supply a CSV header with an x-axis name and one to six distinct series names, including units where appropriate. Supply one complete numeric value per series in each row. Line plots take 2–200 rows. Numeric x values determine spacing. Use a line only for a meaningful sequence. Grouped bars take 1–24 rows and treat the first field as a category. Keep the source CSV intact. For missing values, irregular uncertainty intervals or more complex encodings, draw a faithful plot separately and bring in the SVG.
-- **Sequential methods.** Write 2–8 steps, one per line, as `Stage | description`. Keep each stage short and each description specific to the operation. For branching, feedback or parallel paths, use SVG so the arrows tell the truth.
-- **An existing drawing.** Save the original separately. Provide a clean SVG copy for the workbench. If the source includes photographs, complex formulas or unsupported effects, keep a full-fidelity master and use the original authoring tool for those parts.
-- **An Agent request inside the workbench.** Include the relevant passage or data in the brief, together with the claim, required labels and author feedback. An independent session receives only the supplied context. For a revision, identify the selected drawing and say what to preserve. For a review, include the evidence needed to check the draft.
+- **A method diagram.** Include the passage that defines the inputs, transformations and outputs. Preserve the paper's terms and indicate which steps share parameters or run in parallel. A short excerpt is often enough.
+- **An experiment.** Include CSV or TSV measurements with column names, units and the meaning of any uncertainty estimates. Explain the comparison that matters. Preserve missing values. If a complex plot needs the original analysis code, render it with that code and prepare an SVG copy.
+- **A manuscript.** Supply the relevant text as a passage, TXT, Markdown, TeX or a PDF with selectable text. The workbench extracts PDF text locally. Check formulas and table columns after extraction. Send the source data separately when text alone would lose their structure.
+- **An existing drawing.** Keep the original and supply a clean static SVG. The workbench can also import an earlier PaperDraw JSON export. For photographs, complex formulas or unsupported effects, keep a full-fidelity master and use the original authoring tool for those parts.
+
+The workbench submits material when the author sends a message. Each turn uses a separate restricted session with the project's default model, recent messages, supplied material and the selected drawing when present. Include the evidence needed to verify a claim. If the author asks for multiple designs, explain what each emphasizes and let them choose. For a revision, use the chosen drawing and the author's own remarks.
 
 ## Prepare a static SVG
 
@@ -33,4 +35,4 @@ This example illustrates the file format for a single transition. Replace its la
 </svg>
 ```
 
-Compare the imported result with the original at equal width. Check arrow endpoints, text position, font substitution and all visible marks. Keep the exported SVG for future edits and use PNG for quick visual review. For print, check the final file at its intended size using [the publication guide](publication.md).
+Compare the imported result with the original at equal width. Check arrow endpoints, text position, font substitution and all visible marks. The conversation stays in the current browser tab. Download the selected drafts before closing the tab. Keep the exported SVG for future edits and use PNG for quick visual review. For print, check the final file at its intended size using [the publication guide](publication.md).

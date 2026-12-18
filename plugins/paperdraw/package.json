@@ -1,7 +1,7 @@
 {
   "name": "@penguinharness/paperdraw",
   "version": "0.1.0",
-  "description": "Draw figures from experiment data or paper excerpts, compare drafts and refine selected artwork. Adapted from PaperDraw by Zixiang Xu (@xzx34).",
+  "description": "Discuss your paper with an AI figure assistant. Share a passage, data or an SVG, then ask for drafts, revisions and checks against the source. Adapted from PaperDraw by Zixiang Xu (@xzx34).",
   "keywords": [
     "penguin-plugin",
     "workbench",
