@@ -364,6 +364,34 @@ describe("the paper workbench handler", () => {
     expect(reviewed.body.result.rows).toBeUndefined();
   });
 
+  it("carries the typed instruction into review, BibTeX and figure prompts", async () => {
+    const wb = open();
+    await wb.call("POST", "/import", { name: "Paper", files: PAPER });
+
+    await wb.call("POST", "/ai", {
+      kind: "review",
+      instruction: "  把论证收紧  ",
+    });
+    await wb.call("POST", "/ai", { kind: "bib", instruction: "" });
+    await wb.call("POST", "/ai", {
+      kind: "figure",
+      path: "sections/intro.tex",
+      instruction: "在引言后加一张流程图",
+    });
+    for (let i = 0; i < 120 && wb.asked.length < 3; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+
+    expect(wb.asked).toHaveLength(3);
+    const review = wb.asked.find((prompt) => prompt.includes("diagnosis"))!;
+    const bib = wb.asked.find((prompt) => prompt.includes('"bibtex"'))!;
+    const figure = wb.asked.find((prompt) => prompt.includes("ASSETS:"))!;
+    expect(review).toContain("INSTRUCTION: 把论证收紧");
+    expect(review).not.toContain("  把论证收紧  ");
+    expect(bib).not.toContain("INSTRUCTION:");
+    expect(figure).toContain("INSTRUCTION: 在引言后加一张流程图");
+  });
+
   it("finds a review's quote again after an earlier adoption shifted its line", async () => {
     const wb = open();
     await wb.call("POST", "/import", {

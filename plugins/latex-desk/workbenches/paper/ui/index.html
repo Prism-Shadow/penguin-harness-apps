@@ -20,6 +20,11 @@
       <div class="bar-tools">
         <span class="wb-badge" id="engine" data-tone="neutral"></span>
         <button id="lang">中文</button>
+        <button
+          id="guide"
+          data-i="action.guide"
+          data-i-title="action.guideTitle"
+        ></button>
         <button id="sample" data-i="action.sample"></button>
         <button id="import" data-i="action.import"></button>
         <button id="export" data-i="action.export"></button>
@@ -27,6 +32,7 @@
           id="compile"
           class="wb-primary"
           data-i="action.compile"
+          data-i-title="action.compileTitle"
         ></button>
         <input id="archive" type="file" accept=".zip,application/zip" hidden />
       </div>
@@ -56,9 +62,31 @@
               data-tone="attention"
               hidden
             ></span>
-            <button id="save" data-i="action.save" disabled></button>
+            <button
+              id="save"
+              data-i="action.save"
+              data-i-title="action.saveTitle"
+              disabled
+            ></button>
           </span>
         </header>
+        <div id="welcome" class="welcome" hidden>
+          <h2 data-i="welcome.title"></h2>
+          <p class="wb-muted" data-i="welcome.body"></p>
+          <ol class="steps">
+            <li data-i="welcome.s1"></li>
+            <li data-i="welcome.s2"></li>
+            <li data-i="welcome.s3"></li>
+          </ol>
+          <div class="row">
+            <button
+              id="welcome-sample"
+              class="wb-primary"
+              data-i="action.sample"
+            ></button>
+            <button id="welcome-import" data-i="welcome.import"></button>
+          </div>
+        </div>
         <div class="editor-wrap">
           <div class="gutter" id="gutter" aria-hidden="true"></div>
           <textarea
@@ -68,6 +96,7 @@
             autocapitalize="off"
             autocomplete="off"
             placeholder=""
+            data-i-aria="editor.label"
           ></textarea>
         </div>
         <img id="asset" alt="" hidden />
@@ -82,7 +111,12 @@
         <header class="panel-head">
           <span id="pages" class="wb-muted"></span>
           <span class="row">
-            <button id="locate" data-i="pdf.locate" hidden></button>
+            <button
+              id="locate"
+              data-i="pdf.locate"
+              data-i-title="pdf.locateTitle"
+              hidden
+            ></button>
             <button id="open-pdf" data-i="pdf.open" hidden></button>
           </span>
         </header>
@@ -93,22 +127,80 @@
         <div class="assistant">
           <div class="assistant-head">
             <h2 data-i="ai.title"></h2>
+            <span id="ai-target" class="wb-muted"></span>
             <span id="ai-status" class="wb-muted"></span>
           </div>
-          <label class="instruction">
-            <input id="instruction" data-i-ph="ai.instruction" />
-          </label>
+          <form id="ask-form" class="composer" autocomplete="off">
+            <label class="sr-only" for="instruction" data-i="ai.label"></label>
+            <input
+              id="instruction"
+              type="text"
+              data-i-ph="ai.instruction"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              enterkeyhint="send"
+            />
+            <button
+              id="ask"
+              class="wb-primary"
+              data-i="ai.polish"
+              data-i-title="ai.polishTitle"
+            ></button>
+          </form>
           <div class="row actions">
-            <button data-kind="polish" data-i="ai.polish"></button>
-            <button data-kind="review" data-i="ai.review"></button>
-            <button data-kind="bib" data-i="ai.bib"></button>
-            <button data-kind="figure" data-i="ai.figure"></button>
+            <button
+              type="button"
+              data-kind="review"
+              data-i="ai.review"
+              data-i-title="ai.reviewTitle"
+            ></button>
+            <button
+              type="button"
+              data-kind="bib"
+              data-i="ai.bib"
+              data-i-title="ai.bibTitle"
+            ></button>
+            <button
+              type="button"
+              data-kind="figure"
+              data-i="ai.figure"
+              data-i-title="ai.figureTitle"
+            ></button>
           </div>
-          <div id="assistant-out" class="assistant-out">
-            <p class="wb-muted empty" data-i="ai.empty"></p>
-          </div>
+          <p class="hint" data-i="ai.hint"></p>
+          <div id="assistant-out" class="assistant-out"></div>
         </div>
       </section>
     </main>
+
+    <dialog id="guide-dialog" class="guide" aria-labelledby="guide-title">
+      <form method="dialog" class="guide-card">
+        <header class="guide-head">
+          <h2 id="guide-title" data-i="guide.title"></h2>
+          <button type="submit" data-i="guide.close"></button>
+        </header>
+        <p class="wb-muted" data-i="guide.intro"></p>
+        <ol class="guide-steps">
+          <li>
+            <b data-i="guide.s1.title"></b>
+            <p data-i="guide.s1.text"></p>
+          </li>
+          <li>
+            <b data-i="guide.s2.title"></b>
+            <p data-i="guide.s2.text"></p>
+          </li>
+          <li>
+            <b data-i="guide.s3.title"></b>
+            <p data-i="guide.s3.text"></p>
+          </li>
+          <li>
+            <b data-i="guide.s4.title"></b>
+            <p data-i="guide.s4.text"></p>
+          </li>
+        </ol>
+        <p class="hint" data-i="guide.never"></p>
+      </form>
+    </dialog>
   </body>
 </html>

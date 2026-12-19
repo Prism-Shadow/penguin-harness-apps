@@ -17,6 +17,7 @@ import { importBody } from "./zip.js";
 import { lang, setLang, t } from "./strings.js";
 
 const $ = (selector) => document.querySelector(selector);
+const GUIDE_KEY = "latex-desk.guide-v1";
 
 const state = {
   project: null,
@@ -33,6 +34,9 @@ const state = {
   pages: 0,
   lastJobs: [],
   lastDiags: [],
+  // The last job whose outcome (answer card or error) was already shown, so a refresh does
+  // not bring back an answer the reader has already seen or discarded.
+  surfacedJob: null,
 };
 
 const api = async (path, init) => {
@@ -82,8 +86,21 @@ function paint() {
   for (const node of document.querySelectorAll("[data-i-ph]")) {
     node.placeholder = t(node.dataset.iPh);
   }
+  for (const node of document.querySelectorAll("[data-i-aria]")) {
+    node.setAttribute("aria-label", t(node.dataset.iAria));
+  }
+  for (const node of document.querySelectorAll("[data-i-title]")) {
+    node.title = t(node.dataset.iTitle);
+  }
   $("#lang").textContent = lang() === "zh" ? "English" : "中文";
   document.documentElement.lang = lang() === "zh" ? "zh" : "en";
+}
+
+/** A readable sentence for an error code the handler sent, or the generic failure line. */
+function errorText(code) {
+  const key = `err.${code ?? "failed"}`;
+  const said = t(key);
+  return said.startsWith("err.") ? t("err.failed") : said;
 }
 
 function engineBadge(engines) {
@@ -163,6 +180,8 @@ function showText(mark) {
   // The header names the open file: open() reaches here through every path, so the label
   // cannot drift from what the editor is showing.
   $("#current").textContent = state.current ?? t("files.none");
+  $("#ai-target").textContent =
+    state.current === null ? "" : t("ai.targetFile", { path: state.current });
   editor.hidden = binary;
   $("#asset").hidden = !binary;
   $("#save").disabled = binary || state.text === state.saved;
@@ -182,6 +201,41 @@ function showText(mark) {
   const lines = state.text === "" ? 0 : state.text.split("\n").length;
   gutter(lines, mark ?? null);
   scrollTo(mark?.from ?? null, lines);
+}
+
+/**
+ * The file opened when none is chosen: the first section that carries prose, so an action such as
+ * "Polish this file" works on the first click. main.tex is usually only a wrapper of \input lines
+ * and reads badly as the first thing a new reader tries to polish.
+ */
+function defaultFile(files) {
+  const text = files.filter((entry) => !entry.binary);
+  const preferred = [
+    /(?:^|\/)sections?\/abstract\.tex$/i,
+    /(?:^|\/)abstract\.tex$/i,
+    /(?:^|\/)sections?\/introduction\.tex$/i,
+    /(?:^|\/)introduction\.tex$/i,
+    /(?:^|\/)sections?\/intro\.tex$/i,
+  ];
+  for (const pattern of preferred) {
+    const hit = text.find((entry) => pattern.test(entry.path));
+    if (hit !== undefined) return hit.path;
+  }
+  const section = text.find(
+    (entry) =>
+      /\.tex$/i.test(entry.path) && !/(?:^|\/)main\.tex$/i.test(entry.path),
+  );
+  if (section !== undefined) return section.path;
+  const main = text.find((entry) => /(?:^|\/)main\.tex$/i.test(entry.path));
+  return main?.path ?? text[0]?.path ?? null;
+}
+
+/** Shows the welcome card (and hides the editor) while no project is open. */
+function showWelcome(show) {
+  $("#welcome").hidden = !show;
+  $(".editor-wrap").hidden = show;
+  $(".diags").hidden = show;
+  if (show) $("#asset").hidden = true;
 }
 
 async function open(path) {
@@ -226,23 +280,35 @@ async function refresh(focus) {
     state.current = null;
     state.text = "";
     state.saved = "";
+    state.asset = null;
     tree([]);
-    showText(null);
+    resetPdf();
+    showWelcome(true);
     $("#current").textContent = t("files.none");
+    $("#save").disabled = true;
+    $("#dirty").hidden = true;
+    $("#ai-target").textContent = "";
     return;
   }
+  showWelcome(false);
   tree(state.project.files);
+  // A file from a previous project cannot stay open: switching projects resets the view.
+  const exists =
+    state.current !== null &&
+    state.project.files.some((entry) => entry.path === state.current);
   const keep =
     focus ??
-    state.current ??
-    state.project.files.find(
-      (entry) => !entry.binary && /(?:^|\/)main\.tex$/i.test(entry.path),
-    )?.path ??
-    state.project.files.find((entry) => !entry.binary)?.path ??
-    null;
+    (exists ? state.current : null) ??
+    defaultFile(state.project.files);
   if (keep !== null && keep !== state.current) await open(keep);
-  else if (state.current !== null) {
-    $("#current").textContent = state.current;
+  else if (keep !== null) {
+    $("#current").textContent = keep;
+    showText(null);
+  } else {
+    state.current = null;
+    state.text = "";
+    state.saved = "";
+    state.asset = null;
     showText(null);
   }
 }
@@ -348,10 +414,52 @@ function renderDiagnostics(list) {
 
 /* ---------------------------------------------------------------- agent */
 
+/** The placeholder the Assistant shows before any answer: what to do, plus example requests. */
+function assistantPlaceholder() {
+  const box = document.createElement("div");
+  box.className = "placeholder";
+  const line = document.createElement("p");
+  line.className = "wb-muted empty";
+  line.textContent = t("ai.empty");
+  box.append(line);
+  const row = document.createElement("div");
+  row.className = "row examples";
+  const label = document.createElement("span");
+  label.className = "wb-muted";
+  label.textContent = t("ai.examples");
+  row.append(label);
+  for (const key of ["example.shorter", "example.logic", "example.terms"]) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.dataset.example = key;
+    chip.textContent = t(key);
+    chip.addEventListener("click", () => {
+      const input = $("#instruction");
+      input.value = t(key);
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+    row.append(chip);
+  }
+  box.append(row);
+  return box;
+}
+
+function resetAssistantOut() {
+  $("#assistant-out").replaceChildren(assistantPlaceholder());
+}
+
 async function ask(kind) {
+  // One request at a time: the Enter key and every button share this guard, so a double
+  // press while the Agent is reading cannot start a second turn.
+  if (state.job !== null) return;
   const needsFile = kind === "polish" || kind === "figure";
   if (needsFile && state.current === null) {
     say(t("ai.needsFile"));
+    return;
+  }
+  if (needsFile && state.asset !== null) {
+    say(t("err.binary"), "danger");
     return;
   }
   setBusy(true);
@@ -398,28 +506,28 @@ function poll() {
       poll();
       return;
     }
+    const finishedId = state.job?.id ?? null;
+    const kind = reply.body.kind ?? state.job?.kind ?? "polish";
     setBusy(false);
     $("#ai-status").textContent = "";
     say("");
     state.job = null;
+    state.surfacedJob = finishedId;
     if (reply.body.status === "failed") {
-      const key = `err.${reply.body.error ?? "agent"}`;
       // A missing key falls back to the key itself, so an error string that has no table entry
       // ("Error: timeout" from an older build, say) still reads as a sentence.
-      const said = t(key);
-      say(said.startsWith("err.") ? t("err.agent") : said, "danger");
+      const said = errorText(reply.body.error ?? "agent");
+      say(said, "danger");
       return;
     }
-    showAnswer(
-      reply.body.kind ?? state.job?.kind ?? "polish",
-      reply.body.result,
-    );
+    showAnswer(kind, reply.body.result);
   }, 1200);
 }
 
 function setBusy(busy) {
   for (const button of document.querySelectorAll(".actions button"))
     button.disabled = busy;
+  $("#ask").disabled = busy;
   $("#compile").disabled = busy;
 }
 
@@ -488,7 +596,7 @@ function showAnswer(kind, result) {
   drop.type = "button";
   drop.textContent = t("diff.discard");
   drop.addEventListener("click", () => {
-    out.replaceChildren();
+    resetAssistantOut();
     say(t("ai.discarded"));
   });
   const bar = document.createElement("div");
@@ -700,14 +808,111 @@ function renderJobs(jobs) {
     poll();
     return;
   }
-  $("#ai-status").textContent = `${t(`job.${last.kind}`) || last.kind} · ${
-    last.status === "done"
-      ? t("status.done")
-      : last.status === "failed"
-        ? t("err.failed")
-        : last.status
-  }`;
+  const label = `${t(`job.${last.kind}`)} · `;
+  if (last.status === "done") {
+    $("#ai-status").textContent = label + t("status.done");
+    // A reload brings the last answer back once; an answer the reader already saw or
+    // discarded stays gone.
+    if (state.surfacedJob !== last.id) {
+      state.surfacedJob = last.id;
+      showAnswer(last.kind, last.result);
+    }
+    return;
+  }
+  const said = errorText(last.error);
+  $("#ai-status").textContent = label + said;
+  if (state.surfacedJob !== last.id) {
+    state.surfacedJob = last.id;
+    say(said, "danger");
+  }
 }
+
+/* ---------------------------------------------------------------- onboarding */
+
+function guideSeen() {
+  try {
+    return localStorage.getItem(GUIDE_KEY) === "1";
+  } catch {
+    // Storage refused: never auto-open, the reader can still open the guide themselves.
+    return true;
+  }
+}
+
+function markGuideSeen() {
+  try {
+    localStorage.setItem(GUIDE_KEY, "1");
+  } catch {
+    // A browser that refuses storage still gets the guide for this visit.
+  }
+}
+
+function openGuide() {
+  const guide = $("#guide-dialog");
+  if (guide.open) return;
+  if (typeof guide.showModal === "function") guide.showModal();
+  else guide.setAttribute("open", "");
+  markGuideSeen();
+}
+
+/* ---------------------------------------------------------------- project actions */
+
+/** Clears the PDF pane so a new project never shows the previous project's pages. */
+function resetPdf() {
+  state.pages = 0;
+  state.pdfStamp = "";
+  $("#pages").textContent = "";
+  $("#locate").hidden = true;
+  $("#open-pdf").hidden = true;
+  const pages = $("#pdf-pages");
+  pages.replaceChildren();
+  pages.hidden = true;
+  const none = $("#pdf-none");
+  none.textContent = t("pdf.none");
+  none.hidden = false;
+}
+
+async function openSample() {
+  const reply = await post("/sample", {});
+  if (!reply.ok) {
+    say(explain(reply), "danger");
+    return;
+  }
+  // The sample replaces the project: forget the open file so a fresh default is chosen.
+  state.current = null;
+  state.text = "";
+  state.saved = "";
+  state.asset = null;
+  resetPdf();
+  await refresh();
+  await compile();
+}
+
+async function importArchive() {
+  const file = $("#archive").files?.[0];
+  $("#archive").value = "";
+  if (!file) return;
+  say(t("status.importing"));
+  let body;
+  try {
+    body = await importBody(file);
+  } catch {
+    say(t("err.invalidFiles"), "danger");
+    return;
+  }
+  const reply = await post("/import", body);
+  if (!reply.ok) {
+    say(explain(reply), "danger");
+    return;
+  }
+  state.current = null;
+  state.text = "";
+  state.saved = "";
+  state.asset = null;
+  resetPdf();
+  await refresh();
+  await compile();
+}
+
 /* ---------------------------------------------------------------- wiring */
 
 function bind() {
@@ -743,18 +948,46 @@ function bind() {
     say(t("notice.stale"));
   });
   $("#compile").addEventListener("click", () => void compile());
+  // The Assistant composer: Enter (or the primary button) asks the Agent to polish the open file
+  // with whatever was typed; the other action buttons read the same text as extra guidance.
+  const instruction = $("#instruction");
+  let composing = false;
+  instruction.addEventListener("compositionstart", () => (composing = true));
+  instruction.addEventListener("compositionend", () => (composing = false));
+  instruction.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey)
+      return;
+    // Enter while an IME is composing confirms the candidate text; it must not submit.
+    if (composing || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    void ask("polish");
+  });
+  $("#ask-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (composing) return;
+    void ask("polish");
+  });
   for (const button of document.querySelectorAll(".actions [data-kind]")) {
     button.addEventListener("click", () => {
       const kind = button.dataset.kind;
-      if (
-        kind === "polish" ||
-        kind === "review" ||
-        kind === "bib" ||
-        kind === "figure"
-      )
+      if (kind === "review" || kind === "bib" || kind === "figure")
         void ask(kind);
     });
   }
+  $("#guide").addEventListener("click", () => openGuide());
+  const guide = $("#guide-dialog");
+  let guidePressedOutside = false;
+  guide.addEventListener("pointerdown", (event) => {
+    guidePressedOutside = event.target === guide;
+  });
+  guide.addEventListener("pointerup", (event) => {
+    // Close on a click that both started and ended on the backdrop; dragging text out of the
+    // dialog must not dismiss it.
+    if (guidePressedOutside && event.target === guide) guide.close();
+    guidePressedOutside = false;
+  });
+  guide.addEventListener("close", () => markGuideSeen());
   $("#locate").addEventListener("click", async () => {
     if (state.current === null || state.pdfStamp !== state.stamp) {
       say(t("pdf.stale"));
@@ -805,15 +1038,8 @@ function bind() {
     say("");
   });
   $("#open-pdf").addEventListener("click", () => void downloadPdf());
-  $("#sample").addEventListener("click", async () => {
-    const reply = await post("/sample", {});
-    if (!reply.ok) {
-      say(explain(reply), "danger");
-      return;
-    }
-    await refresh();
-    await compile();
-  });
+  $("#sample").addEventListener("click", () => void openSample());
+  $("#welcome-sample").addEventListener("click", () => void openSample());
   $("#export").addEventListener("click", () => {
     if (state.project === null) {
       say(t("err.noProject"));
@@ -825,26 +1051,8 @@ function bind() {
     link.click();
   });
   $("#import").addEventListener("click", () => $("#archive").click());
-  $("#archive").addEventListener("change", async () => {
-    const file = $("#archive").files?.[0];
-    $("#archive").value = "";
-    if (!file) return;
-    say(t("status.importing"));
-    let body;
-    try {
-      body = await importBody(file);
-    } catch {
-      say(t("err.invalidFiles"), "danger");
-      return;
-    }
-    const reply = await post("/import", body);
-    if (!reply.ok) {
-      say(explain(reply), "danger");
-      return;
-    }
-    await refresh();
-    await compile();
-  });
+  $("#welcome-import").addEventListener("click", () => $("#archive").click());
+  $("#archive").addEventListener("change", () => void importArchive());
   $("#lang").addEventListener("click", () => {
     setLang(lang() === "zh" ? "en" : "zh");
     paint();
@@ -854,9 +1062,14 @@ function bind() {
     $("#pages").textContent = t("pdf.pages", {
       n: state.pages ?? 0,
     });
-    const empty = $("#assistant-out .empty[data-i]");
-    if (empty !== null) empty.textContent = t("ai.empty");
+    if ($("#assistant-out .placeholder") !== null) resetAssistantOut();
     if (state.job === null) renderJobs(state.lastJobs ?? []);
+    if ($("#notice").hidden === false && state.surfacedJob !== null) {
+      // The banner names the last outcome; keep its wording in step with the language.
+      const last = (state.lastJobs ?? [])[state.lastJobs.length - 1];
+      if (last !== undefined && last.status === "failed")
+        say(errorText(last.error), "danger");
+    }
     renderDiagnostics(state.lastDiags ?? []);
     $("#dirty").textContent = t("editor.dirty");
   });
@@ -876,6 +1089,9 @@ function bind() {
 async function start() {
   paint();
   bind();
+  resetAssistantOut();
+  // First visit: open the four-step guide over the welcome card, once.
+  if (!guideSeen()) openGuide();
   const probe = await api("/probe");
   engineBadge(probe.ok ? probe.body?.engines : []);
   await refresh();

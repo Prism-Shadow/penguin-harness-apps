@@ -10,11 +10,12 @@ Sources are on the left. The file you open is edited in the middle, with line nu
 - Compile with the engine the host has: Tectonic first, then `latexmk`, then `pdflatex`. With `pdflatex`, a `.bib` gets a BibTeX pass and two more LaTeX passes. The PDF appears beside the source.
 - Read every error and warning out of the log and place it at its `.tex` file and line: `! Undefined control sequence.` followed by `l.3` becomes an error at that line, and a `LaTeX Warning`/`Package … Warning` keeps the line its `on input line <n>` names. Click a message to open that line. A message the log names no file for is still reported, without a location.
 - Put the caret on a line and click **Show line in PDF**: SyncTeX opens the page that line was typeset on. The handler answers the other direction too, for a caller that knows a page and a height.
-- **Polish this file**: the Agent returns up to 8 replacements, each located by a run of lines copied verbatim from the source, so a change lands only where the reader saw it. Each one is shown as before/after and applied on its own, or discarded; applying rebuilds the PDF.
+- **Polish this file**: type a request in the Assistant box and press Enter, or click the button; the same request travels with **Review the paper**, **Tidy BibTeX** and **Place a figure**. The Agent returns up to 8 replacements, each located by a run of lines copied verbatim from the source, so a change lands only where the reader saw it. Each one is shown as before/after and applied on its own, or discarded; applying rebuilds the PDF.
 - **Review the paper**: comments with a category (logic, evidence, clarity, citation, notation, figures, grammar), a severity, a diagnosis and LaTeX text that can replace the quoted lines. Click a comment to jump to its line, and adopt it to patch the source and recompile. Comments that cannot be located in the source are left out and counted.
 - **Tidy BibTeX**: the `.bib` is rewritten from what its entries already say, never from invented authors, years or DOIs, and the keys cited in the paper that it could not find are listed.
 - **Place a figure**: pick a file, and the Agent inserts a figure block after a quoted line, referencing only images the project already holds and labels that already exist.
 - **Open sample paper** loads a four-page multi-file paper with a bibliography and a figure, so the whole round trip can be tried without an import.
+- **How to use**: a four-step guide opens on the first visit — pick a file, write a request, choose an action, apply the result — and reopens from **How to use** in the top bar. An empty desk offers the sample paper and ZIP import instead of a blank page, and the editor opens a section with body text rather than `main.tex`.
 
 ## Get started
 
@@ -23,14 +24,14 @@ Sources are on the left. The file you open is edited in the middle, with line nu
 3. Then:
    - click **Open sample paper**, then **Compile**, and read the PDF on the right;
    - put the caret in a paragraph and click **Show line in PDF**;
-   - under **Assistant**, click **Polish this file** (optionally with an instruction such as "tighten the opening"), read the diff, and apply it;
+   - under **Assistant**, type a request such as "tighten the opening" in the box and press Enter (or click **Polish this file**), read the diff, and apply it;
    - click **Review the paper**, then click a comment to see the line it refers to, and adopt one.
 
 The engine is not bundled: install Tectonic, TeX Live or MacTeX on the host that runs PenguinHarness, and the badge at the top shows which engine was found.
 
 ## Your data
 
-The project and the last 30 Assistant turns are kept as one document in the workbench's own state on your PenguinHarness server. The page keeps nothing in the browser except the interface language, under its own key, holding only "zh" or "en".
+The project and the last 30 Assistant turns are kept as one document in the workbench's own state on your PenguinHarness server. The page keeps nothing in the browser except the interface language and whether the first-run guide was seen, under their own keys, holding only "zh" or "en" and a seen flag.
 
 Each compile stages the project in a temporary directory, runs the engine there and deletes the directory afterwards; the PDF, the diagnostics and the SyncTeX map are kept in memory for the page. A project may hold up to 400 files, 8 MB each and 40 MB in total.
 
