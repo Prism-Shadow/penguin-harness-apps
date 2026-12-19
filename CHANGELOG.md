@@ -2,6 +2,14 @@
 
 Release tags group the plugin versions listed in each section. A GitHub prerelease uses `vYYYY.MM.DD-rc.N`, a stable release `vYYYY.MM.DD`. Both attach the installable tarballs and their SHA-512 catalog. A plugin released on its own uses `<slug>-v<version>`, takes its `### @penguinharness/<slug> <version>` section as notes and attaches only its own tarball.
 
+## [Unreleased]
+
+LaTeX Paper Desk turns the Assistant into a request box: type an instruction and press Enter, or click **Polish this file**, and the same request reaches all four actions. A four-step guide opens on the first visit, an empty desk offers the sample paper and ZIP import, the editor opens a section with body text rather than `main.tex`, and the editor and Assistant stack on narrow windows.
+
+| Package | Version |
+| --- | --- |
+| `@penguinharness/latex-desk` | 0.1.6 |
+
 ## [2026.12.16]
 
 Apps now share their artwork across the App Center, sidebar and plugin market. The market can show colour icons before installation. Older versions of PenguinHarness keep the monochrome marks.

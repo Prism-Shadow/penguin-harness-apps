@@ -15,6 +15,17 @@
 [hidden] {
   display: none !important;
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 html,
 body {
   height: 100%;
@@ -327,23 +338,55 @@ ul.rows .where {
 
 .assistant {
   flex: none;
-  max-height: 46%;
+  max-height: 55%;
   overflow: auto;
   border-top: 1px solid var(--wb-border);
   padding: 0.55rem 0.65rem 0.7rem;
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: 0.4rem;
   background: var(--wb-canvas);
 }
 .assistant-head {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
   gap: 0.5rem;
+  min-width: 0;
 }
-.instruction input {
-  width: 100%;
+.assistant-head h2 {
+  flex: none;
+}
+#ai-target {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--wb-mono);
+  font-size: 0.6875rem;
+}
+#ai-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  text-align: right;
+}
+.composer {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.composer input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.composer button {
+  flex: none;
+  white-space: nowrap;
 }
 .actions button {
   font-size: 0.75rem;
@@ -353,6 +396,21 @@ ul.rows .where {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  min-height: 0;
+  flex: 0 1 auto;
+  overflow: auto;
+}
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.examples {
+  gap: 0.3rem;
+}
+.examples button {
+  font-size: 0.6875rem;
+  padding: 0.16rem 0.45rem;
 }
 .card {
   border: 1px solid var(--wb-border);
@@ -429,9 +487,104 @@ ul.rows .where {
   font-size: 0.625rem;
 }
 
+/* The welcome card shown in place of the editor while no project is open. */
+.welcome {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: clamp(1rem, 4vw, 2.5rem);
+  max-width: 46rem;
+}
+.welcome h2 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--wb-fg);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.welcome .steps {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.8125rem;
+}
+.welcome .steps li::marker {
+  color: var(--wb-muted);
+  font-weight: 600;
+}
+
+/* The four-step guide dialog. Native <dialog> supplies the focus trap, Esc and centring; the
+   backdrop click is wired in app.js. */
+dialog.guide {
+  padding: 0;
+  border: 1px solid var(--wb-border);
+  border-radius: calc(var(--wb-radius) * 1.5);
+  background: var(--wb-canvas);
+  color: var(--wb-fg);
+  width: min(36rem, calc(100vw - 1.5rem));
+  max-height: calc(100vh - 1.5rem);
+}
+dialog.guide::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+.guide-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 1rem 1.15rem 1.15rem;
+  overflow: auto;
+  max-height: calc(100vh - 1.5rem);
+}
+.guide-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.guide-head h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--wb-fg);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.guide-head button {
+  flex: none;
+  font-size: 0.8125rem;
+}
+.guide-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.guide-steps li {
+  padding-left: 0.7rem;
+  border-left: 2px solid var(--wb-border);
+}
+.guide-steps b {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.guide-steps p {
+  color: var(--wb-muted);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
 @media (max-width: 1100px) {
   .layout {
-    grid-template-columns: 12rem minmax(0, 1fr);
+    grid-template-columns: 11rem minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   }
   .source {
@@ -444,5 +597,59 @@ ul.rows .where {
   .preview {
     grid-column: 2;
     grid-row: 2;
+  }
+  .assistant {
+    max-height: 58%;
+  }
+}
+
+/* Narrow windows (a phone, or a slim app window): one column and the page scrolls, so the
+   Assistant composer is never pushed out of its panel. */
+@media (max-width: 760px) {
+  html,
+  body {
+    height: auto;
+    min-height: 100%;
+  }
+  body {
+    display: block;
+    min-height: 100vh;
+  }
+  .bar {
+    flex-wrap: wrap;
+  }
+  .bar-tools {
+    justify-content: flex-start;
+  }
+  .layout {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    gap: 1px;
+  }
+  .panel {
+    overflow: visible;
+  }
+  .files {
+    max-height: 12rem;
+    overflow: auto;
+  }
+  .editor-wrap {
+    flex: none;
+    height: 52vh;
+  }
+  .diags {
+    max-height: 8rem;
+  }
+  .pdf-wrap {
+    flex: none;
+    height: 58vh;
+  }
+  .assistant {
+    max-height: none;
+    overflow: visible;
+  }
+  .assistant-out {
+    overflow: visible;
   }
 }
