@@ -1,0 +1,1798 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Recall Lab - 合上笔记，你还能答出来吗？</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="app-layout" id="app-layout">
+      <!-- 主应用区域 -->
+      <div class="main-wrapper">
+        <!-- 顶部导航条 -->
+        <header class="topbar">
+          <div class="topbar-brand">
+            <span class="brand-crest" aria-hidden="true">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"
+                />
+                <path d="M6 6h10" />
+                <path d="M6 10h10" />
+                <path d="M6 14h6" />
+                <path
+                  d="M18 2v8l-2-1.5L14 10V2"
+                  fill="var(--accent-light, #E9F0F8)"
+                  stroke="none"
+                />
+              </svg>
+            </span>
+            <div class="brand-title-wrap">
+              <h1 class="brand-name">Recall Lab</h1>
+              <p class="brand-subtitle">合上笔记，你还能答出来吗？</p>
+            </div>
+          </div>
+
+          <div class="topbar-center-nav">
+            <nav class="nav-tabs" aria-label="主要功能导航">
+              <button class="nav-tab active" data-tab="today" type="button">
+                今日
+              </button>
+              <button class="nav-tab" data-tab="materials" type="button">
+                资料
+              </button>
+              <button class="nav-tab" data-tab="analysis" type="button">
+                分析
+              </button>
+              <button class="nav-tab" data-tab="practice" type="button">
+                练习
+              </button>
+            </nav>
+          </div>
+
+          <div class="topbar-actions">
+            <select
+              id="course-select"
+              class="select-course"
+              aria-label="选择当前课程"
+            ></select>
+            <button
+              id="btn-topbar-materials"
+              class="btn btn-outline btn-sm"
+              type="button"
+              title="导入复习资料"
+            >
+              导入资料
+            </button>
+            <button
+              id="btn-create-course"
+              class="btn btn-outline btn-sm"
+              type="button"
+              title="新建课程"
+            >
+              + 新建
+            </button>
+            <button
+              id="btn-course-settings"
+              class="btn btn-outline btn-sm"
+              type="button"
+              title="课程复习设置"
+            >
+              设置
+            </button>
+            <button
+              id="btn-toggle-theme"
+              class="btn btn-outline btn-sm btn-theme-toggle"
+              type="button"
+              title="切换白天/夜间墨卷模式"
+              aria-label="切换昼夜模式"
+            >
+              <span id="theme-toggle-icon" class="theme-icon">🌙</span>
+              <span id="theme-toggle-label" class="theme-label">夜读</span>
+            </button>
+            <button
+              id="btn-toggle-tutor"
+              class="btn btn-outline btn-sm btn-tutor-trigger"
+              type="button"
+            >
+              <span>课程助教</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- 主内容区 -->
+        <main class="main-content">
+          <!-- ============================================================
+               1. 今日复习工作台 (Today Dashboard)
+               ============================================================ -->
+          <section id="view-today" class="view-panel">
+            <!-- 典雅书卷风格每日导言与便签卡片 -->
+            <div class="epigraph-banner" id="epigraph-banner">
+              <div class="epigraph-deco-mark">“</div>
+              <div class="epigraph-content">
+                <p class="epigraph-quote" id="epigraph-text">
+                  学而时习之，不亦说乎；温故而知新，可以为师矣。
+                </p>
+                <div class="epigraph-source">
+                  <span class="epigraph-author" id="epigraph-author"
+                    >《论语》</span
+                  >
+                  <span class="epigraph-dot">·</span>
+                  <span class="epigraph-tip" id="epigraph-tip"
+                    >合上课本自主默写与推导，记忆留存率是重读的四倍</span
+                  >
+                </div>
+              </div>
+              <div class="epigraph-seal">
+                <span>每日一言</span>
+              </div>
+            </div>
+
+            <!-- 首屏双栏：左侧立即可开始任务与倒计时，右侧最近考试清单 -->
+            <div class="today-hero-layout">
+              <!-- 左侧：重点推荐复习任务 -->
+              <div class="next-step-hero">
+                <div class="next-step-body">
+                  <span class="next-step-eyebrow">今日推荐复习起点</span>
+                  <h2 id="hero-next-title" class="next-step-main-title">
+                    操作系统 · 20 分钟 · 看死锁第 8–11 页并做 3 道题
+                  </h2>
+                  <p id="hero-next-desc" class="next-step-sub muted">
+                    结合考试大纲与近期错题，优先攻克核心计算大题。
+                  </p>
+                </div>
+                <div class="next-step-actions">
+                  <button
+                    id="btn-hero-action"
+                    class="btn btn-primary btn-lg"
+                    type="button"
+                  >
+                    开始复习 ➔
+                  </button>
+                </div>
+
+                <!-- 紧凑倒计时指标 -->
+                <div id="stat-countdown-card" class="stat-card stat-countdown">
+                  <div class="stat-card-header">
+                    <span class="stat-label">考试倒计时</span>
+                    <button
+                      id="btn-edit-exam-date"
+                      class="btn-link-action"
+                      type="button"
+                    >
+                      设置日期
+                    </button>
+                  </div>
+                  <div class="stat-val tabular">
+                    <span id="stat-countdown-days">—</span>
+                    <span id="stat-countdown-unit" class="stat-unit">天</span>
+                  </div>
+                  <span id="stat-countdown-sub" class="stat-desc"
+                    >距离期末考试</span
+                  >
+                </div>
+              </div>
+
+              <!-- 右侧：紧凑最近考试清单 -->
+              <div id="upcoming-exams-card" class="card card-upcoming-exams">
+                <div class="card-header">
+                  <div class="card-title-group">
+                    <h3 class="card-title">最近考试</h3>
+                    <span class="card-subtitle muted"
+                      >按考试临近日历倒计时排序</span
+                    >
+                  </div>
+                </div>
+                <div id="upcoming-exams-container" class="upcoming-exams-list">
+                  <!-- 动态渲染最近即将考试的科目 -->
+                </div>
+              </div>
+            </div>
+
+            <!-- 下一屏：我的课程 -->
+            <div id="home-courses-card" class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <h3 class="card-title">我的课程</h3>
+                  <span class="card-subtitle muted">点击直接切换复习科目</span>
+                </div>
+                <div class="card-header-actions">
+                  <button
+                    id="btn-home-create-course"
+                    class="btn btn-outline btn-sm"
+                    type="button"
+                  >
+                    + 新建课程
+                  </button>
+                </div>
+              </div>
+              <div id="home-courses-list" class="home-courses-list">
+                <!-- 动态渲染可见课程按钮 -->
+              </div>
+            </div>
+
+            <!-- 今日跨课程任务清单 -->
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <h3 class="card-title">今日复习任务</h3>
+                  <span class="card-subtitle muted"
+                    >按日历预算与考试紧急度智能编排</span
+                  >
+                </div>
+                <div class="card-header-actions">
+                  <button
+                    id="btn-add-custom-task"
+                    class="btn btn-outline btn-sm"
+                    type="button"
+                  >
+                    + 加任务
+                  </button>
+                </div>
+              </div>
+              <div id="today-tasks-container" class="task-list">
+                <!-- 动态渲染任务卡片 -->
+              </div>
+            </div>
+
+            <!-- 待复测错题与资料导入概况（细线列表双列） -->
+            <div class="grid-two-col">
+              <!-- 待复测薄弱考点 -->
+              <div class="card">
+                <div class="card-header">
+                  <div class="card-title-group">
+                    <h3 class="card-title">待复测薄弱点</h3>
+                    <span class="card-subtitle muted"
+                      >做题错因已沉淀待闭环</span
+                    >
+                  </div>
+                  <button
+                    id="btn-quick-to-practice"
+                    class="btn btn-link btn-sm"
+                    type="button"
+                  >
+                    练习中心 ➔
+                  </button>
+                </div>
+                <div id="home-retests-summary" class="mini-retests-list">
+                  <!-- 动态渲染前 3 项待复测 -->
+                </div>
+              </div>
+
+              <!-- 资料概况卡片 -->
+              <div class="card">
+                <div class="card-header">
+                  <div class="card-title-group">
+                    <h3 class="card-title">已导入资料概况</h3>
+                    <span class="card-subtitle muted">当前科目课件与笔记</span>
+                  </div>
+                  <button
+                    id="btn-quick-to-materials"
+                    class="btn btn-link btn-sm"
+                    type="button"
+                  >
+                    查看全部 ➔
+                  </button>
+                </div>
+                <div id="home-materials-summary" class="mini-materials-list">
+                  <!-- 动态渲染前 3 份文件状态 -->
+                </div>
+              </div>
+            </div>
+
+            <!-- 保留历史组件元素以保持兼容 -->
+            <div
+              id="recent-study-box"
+              class="recent-study-box"
+              style="display: none"
+              aria-hidden="true"
+            >
+              <span id="recent-course-name"></span>
+              <span id="recent-action-title"></span>
+              <button id="btn-resume-recent" type="button"></button>
+            </div>
+            <div class="stats-grid" style="display: none" aria-hidden="true">
+              <span id="stat-tasks-completed">0</span>
+              <span id="stat-tasks-total">0</span>
+              <span id="stat-points-practiced">0</span>
+              <span id="stat-points-total">0</span>
+              <span id="stat-retests-pending">0</span>
+            </div>
+          </section>
+
+          <!-- ============================================================
+               2. 课程资料与讲义阅读器 (Materials Reader View)
+               ============================================================ -->
+          <section id="view-materials" class="view-panel" hidden>
+            <div class="materials-workspace-layout">
+              <!-- 左侧：资料文件目录与上传操作 -->
+              <div class="materials-sidebar card">
+                <div class="materials-sidebar-header">
+                  <div class="sidebar-title-group">
+                    <h2 class="card-title">资料目录</h2>
+                    <span class="card-subtitle muted"
+                      >课程讲义、课件与提纲</span
+                    >
+                  </div>
+                </div>
+
+                <div class="materials-sidebar-tools">
+                  <button
+                    id="btn-select-files"
+                    class="btn btn-primary btn-sm"
+                    type="button"
+                  >
+                    + 导入资料
+                  </button>
+                  <button
+                    id="btn-open-paste-modal"
+                    class="btn btn-outline btn-sm"
+                    type="button"
+                  >
+                    粘贴文本
+                  </button>
+                  <button
+                    id="btn-analyze-materials"
+                    class="btn btn-outline btn-sm"
+                    type="button"
+                  >
+                    分析资料
+                  </button>
+                </div>
+
+                <div id="drop-zone" class="drop-zone-compact">
+                  <span class="drop-hint-text">拖拽文件到此快速解析</span>
+                  <input
+                    type="file"
+                    id="file-input"
+                    multiple
+                    accept=".pdf,.pptx,.docx,.txt,.md,.markdown,.ppt"
+                    hidden
+                  />
+                </div>
+
+                <!-- 资料文件项清单 -->
+                <div id="materials-table-container" class="materials-list">
+                  <!-- 动态渲染文件列表 -->
+                </div>
+              </div>
+
+              <!-- 中间：课件原文预览阅读器 (给原文预览最多空间！) -->
+              <div class="materials-reader card">
+                <div class="reader-header">
+                  <div class="reader-header-left">
+                    <span id="preview-file-tag" class="badge">课件</span>
+                    <h3 id="preview-file-title" class="reader-file-title">
+                      请在左侧选择文件浏览
+                    </h3>
+                    <span
+                      id="preview-file-stats"
+                      class="reader-file-stats"
+                    ></span>
+                  </div>
+                  <div class="reader-header-right">
+                    <button
+                      id="btn-practice-this-material"
+                      class="btn btn-primary btn-sm"
+                      type="button"
+                    >
+                      练这份资料
+                    </button>
+                    <button
+                      id="btn-ask-tutor-this-page"
+                      class="btn btn-outline btn-sm"
+                      type="button"
+                    >
+                      问当前内容
+                    </button>
+                  </div>
+                </div>
+
+                <!-- 紧凑单行导航与控制工具栏 (替换原本占满多行的按钮堆叠) -->
+                <div class="reader-toolbar">
+                  <div
+                    class="reader-mode-toggle"
+                    role="group"
+                    aria-label="浏览模式"
+                  >
+                    <button
+                      id="btn-mode-full"
+                      class="btn-mode-tab is-active"
+                      type="button"
+                    >
+                      全文连续阅读
+                    </button>
+                    <button
+                      id="btn-mode-paged"
+                      class="btn-mode-tab"
+                      type="button"
+                    >
+                      分页精读
+                    </button>
+                  </div>
+
+                  <!-- 书卷便签与阅读进度巧思 -->
+                  <div class="reader-book-status" id="reader-book-status">
+                    <span class="reader-book-badge">卷册</span>
+                    <span
+                      class="reader-book-title-sub"
+                      id="reader-book-title-sub"
+                      >课件讲义</span
+                    >
+                  </div>
+
+                  <div class="reader-nav-controls">
+                    <!-- 全文模式：单行下拉目录快速跳转 -->
+                    <div id="reader-toc-wrapper" class="reader-jump-wrapper">
+                      <select
+                        id="select-jump-unit"
+                        class="reader-jump-select"
+                        aria-label="目录与章节跳转"
+                      >
+                        <option value="">快速跳转目录...</option>
+                      </select>
+                    </div>
+
+                    <!-- 分页精读模式：翻页控制器 -->
+                    <div id="reader-page-flipper" class="reader-flipper" hidden>
+                      <button
+                        id="btn-page-prev"
+                        class="btn btn-outline btn-xs"
+                        type="button"
+                        title="上一页"
+                      >
+                        ◀ 上一页
+                      </button>
+                      <span
+                        id="reader-page-indicator"
+                        class="reader-page-indicator"
+                        >第 1 / 1 页</span
+                      >
+                      <button
+                        id="btn-page-next"
+                        class="btn btn-outline btn-xs"
+                        type="button"
+                        title="下一页"
+                      >
+                        下一页 ▶
+                      </button>
+                    </div>
+
+                    <!-- 篇内关键词即时查找 -->
+                    <div class="reader-search-box">
+                      <input
+                        id="input-reader-search"
+                        class="reader-search-input"
+                        type="search"
+                        placeholder="在本文中查找..."
+                      />
+                      <span
+                        id="reader-search-count"
+                        class="reader-search-count"
+                        hidden
+                      ></span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 原文正文展示容器 -->
+                <div id="preview-unit-content" class="preview-content-box">
+                  <!-- 1. 全文连贯流容器 (默认展示完整笔记或连续幻灯片卡片流) -->
+                  <div
+                    id="reader-stream-container"
+                    class="reader-stream-container"
+                  ></div>
+
+                  <!-- 2. 单页精读模式容器 -->
+                  <div
+                    id="reader-single-container"
+                    class="reader-single-container"
+                    hidden
+                  >
+                    <div class="reader-single-card">
+                      <div class="reader-single-header">
+                        <h4
+                          id="preview-unit-title"
+                          class="reader-unit-heading"
+                        ></h4>
+                        <button
+                          id="btn-ask-tutor-single"
+                          class="btn btn-outline btn-xs"
+                          type="button"
+                        >
+                          向助教提问本页
+                        </button>
+                      </div>
+                      <div
+                        id="preview-unit-text"
+                        class="preview-unit-text reader-body-text"
+                      ></div>
+                    </div>
+                  </div>
+
+                  <!-- 缺口补录区 (当所选页不可读时激活) -->
+                  <div
+                    id="preview-unreadable-supplement"
+                    class="supplement-box"
+                    hidden
+                  >
+                    <p class="muted">
+                      ⚠️ 本页为图片或扫描格式，未能提取文字，支持手动补录考点：
+                    </p>
+                    <textarea
+                      id="input-supplement-text"
+                      class="textarea"
+                      rows="3"
+                      placeholder="录入本页考点笔记..."
+                    ></textarea>
+                    <button
+                      id="btn-save-supplement"
+                      class="btn btn-primary btn-sm"
+                      type="button"
+                    >
+                      保存补录
+                    </button>
+                  </div>
+                </div>
+
+                <!-- 兼容旧脚本依赖的单元导航容器 (隐藏) -->
+                <div
+                  id="preview-units-nav"
+                  class="preview-units-bar"
+                  style="display: none !important"
+                ></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============================================================
+               3. AI 复习地图与范围分析 (Analysis View)
+               ============================================================ -->
+          <section id="view-analysis" class="view-panel" hidden>
+            <!-- 顶部分析操作栏 -->
+            <div class="analysis-hero-card">
+              <div class="analysis-hero-text">
+                <h2 class="card-title">AI 复习地图与考点图谱</h2>
+                <p id="analysis-meta-text" class="muted">
+                  对照教师大纲与课程课件，提炼高频知识点、易混点与计算方法。
+                </p>
+              </div>
+              <div class="analysis-hero-actions">
+                <button
+                  id="btn-reanalyze-course"
+                  class="btn btn-primary btn-sm"
+                  type="button"
+                >
+                  重新分析本课程
+                </button>
+              </div>
+            </div>
+
+            <!-- 资料更新过时提示条 -->
+            <div
+              id="analysis-stale-banner"
+              class="alert-banner alert-banner-info"
+              hidden
+            >
+              <span
+                >检测到近期有新导入或修改的课程资料，旧分析图谱可能需要更新。</span
+              >
+              <button
+                id="btn-quick-reanalyze"
+                class="btn btn-primary btn-sm"
+                type="button"
+              >
+                立即更新分析
+              </button>
+            </div>
+
+            <!-- 教师考试范围对照卡片 -->
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <h3 class="card-title">教师考试范围对照</h3>
+                  <span class="card-subtitle muted"
+                    >对比教师明确要求的考点与当前已导入材料的覆盖情况</span
+                  >
+                </div>
+                <div class="scope-badges-summary">
+                  <span class="badge badge-green"
+                    >资料已讲解：<strong id="badge-covered-count"
+                      >0</strong
+                    ></span
+                  >
+                  <span class="badge badge-warn"
+                    >范围内缺材料：<strong id="badge-missing-count"
+                      >0</strong
+                    ></span
+                  >
+                </div>
+              </div>
+              <div id="scope-comparison-list" class="scope-comparison-grid">
+                <!-- 动态渲染考试范围比对条目 -->
+              </div>
+            </div>
+
+            <!-- 章节与考点明细卡片 -->
+            <div class="card">
+              <div class="card-header">
+                <div class="card-title-group">
+                  <h3 class="card-title">章节知识点全景</h3>
+                  <span class="card-subtitle muted"
+                    >每个考点均包含出处页码、易混点及典型例题，支持直达练习或呼叫助教</span
+                  >
+                </div>
+              </div>
+              <div id="chapters-accordion" class="chapters-container">
+                <!-- 动态渲染章节手风琴 -->
+              </div>
+            </div>
+
+            <!-- 资料缺口与图表/公式风险提示 -->
+            <div class="card">
+              <div class="card-header">
+                <h3 class="card-title">资料覆盖缺口与提示</h3>
+              </div>
+              <div id="gaps-list-container" class="gaps-list">
+                <!-- 动态渲染未识别页、公式缺失等 -->
+              </div>
+            </div>
+          </section>
+
+          <!-- ============================================================
+               4. 练习中心与错题本 (Practice View)
+               ============================================================ -->
+          <section id="view-practice" class="view-panel" hidden>
+            <!-- 练习子导航 -->
+            <div class="practice-subnav">
+              <button class="subnav-btn active" data-sub="modes" type="button">
+                练习模式
+              </button>
+              <button class="subnav-btn" data-sub="flashcards" type="button">
+                回忆卡 (<span id="flashcard-badge-count">0</span>)
+              </button>
+              <button class="subnav-btn" data-sub="retests" type="button">
+                错题本 (<span id="retest-badge-count">0</span>)
+              </button>
+            </div>
+
+            <!-- 4.1 练习模式入口选择区 -->
+            <div id="practice-sub-modes" class="practice-subpanel">
+              <!-- 练习范围与出题配置控制台 -->
+              <div id="practice-scope-panel" class="card practice-scope-card">
+                <div class="scope-panel-header">
+                  <div class="scope-header-left">
+                    <span class="badge badge-purple">出题控制台</span>
+                    <h3 class="scope-panel-title">练习范围与出题配置</h3>
+                  </div>
+                  <div
+                    class="scope-header-summary"
+                    id="practice-config-badge-summary"
+                  >
+                    已选资料加载中...
+                  </div>
+                </div>
+                <p class="scope-panel-subtitle muted">
+                  选定本次复习的资料与章节页码范围，指定出题方式（练原题/依资料组题/混合练习），生成出处严谨、解析详实的高质量试题。
+                </p>
+
+                <!-- Step 1: 选材与页码范围 -->
+                <div class="scope-section">
+                  <div class="scope-section-title-bar">
+                    <span class="scope-step-num">1</span>
+                    <h4 class="scope-section-heading">
+                      选择练习资料与页码/幻灯片范围
+                    </h4>
+                    <div class="scope-quick-actions">
+                      <button
+                        id="btn-scope-select-all"
+                        class="btn btn-link btn-xs"
+                        type="button"
+                      >
+                        全选资料
+                      </button>
+                      <button
+                        id="btn-scope-select-courseware"
+                        class="btn btn-link btn-xs"
+                        type="button"
+                      >
+                        仅选课件
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- 资料勾选列表 -->
+                  <div
+                    id="practice-materials-checkbox-list"
+                    class="scope-materials-grid"
+                  >
+                    <!-- 动态渲染各资料勾选项 -->
+                  </div>
+
+                  <!-- 页码/幻灯片范围输入与快捷标签 -->
+                  <div class="scope-range-box">
+                    <div class="scope-range-row">
+                      <label for="input-practice-page-range" class="scope-label"
+                        >指定页码 / 幻灯片范围：</label
+                      >
+                      <div class="scope-input-wrap">
+                        <input
+                          id="input-practice-page-range"
+                          class="input scope-range-input"
+                          type="text"
+                          placeholder="例如：4-25 或 8-11，留空表示全篇"
+                        />
+                        <button
+                          id="btn-clear-page-range"
+                          class="btn btn-ghost btn-xs"
+                          type="button"
+                          title="清空范围"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                    <div class="scope-range-tags">
+                      <span class="range-tags-label">快捷预设：</span>
+                      <button
+                        class="scope-preset-tag"
+                        data-preset="no-cover"
+                        type="button"
+                      >
+                        推荐：排除封面与目录（第 4 页起）
+                      </button>
+                      <button
+                        class="scope-preset-tag"
+                        data-preset="ch2-calc"
+                        type="button"
+                      >
+                        物理层重点公式（第 18-24 页）
+                      </button>
+                      <button
+                        class="scope-preset-tag"
+                        data-preset="all"
+                        type="button"
+                      >
+                        全篇完整范围
+                      </button>
+                    </div>
+                    <!-- 动态范围校验与考点提示条 -->
+                    <div id="practice-range-alert" class="scope-alert-info">
+                      <span class="alert-icon" id="practice-range-alert-icon"
+                        >ℹ️</span
+                      >
+                      <span id="practice-range-alert-text"
+                        >正在分析所选范围的有效考点...</span
+                      >
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Step 2: 出题方式选择 -->
+                <div class="scope-section">
+                  <div class="scope-section-title-bar">
+                    <span class="scope-step-num">2</span>
+                    <h4 class="scope-section-heading">选择出题方式</h4>
+                  </div>
+                  <div
+                    class="practice-types-grid"
+                    role="radiogroup"
+                    aria-label="出题方式"
+                  >
+                    <!-- 方式 1: 练资料原题 -->
+                    <div
+                      class="type-card"
+                      id="type-card-original"
+                      data-type="original"
+                      tabindex="0"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      <div class="type-card-top">
+                        <span class="type-icon">🎯</span>
+                        <h5 class="type-name">练资料原题</h5>
+                        <span class="badge badge-outline">原题抽取</span>
+                      </div>
+                      <p class="type-desc">
+                        抽取作业、习题或往年卷完整题目（保留题干、已知条件与单位），标记为「资料原题」，严格区分「原题答案」与「AI
+                        参考解答」。
+                      </p>
+                    </div>
+
+                    <!-- 方式 2: 根据资料组题 -->
+                    <div
+                      class="type-card is-active"
+                      id="type-card-generated"
+                      data-type="generated"
+                      tabindex="0"
+                      role="radio"
+                      aria-checked="true"
+                    >
+                      <div class="type-card-top">
+                        <span class="type-icon">💡</span>
+                        <h5 class="type-name">根据资料组题</h5>
+                        <span class="badge badge-purple">推荐方式</span>
+                      </div>
+                      <p class="type-desc">
+                        从所选范围提炼核心考点、定理与例题重新设计试题，更换数值或情境，解题依据严格出自选定资料，严禁跨学科无关干扰项。
+                      </p>
+                    </div>
+
+                    <!-- 方式 3: 混合练习 -->
+                    <div
+                      class="type-card"
+                      id="type-card-hybrid"
+                      data-type="hybrid"
+                      tabindex="0"
+                      role="radio"
+                      aria-checked="false"
+                    >
+                      <div class="type-card-top">
+                        <span class="type-icon">🔀</span>
+                        <h5 class="type-name">混合练习</h5>
+                        <span class="badge badge-outline">原题+生成</span>
+                      </div>
+                      <p class="type-desc">
+                        同一轮兼具原题与生成题，根据资料中原题实际保有量自适应均衡配比，开卷前明确展示两类题目配比情况。
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Step 3: 考核模式与题量 -->
+                <div class="scope-section scope-section-compact">
+                  <div class="scope-section-title-bar">
+                    <span class="scope-step-num">3</span>
+                    <h4 class="scope-section-heading">考核模式与题量</h4>
+                  </div>
+                  <div class="scope-params-row">
+                    <div class="scope-param-group">
+                      <label class="scope-param-label">考核模式：</label>
+                      <div
+                        class="segmented-control"
+                        id="practice-mode-selector"
+                      >
+                        <button
+                          class="seg-btn is-active"
+                          data-mode="quick_diagnostic"
+                          type="button"
+                        >
+                          ⚡ 快速诊断 (即评)
+                        </button>
+                        <button
+                          class="seg-btn"
+                          data-mode="chapter_practice"
+                          type="button"
+                        >
+                          📖 章节强化
+                        </button>
+                        <button
+                          class="seg-btn"
+                          data-mode="timed_mock"
+                          type="button"
+                        >
+                          ⏱️ 限时模拟 (20分)
+                        </button>
+                      </div>
+                    </div>
+                    <div class="scope-param-group">
+                      <label class="scope-param-label">本次题量：</label>
+                      <div
+                        class="segmented-control"
+                        id="practice-count-selector"
+                      >
+                        <button
+                          class="seg-btn is-active"
+                          data-count="3"
+                          type="button"
+                        >
+                          3 题
+                        </button>
+                        <button class="seg-btn" data-count="5" type="button">
+                          5 题
+                        </button>
+                        <button class="seg-btn" data-count="8" type="button">
+                          8 题
+                        </button>
+                        <button class="seg-btn" data-count="10" type="button">
+                          10 题
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 启动控制栏 -->
+                <div class="scope-launch-bar">
+                  <div class="launch-bar-info">
+                    <span class="launch-title" id="launch-summary-title"
+                      >已准备就绪</span
+                    >
+                    <span class="launch-sub muted" id="launch-summary-detail"
+                      >点击右侧按钮，即刻生成出处严谨对齐的高质量试题</span
+                    >
+                  </div>
+                  <button
+                    id="btn-launch-practice"
+                    class="btn btn-primary btn-lg"
+                    type="button"
+                  >
+                    <span class="btn-text">🚀 开始出题练习</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 快捷模板入口（保留既有快速入口） -->
+              <div class="modes-grid">
+                <!-- 快速诊断卡片 -->
+                <div class="mode-card">
+                  <h3 class="mode-title">快速诊断测验</h3>
+                  <p class="mode-desc">
+                    快速探测核心盲点，逐题即时批改并提供分层出处解析。
+                  </p>
+                  <button
+                    id="btn-start-diag"
+                    class="btn btn-outline btn-block"
+                    type="button"
+                  >
+                    一键开始诊断
+                  </button>
+                </div>
+
+                <!-- 章节专项练习卡片 -->
+                <div class="mode-card">
+                  <h3 class="mode-title">章节专项强化</h3>
+                  <p class="mode-desc">
+                    针对当前指定重点章节或讲义范围进行集中攻坚做题。
+                  </p>
+                  <button
+                    id="btn-start-chapter"
+                    class="btn btn-outline btn-block"
+                    type="button"
+                  >
+                    开始章节强化
+                  </button>
+                </div>
+
+                <!-- 限时模拟考卡片 -->
+                <div class="mode-card">
+                  <h3 class="mode-title">限时仿真模拟考</h3>
+                  <p class="mode-desc">
+                    20 分钟模拟试卷，做题期间隐藏提示，交卷后输出统评报告。
+                  </p>
+                  <button
+                    id="btn-start-mock"
+                    class="btn btn-outline btn-block"
+                    type="button"
+                  >
+                    进入限时模拟考
+                  </button>
+                </div>
+              </div>
+
+              <!-- 正在进行的练习视图容器（做题时激活） -->
+              <div
+                id="active-quiz-container"
+                class="card active-quiz-card"
+                hidden
+              >
+                <div class="quiz-topbar">
+                  <div class="quiz-topbar-left">
+                    <span id="quiz-mode-tag" class="badge badge-purple"
+                      >快速诊断</span
+                    >
+                    <span id="quiz-counter" class="tabular">第 1 / 5 题</span>
+                  </div>
+                  <div class="quiz-topbar-right">
+                    <span id="quiz-timer" class="tabular" hidden>20:00</span>
+                    <button
+                      id="btn-exit-quiz"
+                      class="btn btn-link btn-sm"
+                      type="button"
+                    >
+                      退出练习
+                    </button>
+                  </div>
+                </div>
+                <div class="quiz-progress-bar">
+                  <div id="quiz-progress-line" class="quiz-progress-line"></div>
+                </div>
+
+                <!-- 题目内容 -->
+                <div class="quiz-q-body">
+                  <div class="question-header">
+                    <span id="quiz-q-type" class="badge badge-blue"
+                      >单选题</span
+                    >
+                    <span id="quiz-q-practice-type" class="badge badge-purple"
+                      >根据资料生成</span
+                    >
+                    <span
+                      id="quiz-q-ans-type"
+                      class="badge badge-outline"
+                      hidden
+                      >原题答案</span
+                    >
+                    <span id="quiz-q-kp" class="badge">死锁四个必要条件</span>
+                    <span id="quiz-q-source-badge" class="badge badge-gray"
+                      >出处：《第5讲-死锁.pptx · 第 3 张》</span
+                    >
+                  </div>
+                  <p id="quiz-q-prompt" class="question-text"></p>
+                </div>
+
+                <!-- 作答区域 -->
+                <div
+                  id="quiz-options-box"
+                  class="options-container"
+                  hidden
+                ></div>
+                <div id="quiz-short-box" class="short-answer-box" hidden>
+                  <textarea
+                    id="quiz-short-input"
+                    class="textarea"
+                    rows="4"
+                    placeholder="合上笔记，回忆要点并写下你的作答..."
+                  ></textarea>
+                </div>
+
+                <!-- 提交与跳过操作条 -->
+                <div id="quiz-submit-bar" class="question-actions">
+                  <button
+                    id="btn-quiz-skip"
+                    class="btn btn-outline"
+                    type="button"
+                  >
+                    跳过此题
+                  </button>
+                  <button
+                    id="btn-quiz-submit"
+                    class="btn btn-primary"
+                    type="button"
+                  >
+                    提交回答
+                  </button>
+                </div>
+
+                <!-- 批改中加载状态 -->
+                <div id="quiz-grading-spinner" class="grading-state" hidden>
+                  <div class="spinner"></div>
+                  <p>AI 助教正在对照课程出处与要点批改中...</p>
+                </div>
+
+                <!-- 题目反馈面板 (交卷后展示) -->
+                <div id="quiz-feedback-box" class="feedback-panel" hidden>
+                  <div id="quiz-verdict-banner" class="verdict-banner">
+                    <span id="quiz-verdict-icon" class="verdict-icon">✓</span>
+                    <span id="quiz-verdict-text" class="verdict-title"
+                      >回答正确！</span
+                    >
+                  </div>
+
+                  <div id="quiz-rubric-box" class="rubric-feedback" hidden>
+                    <div
+                      id="quiz-box-got"
+                      class="rubric-group rubric-got"
+                      hidden
+                    >
+                      <span class="rubric-label">答到的评分要点：</span>
+                      <ul id="quiz-list-got" class="rubric-list"></ul>
+                    </div>
+                    <div
+                      id="quiz-box-missed"
+                      class="rubric-group rubric-missed"
+                      hidden
+                    >
+                      <span class="rubric-label">遗漏的要点：</span>
+                      <ul id="quiz-list-missed" class="rubric-list"></ul>
+                    </div>
+                  </div>
+
+                  <div class="feedback-item">
+                    <h4 class="feedback-subtitle">解题依据与考点溯源</h4>
+                    <p id="quiz-explanation" class="feedback-text"></p>
+                  </div>
+
+                  <div id="quiz-misconception-box" class="feedback-item" hidden>
+                    <h4 class="feedback-subtitle text-warn">易错点剖析</h4>
+                    <p id="quiz-misconception" class="feedback-text"></p>
+                  </div>
+
+                  <div class="feedback-item">
+                    <h4 class="feedback-subtitle">参考答案</h4>
+                    <p id="quiz-ref-ans" class="feedback-text"></p>
+                  </div>
+
+                  <!-- 可跳转原文段落 -->
+                  <div class="source-citation-box">
+                    <button
+                      id="btn-toggle-quiz-source"
+                      class="btn-source-toggle"
+                      type="button"
+                    >
+                      <span id="quiz-source-label">查看原文出处</span>
+                      <span id="quiz-source-arrow">展开</span>
+                    </button>
+                    <div
+                      id="quiz-source-content"
+                      class="source-para-body"
+                      hidden
+                    >
+                      <p id="quiz-source-text" class="quote-text"></p>
+                      <button
+                        id="btn-open-in-materials-preview"
+                        class="btn btn-link btn-sm"
+                        type="button"
+                      >
+                        在资料预览中打开此页
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="feedback-footer">
+                    <button
+                      id="btn-quiz-next"
+                      class="btn btn-primary btn-block"
+                      type="button"
+                    >
+                      下一题
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 本轮小结卡片 -->
+              <div id="practice-summary-card" class="card summary-card" hidden>
+                <div class="summary-header">
+                  <span class="badge badge-green">练习已交卷</span>
+                  <h2 class="summary-title">本轮练习诊断报告</h2>
+                </div>
+                <div class="summary-grid">
+                  <div class="summary-stat-box stat-correct">
+                    <span class="summary-stat-label">答对</span
+                    ><span id="ps-correct" class="summary-stat-num">0</span>
+                  </div>
+                  <div class="summary-stat-box stat-partial">
+                    <span class="summary-stat-label">部分答对</span
+                    ><span id="ps-partial" class="summary-stat-num">0</span>
+                  </div>
+                  <div class="summary-stat-box stat-wrong">
+                    <span class="summary-stat-label">答错</span
+                    ><span id="ps-wrong" class="summary-stat-num">0</span>
+                  </div>
+                  <div class="summary-stat-box stat-skip">
+                    <span class="summary-stat-label">跳过</span
+                    ><span id="ps-skip" class="summary-stat-num">0</span>
+                  </div>
+                </div>
+                <div class="next-step-box">
+                  <div class="next-step-icon">🎯</div>
+                  <div class="next-step-content">
+                    <h3 class="next-step-title">助教诊断下一步建议</h3>
+                    <p id="ps-next-text" class="next-step-desc"></p>
+                  </div>
+                </div>
+                <div class="summary-actions">
+                  <button
+                    id="btn-ps-retest"
+                    class="btn btn-primary"
+                    type="button"
+                  >
+                    立即复测薄弱点
+                  </button>
+                  <button
+                    id="btn-ps-restart"
+                    class="btn btn-outline"
+                    type="button"
+                  >
+                    再来一轮
+                  </button>
+                  <button id="btn-ps-back" class="btn btn-link" type="button">
+                    返回练习首页
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4.2 回忆卡 (Flashcards) -->
+            <div id="practice-sub-flashcards" class="practice-subpanel" hidden>
+              <div class="card card-flashcards-wrapper">
+                <div class="card-header">
+                  <div class="card-title-group">
+                    <div class="card-title-with-badge">
+                      <h3 class="card-title">主动回忆卡片 (Flashcards)</h3>
+                      <span class="classic-badge-stamp">自省</span>
+                    </div>
+                    <span class="card-subtitle muted"
+                      >合上笔记自测：正面提问，点击翻转查看要点，按熟悉度归类复习</span
+                    >
+                  </div>
+                  <div class="card-header-actions">
+                    <button
+                      id="btn-add-flashcard"
+                      class="btn btn-outline btn-sm"
+                      type="button"
+                    >
+                      + 建卡片
+                    </button>
+                  </div>
+                </div>
+                <!-- 典雅古法便签边条 -->
+                <div class="flashcards-top-ribbon">
+                  <span class="ribbon-text"
+                    >合卷自问 · 抽丝剥茧 · 触类旁通</span
+                  >
+                </div>
+                <div id="flashcards-box" class="flashcards-container">
+                  <!-- 动态渲染卡片轮播与熟悉度交互 -->
+                </div>
+              </div>
+            </div>
+
+            <!-- 4.3 错题本与换题复测 (Retests) -->
+            <div id="practice-sub-retests" class="practice-subpanel" hidden>
+              <div class="card">
+                <div class="card-header">
+                  <div class="card-title-group">
+                    <h3 class="card-title">错题本与强化复测</h3>
+                    <span class="card-subtitle muted"
+                      >自动收录答错、部分答对与跳过考点。换情境出题复测，答对后移入已通过。</span
+                    >
+                  </div>
+                </div>
+
+                <div class="tabs-nav">
+                  <button
+                    id="tab-rt-pending"
+                    class="tab-item active"
+                    type="button"
+                  >
+                    待复测 (<span id="count-rt-pending">0</span>)
+                  </button>
+                  <button id="tab-rt-passed" class="tab-item" type="button">
+                    已通过复测 (<span id="count-rt-passed">0</span>)
+                  </button>
+                </div>
+
+                <div id="retests-list-box" class="retest-list">
+                  <!-- 动态渲染错题列表 -->
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <!-- ============================================================
+           可收起 AI 助教侧边栏 (AI Tutor Sidebar)
+           ============================================================ -->
+      <aside id="tutor-sidebar" class="tutor-sidebar closed">
+        <div class="tutor-header">
+          <div class="tutor-header-title">
+            <span class="tutor-avatar-icon">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"
+                />
+                <path d="M6 6h10" />
+                <path d="M6 10h10" />
+                <path d="M6 14h6" />
+                <path
+                  d="M18 2v6l-2-1.5L14 8V2"
+                  fill="var(--accent-light, #E9F0F8)"
+                  stroke="none"
+                />
+              </svg>
+            </span>
+            <div>
+              <div class="tutor-name-row">
+                <h3 class="tutor-name">书斋助教</h3>
+                <span class="tutor-ink-stamp">侍读</span>
+              </div>
+              <p class="tutor-desc">温故解惑 · 伴读启发 · 会话独立隔离</p>
+            </div>
+          </div>
+          <button
+            id="btn-close-tutor"
+            class="btn-close"
+            type="button"
+            aria-label="收起助教栏"
+          >
+            ×
+          </button>
+        </div>
+
+        <!-- 当前参考上下文提示条 -->
+        <div class="tutor-context-bar">
+          <span class="context-tag">正在参考：</span>
+          <span id="tutor-context-label" class="context-source"
+            >操作系统 · 全局资料</span
+          >
+          <button
+            id="btn-clear-tutor-ctx"
+            class="btn btn-link btn-xs"
+            type="button"
+          >
+            重置
+          </button>
+        </div>
+
+        <!-- 四个快捷学习指令 -->
+        <div class="tutor-quick-actions">
+          <button class="quick-chip" data-action="example" type="button">
+            生活例子讲这页
+          </button>
+          <button class="quick-chip" data-action="compare" type="button">
+            比较两个概念
+          </button>
+          <button class="quick-chip" data-action="why_wrong" type="button">
+            分析我为什么错了
+          </button>
+          <button class="quick-chip" data-action="hint" type="button">
+            给我一个提示
+          </button>
+        </div>
+
+        <!-- 聊天消息流 -->
+        <div id="tutor-messages-stream" class="tutor-messages">
+          <!-- 动态渲染消息 -->
+        </div>
+
+        <!-- 输入区域 -->
+        <div class="tutor-footer">
+          <div class="tutor-input-box">
+            <textarea
+              id="tutor-input-text"
+              class="tutor-textarea"
+              rows="2"
+              placeholder="向助教提问或深入推导考点... (Enter 发送)"
+            ></textarea>
+            <button
+              id="btn-send-tutor"
+              class="btn btn-primary btn-sm btn-send"
+              type="button"
+            >
+              发送
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ============================================================
+           弹窗 1：占位兼容 (Document Viewer Modal)
+           ============================================================ -->
+      <div id="modal-preview" class="modal-overlay" hidden>
+        <button id="btn-close-preview" hidden type="button"></button>
+        <button id="btn-close-preview-footer" hidden type="button"></button>
+      </div>
+
+      <!-- ============================================================
+           弹窗 2：纯文本粘贴资料 (Paste Text Modal)
+           ============================================================ -->
+      <div id="modal-paste" class="modal-overlay" hidden>
+        <div class="modal-dialog">
+          <div class="modal-header">
+            <h3 class="modal-title">直接粘贴课程材料文本</h3>
+            <button id="btn-close-paste" class="btn-close" type="button">
+              ×
+            </button>
+          </div>
+          <form id="form-paste-material" class="modal-body">
+            <div class="form-group">
+              <label for="input-paste-title" class="form-label"
+                >资料标题 <span class="required">*</span></label
+              >
+              <input
+                id="input-paste-title"
+                class="input"
+                type="text"
+                placeholder="例如：第 3 章 内存管理复习提纲"
+                required
+              />
+            </div>
+            <div class="form-group">
+              <label for="select-paste-tag" class="form-label">资料类型</label>
+              <select id="select-paste-tag" class="select-course">
+                <option value="courseware">课件</option>
+                <option value="exam_scope">教师考试范围</option>
+                <option value="notes">课堂笔记</option>
+                <option value="exercises">作业/习题</option>
+                <option value="past_exams">往年卷</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="input-paste-content" class="form-label"
+                >资料正文内容 <span class="required">*</span></label
+              >
+              <textarea
+                id="input-paste-content"
+                class="textarea"
+                rows="8"
+                placeholder="粘贴复习提纲、文字笔记..."
+                required
+              ></textarea>
+            </div>
+            <div class="modal-footer">
+              <button
+                id="btn-cancel-paste"
+                class="btn btn-outline"
+                type="button"
+              >
+                取消
+              </button>
+              <button
+                id="btn-submit-paste"
+                class="btn btn-primary"
+                type="submit"
+              >
+                完成导入
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- ============================================================
+           弹窗 3：课程计划与考试设置 (Course Settings Modal)
+           ============================================================ -->
+      <div id="modal-course-settings" class="modal-overlay" hidden>
+        <div class="modal-dialog">
+          <div class="modal-header">
+            <h3 class="modal-title">课程考情与复习计划设置</h3>
+            <button id="btn-close-settings" class="btn-close" type="button">
+              ×
+            </button>
+          </div>
+          <form id="form-course-settings" class="modal-body">
+            <div class="form-group">
+              <label for="set-course-name" class="form-label">课程名称</label>
+              <input id="set-course-name" class="input" type="text" required />
+            </div>
+            <div class="form-group">
+              <label for="set-exam-date" class="form-label"
+                >考试日期 (留空则隐藏倒计时)</label
+              >
+              <input id="set-exam-date" class="input" type="date" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">考核形式</label>
+              <div class="radio-row">
+                <label
+                  ><input
+                    type="radio"
+                    name="openBook"
+                    value="false"
+                    id="rb-closed"
+                    checked
+                  />
+                  闭卷考试</label
+                >
+                <label
+                  ><input
+                    type="radio"
+                    name="openBook"
+                    value="true"
+                    id="rb-open"
+                  />
+                  开卷考试</label
+                >
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="set-daily-budget" class="form-label"
+                >每天可投入复习时长（分钟）</label
+              >
+              <input
+                id="set-daily-budget"
+                class="input"
+                type="number"
+                min="15"
+                max="360"
+                value="45"
+              />
+            </div>
+            <div class="form-group">
+              <label for="set-self-rating" class="form-label"
+                >当前自评掌握度 (1-5 星)</label
+              >
+              <select id="set-self-rating" class="select-course">
+                <option value="1">⭐ 基础薄弱（需系统从头梳理）</option>
+                <option value="2">⭐⭐ 了解大意（遗忘较多）</option>
+                <option value="3" selected>
+                  ⭐⭐⭐ 中等水平（需抓重点大题）
+                </option>
+                <option value="4">⭐⭐⭐⭐ 良好（主攻易错易混点）</option>
+                <option value="5">⭐⭐⭐⭐⭐ 熟练掌握（冲刺满分）</option>
+              </select>
+            </div>
+            <div class="modal-footer">
+              <button
+                id="btn-cancel-settings"
+                class="btn btn-outline"
+                type="button"
+              >
+                取消
+              </button>
+              <button
+                id="btn-save-settings"
+                class="btn btn-primary"
+                type="submit"
+              >
+                保存并重新规划
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- ============================================================
+           弹窗 4：弱项换题复测 (Retest Modal)
+           ============================================================ -->
+      <div id="modal-retest" class="modal-overlay" hidden>
+        <div class="modal-dialog">
+          <div class="modal-header">
+            <div>
+              <span class="badge badge-purple">情境换题复测</span>
+              <h3 id="modal-rt-kp" class="modal-title">考点强化复测</h3>
+            </div>
+            <button id="btn-close-rt" class="btn-close" type="button">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="retest-context-box">
+              <span class="context-label">原错题与薄弱要点：</span>
+              <p id="modal-rt-context" class="context-text"></p>
+            </div>
+            <div class="question-header">
+              <span id="modal-rt-type" class="badge badge-blue">单选题</span>
+              <span id="modal-rt-source" class="badge">出处验证</span>
+            </div>
+            <p id="modal-rt-prompt" class="question-text"></p>
+            <div id="modal-rt-options" class="options-container"></div>
+            <div id="modal-rt-submit-bar" class="question-actions">
+              <button
+                id="btn-modal-submit-rt"
+                class="btn btn-primary btn-block"
+                type="button"
+              >
+                提交复测
+              </button>
+            </div>
+            <div id="modal-rt-feedback" class="feedback-panel" hidden>
+              <div id="modal-rt-verdict-banner" class="verdict-banner">
+                <span id="modal-rt-verdict-icon" class="verdict-icon">✓</span>
+                <span id="modal-rt-verdict-title" class="verdict-title"
+                  >复测通过！</span
+                >
+              </div>
+              <p id="modal-rt-explanation" class="feedback-text"></p>
+              <div class="feedback-footer">
+                <button
+                  id="btn-modal-finish-rt"
+                  class="btn btn-primary btn-block"
+                  type="button"
+                >
+                  完成并关闭
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================
+           弹窗 5：课程考试日期设置与修改 (Exam Date Modal)
+           ============================================================ -->
+      <div id="modal-exam-date" class="modal-overlay" hidden>
+        <div class="modal-dialog">
+          <div class="modal-header">
+            <h3 id="modal-exam-date-title" class="modal-title">设置考试日期</h3>
+            <button id="btn-close-exam-date" class="btn-close" type="button">
+              ×
+            </button>
+          </div>
+          <div class="modal-body">
+            <p
+              id="modal-exam-date-desc"
+              class="muted"
+              style="margin-bottom: 14px; font-size: 13px"
+            >
+              为当前课程《<strong id="modal-exam-course-name"></strong
+              >》设置考试日期。考试日期为可选项，按课程独立保存；系统将按设备本地日历精确计算倒计时。
+            </p>
+            <div class="form-group">
+              <label for="input-quick-exam-date" class="form-label"
+                >考试日期</label
+              >
+              <input id="input-quick-exam-date" class="input" type="date" />
+            </div>
+            <div
+              class="quick-date-chips"
+              style="
+                display: flex;
+                gap: 8px;
+                margin-top: 10px;
+                align-items: center;
+                flex-wrap: wrap;
+              "
+            >
+              <span class="muted" style="font-size: 12px">快捷填入：</span>
+              <button
+                id="btn-quick-date-today"
+                class="btn btn-outline btn-sm"
+                type="button"
+              >
+                今天
+              </button>
+              <button
+                id="btn-quick-date-tomorrow"
+                class="btn btn-outline btn-sm"
+                type="button"
+              >
+                明天
+              </button>
+              <button
+                id="btn-quick-date-dayafter"
+                class="btn btn-outline btn-sm"
+                type="button"
+              >
+                后天
+              </button>
+              <button
+                id="btn-quick-date-week"
+                class="btn btn-outline btn-sm"
+                type="button"
+              >
+                1 周后
+              </button>
+            </div>
+          </div>
+          <div
+            class="modal-footer"
+            style="
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+            "
+          >
+            <button
+              id="btn-clear-exam-date"
+              class="btn btn-outline"
+              style="
+                color: var(--state-red-text);
+                border-color: var(--state-red-border);
+              "
+              type="button"
+            >
+              清空日期
+            </button>
+            <div style="display: flex; gap: 8px">
+              <button
+                id="btn-cancel-exam-date"
+                class="btn btn-outline"
+                type="button"
+              >
+                取消
+              </button>
+              <button
+                id="btn-save-exam-date"
+                class="btn btn-primary"
+                type="button"
+              >
+                保存日期
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================
+           弹窗 6：删除资料确认 (Delete Material Confirmation Modal)
+           ============================================================ -->
+      <div id="modal-confirm-delete" class="modal-overlay" hidden>
+        <div class="modal-dialog modal-dialog-delete">
+          <div class="modal-header">
+            <h3 class="modal-title">删除课程资料</h3>
+            <button id="btn-close-confirm-del" class="btn-close" type="button">
+              ×
+            </button>
+          </div>
+          <div class="modal-body">
+            <p class="modal-confirm-lead">
+              确定要从当前课程中删除以下资料文件吗？
+            </p>
+            <div id="confirm-del-filename" class="confirm-target-box"></div>
+            <div class="confirm-warning-note">
+              删除后该文件将从课程资料库中移除；若已关联考点图谱，图谱状态将更新为待重新分析。
+            </div>
+            <div id="confirm-del-error" class="confirm-error-note" hidden></div>
+          </div>
+          <div class="modal-footer modal-footer-end">
+            <button
+              id="btn-cancel-confirm-del"
+              class="btn btn-outline btn-sm"
+              type="button"
+            >
+              取消
+            </button>
+            <button
+              id="btn-execute-confirm-del"
+              class="btn btn-danger btn-sm"
+              type="button"
+            >
+              确认删除
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================
+           弹窗 7：退出练习确认 (Exit Quiz Confirmation Modal)
+           ============================================================ -->
+      <div id="modal-confirm-exit-quiz" class="modal-overlay" hidden>
+        <div class="modal-dialog modal-dialog-delete">
+          <div class="modal-header">
+            <h3 class="modal-title">退出本次练习</h3>
+            <button
+              id="btn-close-confirm-exit-quiz"
+              class="btn-close"
+              type="button"
+            >
+              ×
+            </button>
+          </div>
+          <div class="modal-body">
+            <p class="modal-confirm-lead">确定要退出当前的练习测试吗？</p>
+            <div class="confirm-warning-note">
+              本次未提交的题目将不会计入进度，已提交的答卷与错题将保留。
+            </div>
+          </div>
+          <div class="modal-footer modal-footer-end">
+            <button
+              id="btn-cancel-confirm-exit-quiz"
+              class="btn btn-outline btn-sm"
+              type="button"
+            >
+              继续练习
+            </button>
+            <button
+              id="btn-execute-confirm-exit-quiz"
+              class="btn btn-danger btn-sm"
+              type="button"
+            >
+              确认退出
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 轻量通知容器 (Toast Container) -->
+      <div
+        id="toast-container"
+        class="toast-container"
+        aria-live="polite"
+      ></div>
+    </div>
+
+    <!-- 业务脚本 -->
+    <script src="./app.js"></script>
+  </body>
+</html>

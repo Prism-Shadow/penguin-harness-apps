@@ -6,6 +6,7 @@ These optional apps appear in the PenguinHarness App Center after installation. 
 
 | Workbench | Contents | Original contribution |
 | --- | --- | --- |
+| [Recall Lab](plugins/recall-lab) | Lecture decks and PDFs parsed page by page, an AI review map of the exam scope, generated practice and retests of what you miss | Original workbench |
 | [Kaoyan Flashcards](plugins/kaoyan-flashcards) | Question banks, spaced review and recitation notes for the postgraduate entrance exam | [PenguinHarness #1586](https://github.com/Prism-Shadow/penguin-harness/tree/34b5620de564b09eb8192de9fd3383499109037e/plugins/kaoyan-flashcards) |
 | [English Learning Workbench](plugins/english-workbench) | Annotated reading, vocabulary review and speaking practice | [PenguinHarness #1587](https://github.com/Prism-Shadow/penguin-harness/tree/f28cea044d819dfac1041958f4b64581e4547635/plugins/english-workbench) |
 | [AI Character Chat](plugins/character-chat) | Four branching prologues, a visual novel stage and editable character cards and memories | [PenguinHarness #1590](https://github.com/Prism-Shadow/penguin-harness/tree/5aa4789c7f8992bb11ba0be1d4f0e8de1d2d3364/plugins/character-chat) |
