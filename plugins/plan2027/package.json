@@ -1,0 +1,40 @@
+{
+  "name": "@penguinharness/plan2027",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "A whole year in one paper-feeling digital planner: day, week, month, year, habit and goal pages, expenses and a reading shelf, with handwriting, sticky notes and PDF export; it keeps your data on your own machine and syncs through the workbench state when opened in PenguinHarness.",
+  "keywords": [
+    "penguin-plugin",
+    "penguinharness",
+    "workbench",
+    "planner",
+    "journal"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "zhaozhao1220yy",
+    "url": "https://github.com/zhaozhao1220yy"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness-apps.git",
+    "directory": "plugins/plan2027"
+  },
+  "scripts": {
+    "build": "penguin-gen-ifaces --project tsconfig.json --out ifaces.json"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "^0.2.22",
+    "typescript": "^5.6.0"
+  },
+  "files": [
+    "icon.svg",
+    "src",
+    "workbenches",
+    "ifaces.json",
+    "THIRD-PARTY-NOTICES.txt",
+    "LICENSE",
+    "README.md",
+    "README.zh.md"
+  ]
+}

@@ -18,6 +18,7 @@ plugins/*/ifaces.json
 plugins/*/workbenches/*/ui/game.html
 plugins/*/workbenches/*/ui/game-config.js
 plugins/penguin-snowboard/workbenches/penguin-snowboard/ui/frostline.js
+plugins/plan2027/workbenches/plan2027/ui/assets/
 
 # Inlined as text into the built game pages, so formatting them changes the packages
 arcade/audio/*.js
