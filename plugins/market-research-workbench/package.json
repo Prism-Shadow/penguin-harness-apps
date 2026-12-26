@@ -1,0 +1,38 @@
+{
+  "name": "@penguinharness/market-research-workbench",
+  "version": "0.1.0",
+  "description": "An AI market research and lookahead-free quantitative strategy backtesting workbench: import historical OHLCV data with quality audits, configure strategies via controls or natural language, visualize K-line signals and benchmark curves, and generate ledger-traceable AI research reports.",
+  "keywords": [
+    "penguin-plugin",
+    "workbench",
+    "backtest",
+    "quant",
+    "market-research"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Huster-LiShuangJia",
+    "url": "https://github.com/Huster-LiShuangJia"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness-apps.git",
+    "directory": "plugins/market-research-workbench"
+  },
+  "scripts": {
+    "build": "penguin-gen-ifaces --project tsconfig.json --out ifaces.json"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "^0.2.20",
+    "typescript": "^5.6.0"
+  },
+  "files": [
+    "icon.svg",
+    "src",
+    "workbenches",
+    "ifaces.json",
+    "LICENSE",
+    "README.md",
+    "README.zh.md"
+  ]
+}
