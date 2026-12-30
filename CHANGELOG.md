@@ -4,6 +4,10 @@ Release tags group the plugin versions listed in each section. A GitHub prerelea
 
 ## Unreleased
 
+### @penguinharness/use-dsh-cua 0.1.0
+
+Install DSH Computer Use to let an Agent read and operate background windows through [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/guide/computer-use-mcp) on macOS 14+ or native Windows 11 x64. Approve each app on that computer for the current connection. The plugin declines requests for system mouse and keyboard control.
+
 ### @penguinharness/paperdraw 0.1.0
 
 PaperDraw adds a conversational figure assistant and a Skill adapted from [Zixiang Xu’s PaperDraw](https://github.com/xzx34/PaperDraw). Share a manuscript excerpt, data or an SVG, ask for a draft and tell the assistant what to change. The workbench includes the Skill instructions in each turn, streams the explanation and shows drawing progress. Revisit earlier drafts and export the selected figure as SVG or PNG.

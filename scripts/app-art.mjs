@@ -100,6 +100,16 @@ function canvas() {
       ),
     ) + dot(50, 50, 7, gold);
   return {
+    "use-dsh-cua": () =>
+      scene(
+        snow,
+        rect(9, 15, 70, 54, 8, "#b7d9fc") +
+          rect(21, 27, 70, 54, 8, "#2158bf") +
+          path("M21 40H91V73A8 8 0 0 1 83 81H29A8 8 0 0 1 21 73Z", "#3275e9") +
+          path("M48 46L73 60L63 62L69 74L63 77L57 65L48 72Z", snow) +
+          dot(31, 33, 2.3, snow) +
+          dot(40, 33, 2.3, "#b7d9fc"),
+      ),
     paperdraw: () =>
       scene(
         "#16598b",
