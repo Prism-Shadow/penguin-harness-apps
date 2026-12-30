@@ -1,0 +1,33 @@
+{
+  "name": "@penguinharness/use-dsh-cua",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Use DeepSeek Harness to read and operate desktop apps in the background. Requires Node.js 24+ and the dsh command on a Mac or Windows 11 PC. Approve each app on that computer.",
+  "keywords": [
+    "penguin-plugin",
+    "computer-use",
+    "deepseek",
+    "dsh",
+    "mcp"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness-apps.git",
+    "directory": "plugins/use-dsh-cua"
+  },
+  "files": [
+    "color-icon.svg",
+    "skills",
+    "mcp",
+    "ifaces.json",
+    "LICENSE",
+    "README.md",
+    "README.zh.md",
+    "icon.svg"
+  ]
+}

@@ -43,6 +43,7 @@ The [original PenguinHarness sources](https://github.com/Prism-Shadow/penguin-ha
 
 - A2UI and External Plugin Porting supply Skills for the default Agent.
 - Humanizer, Claude Code and Firecrawl supply optional writing, coding and web search Skills. Continual Learning supplies a stop hook.
+- [DSH Computer Use](plugins/use-dsh-cua) adds a Skill and an MCP server for background window control on macOS and Windows. It uses the local DeepSeek Harness installation and asks for access to each app.
 - Keenable Search supplies an optional web search Skill and a keyless MCP server. Its source is [PenguinHarness #2139](https://github.com/Prism-Shadow/penguin-harness/tree/fb48aed0194f32a6bbbad8b9a71860d497993622/plugins/use-keenable), contributed by Ilya Bogin.
 - Action Minutes, Daily Draw, Fridge Keeper, Party Charades, Reading Desk, and Tabletop Desk supply optional workbenches. Reading Desk also includes its library Skill.
 
