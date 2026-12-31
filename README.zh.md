@@ -46,6 +46,10 @@
 - Keenable 搜索提供随选网页搜索技能和一个无需 key 的 MCP 服务器，源码来自 [PenguinHarness #2139](https://github.com/Prism-Shadow/penguin-harness/tree/fb48aed0194f32a6bbbad8b9a71860d497993622/plugins/use-keenable)，由 Ilya Bogin 贡献。
 - 会议行动项、每日抽签、冰箱管家、聚会猜词、阅读书桌与桌游台提供随选工作台，阅读书桌另附书库技能。
 
+## 参与贡献
+
+欢迎新应用，也欢迎改进现有应用。先读 [`.agents/skills/penguin-harness-apps-dev`](.agents/skills/penguin-harness-apps-dev/SKILL.md)，编码 Agent 也能照着做：搭环境、一个包里要有什么、在不含你真实数据的服务上试用，以及提交前的检查。
+
 ## 打包
 
 使用 Node 24，运行 `npm ci`、`npm run build:desks`、`npm test` 和 `npm run typecheck`。每个插件的接口表与该插件分发的内容位于 `plugins/<插件标识>/`。运行 `npm run pack:plugins -- --out /tmp/penguin-apps <插件标识>` 可生成可供本机安装的压缩包；省略插件标识则打包全部工作台。命令会输出文件位置和每个包的 SHA-512 摘要。

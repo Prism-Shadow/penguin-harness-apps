@@ -46,6 +46,10 @@ The [original PenguinHarness sources](https://github.com/Prism-Shadow/penguin-ha
 - Keenable Search supplies an optional web search Skill and a keyless MCP server. Its source is [PenguinHarness #2139](https://github.com/Prism-Shadow/penguin-harness/tree/fb48aed0194f32a6bbbad8b9a71860d497993622/plugins/use-keenable), contributed by Ilya Bogin.
 - Action Minutes, Daily Draw, Fridge Keeper, Party Charades, Reading Desk, and Tabletop Desk supply optional workbenches. Reading Desk also includes its library Skill.
 
+## Contributing
+
+New apps and improvements are welcome. Start with [`.agents/skills/penguin-harness-apps-dev`](.agents/skills/penguin-harness-apps-dev/SKILL.md), which a coding agent can follow too: setup, what a package holds, trying it on a server without your data, and the checks before a pull request.
+
 ## Packaging
 
 Use Node 24 and run `npm ci`, `npm run build:desks`, `npm test` and `npm run typecheck`. Each directory under `plugins/<slug>/` holds the content and interface table shipped by that package. To make a local installable tarball, run `npm run pack:plugins -- --out /tmp/penguin-apps <slug>`. Omit the slug to pack all workbenches. The command prints the file path and SHA-512 integrity for each package.
