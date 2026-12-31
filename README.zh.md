@@ -6,6 +6,7 @@
 
 | 工作台 | 用途 | 原始贡献 |
 | --- | --- | --- |
+| [Recall Lab](plugins/recall-lab/README.zh.md) | 课件与 PDF 逐页解析、AI 复习地图、按章节出题，并把错题做成复测 | 原创工作台 |
 | [考研记忆卡](plugins/kaoyan-flashcards/README.zh.md) | 考研题库、间隔复习与背诵资料 | [PenguinHarness #1586](https://github.com/Prism-Shadow/penguin-harness/pull/1586) |
 | [英语学习工作台](plugins/english-workbench/README.zh.md) | 点读、收藏词句、间隔复习和跟读练习 | [PenguinHarness #1587](https://github.com/Prism-Shadow/penguin-harness/pull/1587) |
 | [AI 角色对话](plugins/character-chat/README.zh.md) | 体验四位原创角色的分支故事，在视觉小说场景中对话、编辑角色卡和记忆本 | [PenguinHarness #1590](https://github.com/Prism-Shadow/penguin-harness/pull/1590) |

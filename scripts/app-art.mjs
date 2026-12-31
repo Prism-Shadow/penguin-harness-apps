@@ -100,6 +100,26 @@ function canvas() {
       ),
     ) + dot(50, 50, 7, gold);
   return {
+    "recall-lab": () =>
+      scene(
+        ["#426187", "#324e6e"],
+        glass(0.18, book(snow, snow)) +
+          line(
+            "M14 24Q32 18 50 30Q68 18 86 24V77Q67 71 50 81Q33 71 14 77ZM50 30V81",
+            snow,
+            3.3,
+          ) +
+          line("M24 41H39M24 50H39M24 59H34M61 44H76M61 53H76", snow, 2.4) +
+          path("M58 19H68V39L63 35L58 39Z", "#e9f0f8"),
+        glass(
+          0.25,
+          line(
+            "M19 5H81Q95 5 95 19V81Q95 95 81 95H19Q5 95 5 81V19Q5 5 19 5Z",
+            snow,
+            1.8,
+          ),
+        ),
+      ),
     paperdraw: () =>
       scene(
         "#16598b",

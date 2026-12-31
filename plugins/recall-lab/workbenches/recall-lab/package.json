@@ -1,0 +1,44 @@
+{
+  "name": "recall-lab-workbench",
+  "version": "1.0.0",
+  "type": "module",
+  "penguin": {
+    "version": "2026.12.14.1",
+    "appCenter": {
+      "show": true,
+      "title": "Recall Lab",
+      "titleZh": "Recall Lab",
+      "icon": "ui/icon.svg",
+      "colorIcon": "ui/color-icon.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "requires": {
+          "host": {
+            "iface": "@prismshadow/penguin-server#WorkbenchHost",
+            "from": "Host"
+          }
+        },
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "recall-lab.main",
+              "key": "main",
+              "title": "Recall Lab",
+              "titleZh": "Recall Lab",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
