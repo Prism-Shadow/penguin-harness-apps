@@ -57,7 +57,7 @@ Say with it, in a sentence each: what he allows; that the sign-in is stored unen
 
 | He wants | Arguments of `sign-in.sh` |
 | --- | --- |
-| to read another service | `calendar --bundle=readonly`, also `drive`, `docs`, `sheets`, `slides`, `tasks`, `people` |
+| to read another service | `calendar --bundle=readonly`, also `drive`, `docs`, `sheets`, `slides`, `tasks`, `people`. Those for `docs`, `sheets` and `slides` open all of Drive for reading. |
 | drafts | `'gmail create_draft'`. He can send a draft himself, from its link in Gmail. The permission behind it, `gmail.compose`, would let a program send as well, so say that. |
 | you to send | `'gmail send_message'`: gwscli does not send with the one for drafts |
 | something else | `'<service> <command>'`; what it would allow: `gwscli auth login <service> <command> --print-scope-only`, which signs nobody in |
