@@ -1,0 +1,38 @@
+{
+  "name": "@penguinharness/use-google-workspace",
+  "version": "0.1.0",
+  "description": "Gmail, Calendar, Drive, Docs and Sheets for an Agent through gwscli, Google's own command-line tool. You sign in yourself, it starts with reading only, and nothing is sent before you have seen it.",
+  "keywords": [
+    "penguin-plugin",
+    "penguinharness",
+    "skills",
+    "gmail",
+    "google-workspace"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness-apps.git",
+    "directory": "plugins/use-google-workspace"
+  },
+  "scripts": {
+    "build": "penguin-gen-ifaces --project tsconfig.json --out ifaces.json"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "^0.2.20",
+    "typescript": "^5.6.0"
+  },
+  "files": [
+    "icon.svg",
+    "src",
+    "skills",
+    "ifaces.json",
+    "LICENSE",
+    "README.md",
+    "README.zh.md"
+  ]
+}

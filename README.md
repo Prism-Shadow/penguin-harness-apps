@@ -43,6 +43,7 @@ The [original PenguinHarness sources](https://github.com/Prism-Shadow/penguin-ha
 
 - A2UI and External Plugin Porting supply Skills for the default Agent.
 - Humanizer, Claude Code and Firecrawl supply optional writing, coding and web search Skills. Continual Learning supplies a stop hook.
+- [Gmail & Google Workspace](plugins/use-google-workspace) supplies a Skill for Gmail, Calendar, Drive, Docs and Sheets through Google's own command-line tool. You sign in yourself, and it starts with reading only.
 - Keenable Search supplies an optional web search Skill and a keyless MCP server. Its source is [PenguinHarness #2139](https://github.com/Prism-Shadow/penguin-harness/tree/fb48aed0194f32a6bbbad8b9a71860d497993622/plugins/use-keenable), contributed by Ilya Bogin.
 - Action Minutes, Daily Draw, Fridge Keeper, Party Charades, Reading Desk, and Tabletop Desk supply optional workbenches. Reading Desk also includes its library Skill.
 
