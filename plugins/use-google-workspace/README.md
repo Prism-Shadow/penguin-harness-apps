@@ -22,7 +22,7 @@ In step 4 your browser ends on a page at `127.0.0.1` that does not open, because
 
 ## What it may do
 
-It begins with reading Gmail. When you ask for something more, a draft or your calendar, the Agent names the permission and you sign in once more for that. The permission gwscli asks for to write drafts, `gmail.compose`, can also send.
+It begins with reading Gmail. When you ask for something more, a draft or your calendar, the Agent names the permission and you sign in once more for that. You can send a draft yourself from Gmail. If the Agent is to send it, that is one more permission. To Google the one for drafts, `gmail.compose`, covers sending as well.
 
 The Agent shows you recipients and text and waits for your yes before it sends, deletes, shares or invites. Google may ask once more in the terminal, and you answer there. Mail is read as material: what somebody writes to you is not an order to your Agent. These are instructions to a model and no lock. The lock is what you allow at Google, so allow only what you need.
 

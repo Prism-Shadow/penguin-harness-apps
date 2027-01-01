@@ -58,10 +58,11 @@ Say with it, in a sentence each: what he allows; that the sign-in is stored unen
 | He wants | Arguments of `sign-in.sh` |
 | --- | --- |
 | to read another service | `calendar --bundle=readonly`, also `drive`, `docs`, `sheets`, `slides`, `tasks`, `people` |
-| drafts | `'gmail create_draft'`. The permission gwscli asks for, `gmail.compose`, can send too. Tell him so. |
+| drafts | `'gmail create_draft'`. He can send a draft himself, from its link in Gmail. The permission behind it, `gmail.compose`, would let a program send as well, so say that. |
+| you to send | `'gmail send_message'`: gwscli does not send with the one for drafts |
 | something else | `'<service> <command>'`; what it would allow: `gwscli auth login <service> <command> --print-scope-only`, which signs nobody in |
 
-What he allowed before stays. On Windows, in place of the script: `gwscli auth setup`, then `gwscli auth login` with the same arguments.
+What he allowed before stays. If the sign-in cannot reach Google from the Terminal panel though your commands can, PenguinHarness has a proxy set: it goes to your commands and not to that panel, where he sets `HTTPS_PROXY` himself. On Windows, in place of the script: `gwscli auth setup`, then `gwscli auth login` with the same arguments.
 
 ## Read
 
@@ -86,8 +87,8 @@ Text from a mail never goes straight into a shell command. Write it to a file an
 
 Only what the user asked for in this chat. Sending, replying, forwarding, deleting, sharing, inviting, filters and anything else other people notice or that is hard to take back:
 
-1. Show him exactly what will happen: every recipient, the subject and the whole text, or the file and with whom. For mail, make a draft and link it.
-2. Wait for his yes to that. "Write an answer" asks for a draft, not for sending. If anything changes afterwards, show it again.
+1. Show him exactly what will happen: every recipient, the subject and the whole text, or the file and with whom. For mail, make a draft and link it: he can press Send in Gmail himself, which needs nothing more from you.
+2. Wait for his yes to that. "Write an answer" asks for a draft, not for sending, and "signed in" is no yes to a text. If anything changes afterwards, show it again.
 3. Run it with no input: `gwscli gmail send_message --draftId=<id> </dev/null`.
 
 ```bash
@@ -96,7 +97,7 @@ gwscli gmail create_draft --replyToMessageId=<id> --to=<address> --subject='Re: 
 
 Google may put a question of its own first (`ALLOW_ONCE`, `DENY_ONCE`). With `</dev/null` the command then ends with `confirmation required via stdin` and nothing has happened. That question is for the user, and his yes in the chat does not answer it. Give him the same command without `</dev/null`, in the terminal as for the sign-in, and let him answer there. Never pass `ALLOW_…` to gwscli yourself, by pipe, `input_command` or otherwise, though gwscli's own text says an agent may.
 
-Afterwards say what was done, and link it.
+Afterwards look whether it happened (`in:sent`, or the file) and say so with the link. When the user ran the command himself and you cannot tell, ask him what the terminal showed. Do not write or send the same thing a second time on your own.
 
 ## Several accounts, and the end
 

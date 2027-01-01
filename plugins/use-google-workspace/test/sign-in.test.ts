@@ -83,18 +83,18 @@ describe.skipIf(process.platform !== "linux")("sign-in.sh", () => {
       const run = spawn(
         "script",
         ["-qefc", `bash '${script}' ${args}`, "/dev/null"],
-        { env },
+        { env, stdio: ["pipe", "pipe", "pipe"] },
       );
       let screen = "",
         seen = 0;
-      run.stdout.on("data", (chunk) => {
+      run.stdout!.on("data", (chunk) => {
         screen += chunk;
         const next = answers[0];
         const at = next ? screen.indexOf(next[0], seen) : -1;
         if (!next || at < 0) return;
         answers.shift();
         seen = at + next[0].length;
-        run.stdin.write(`${next[1]()}\n`);
+        run.stdin!.write(`${next[1]()}\n`);
       });
       run.on("close", (code) => done({ code, screen }));
     });
